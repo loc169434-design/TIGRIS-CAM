@@ -3,8 +3,14 @@ package com.loctandev.tigriscam.feature.camera
 import android.graphics.Bitmap
 import android.net.Uri
 import android.view.Display
+import androidx.camera.core.CameraControl
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.ImageBitmapConfig
+import androidx.compose.ui.graphics.colorspace.ColorSpace
+import androidx.compose.ui.graphics.colorspace.ColorSpaces
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.SavedStateHandle
+import com.loctandev.tigriscam.R
 import com.loctandev.tigriscam.camera.CameraControlState
 import com.loctandev.tigriscam.camera.CameraFlashMode
 import com.loctandev.tigriscam.camera.CameraLensFacing
@@ -14,6 +20,9 @@ import com.loctandev.tigriscam.capture.SavedPhotoResult
 import com.loctandev.tigriscam.data.filter.FilterPack
 import com.loctandev.tigriscam.data.filter.FilterParams
 import com.loctandev.tigriscam.data.filter.FilterRepository
+import com.loctandev.tigriscam.data.pose.PoseCategory
+import com.loctandev.tigriscam.data.pose.PoseTemplate
+import com.loctandev.tigriscam.data.pose.PoseTemplateRepository
 import com.loctandev.tigriscam.gl.CameraGlRenderer
 import com.loctandev.tigriscam.gl.LutRenderParams
 import com.loctandev.tigriscam.ui.theme.AtelierAccent
@@ -31,14 +40,18 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -51,7 +64,7 @@ class CameraViewModelTest {
 
     private val originalPack = FilterPack(
         id = "original",
-        displayName = "Original",
+        displayName = "Gốc",
         sceneTags = listOf("neutral"),
         defaultParams = FilterParams(
             lutIntensity = 1.0f,
@@ -75,6 +88,20 @@ class CameraViewModelTest {
         )
     )
 
+    private val standingPose = PoseTemplate(
+        id = "her_standing_hip",
+        category = PoseCategory.HER,
+        displayName = "Đứng nghiêng",
+        assetPath = "poses/her_standing_hip.png"
+    )
+
+    private val sittingPose = PoseTemplate(
+        id = "him_sitting_steps",
+        category = PoseCategory.HIM,
+        displayName = "Ngồi bậc thềm",
+        assetPath = "poses/him_sitting_steps.png"
+    )
+
     @Before
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
@@ -88,39 +115,223 @@ class CameraViewModelTest {
     @Test
     fun init_whenPacksAvailable_appliesDefaultLutAndParams() = runTest {
         val fakeFilterRepo = FakeFilterRepository(listOf(originalPack, tigerGoldPack))
+        val fakePoseRepo = FakePoseTemplateRepository(listOf(standingPose, sittingPose))
         val fakeThemeRepo = FakeAtelierThemeRepository()
         val fakeController = FakeTigrisCameraController()
         val savedStateHandle = SavedStateHandle()
 
-        val viewModel = CameraViewModel(
+        val viewModel = createViewModel(
             savedStateHandle = savedStateHandle,
             filterRepository = fakeFilterRepo,
+            poseTemplateRepository = fakePoseRepo,
             themeRepository = fakeThemeRepo,
             cameraController = fakeController
         )
         advanceUntilIdle()
 
+        assertEquals(CameraBottomMode.POSE, viewModel.uiState.value.bottomMode)
         assertEquals("original", viewModel.uiState.value.selectedPackId)
-        assertEquals("Original", viewModel.uiState.value.activePackDisplayName)
+        assertEquals("Gốc", viewModel.uiState.value.activePackDisplayName)
         assertEquals(listOf("original"), fakeFilterRepo.loadedPackIds)
         assertEquals("original", fakeController.lastSetLutPackId)
         assertEquals(
             LutRenderParams(lutIntensity = 1.0f),
             fakeController.lastSetLutParams
         )
+        assertEquals(2, viewModel.uiState.value.poseThumbnails.size)
+    }
+
+    @Test
+    fun selectPose_withValidPoseAndNull_updatesOutlineAndSavedState() = runTest {
+        val fakePoseRepo = FakePoseTemplateRepository(listOf(standingPose, sittingPose))
+        val savedStateHandle = SavedStateHandle()
+        val viewModel = createViewModel(
+            savedStateHandle = savedStateHandle,
+            poseTemplateRepository = fakePoseRepo
+        )
+        advanceUntilIdle()
+
+        assertNull(viewModel.uiState.value.selectedPoseId)
+        assertNull(viewModel.uiState.value.selectedPoseOutline)
+
+        viewModel.handleIntent(CameraIntent.SelectPose("her_standing_hip"))
+        advanceUntilIdle()
+
+        assertEquals("her_standing_hip", viewModel.uiState.value.selectedPoseId)
+        assertSame(
+            fakePoseRepo.outlineFor("her_standing_hip"),
+            viewModel.uiState.value.selectedPoseOutline
+        )
+        assertEquals(
+            "her_standing_hip",
+            savedStateHandle.get<String>(CameraViewModel.KEY_SELECTED_POSE_ID)
+        )
+
+        viewModel.handleIntent(CameraIntent.SelectPose(null))
+        advanceUntilIdle()
+
+        assertNull(viewModel.uiState.value.selectedPoseId)
+        assertNull(viewModel.uiState.value.selectedPoseOutline)
+        assertNull(savedStateHandle.get<String>(CameraViewModel.KEY_SELECTED_POSE_ID))
+    }
+
+    @Test
+    fun selectBottomMode_filterAndPose_persistsSavedState() = runTest {
+        val savedStateHandle = SavedStateHandle()
+        val viewModel = createViewModel(savedStateHandle = savedStateHandle)
+        advanceUntilIdle()
+
+        viewModel.handleIntent(CameraIntent.SelectBottomMode(CameraBottomMode.FILTER))
+        assertEquals(CameraBottomMode.FILTER, viewModel.uiState.value.bottomMode)
+        assertEquals(
+            CameraBottomMode.FILTER.name,
+            savedStateHandle.get<String>(CameraViewModel.KEY_BOTTOM_MODE)
+        )
+
+        viewModel.handleIntent(CameraIntent.SelectBottomMode(CameraBottomMode.POSE))
+        assertEquals(CameraBottomMode.POSE, viewModel.uiState.value.bottomMode)
+        assertEquals(
+            CameraBottomMode.POSE.name,
+            savedStateHandle.get<String>(CameraViewModel.KEY_BOTTOM_MODE)
+        )
+    }
+
+    @Test
+    fun toggleGrid_whenToggledTwice_switchesBetweenNoneAndRuleOfThirds() = runTest {
+        val fakeThemeRepo = FakeAtelierThemeRepository()
+        val viewModel = createViewModel(themeRepository = fakeThemeRepo)
+        advanceUntilIdle()
+
+        assertTrue(viewModel.uiState.value.isGridVisible)
+        assertEquals(
+            GridOverlayStyle.RULE_OF_THIRDS,
+            viewModel.uiState.value.themeConfig.gridOverlayStyle
+        )
+
+        viewModel.handleIntent(CameraIntent.ToggleGrid)
+        advanceUntilIdle()
+
+        assertFalse(viewModel.uiState.value.isGridVisible)
+        assertEquals(
+            GridOverlayStyle.NONE,
+            viewModel.uiState.value.themeConfig.gridOverlayStyle
+        )
+
+        viewModel.handleIntent(CameraIntent.ToggleGrid)
+        advanceUntilIdle()
+
+        assertTrue(viewModel.uiState.value.isGridVisible)
+        assertEquals(
+            GridOverlayStyle.RULE_OF_THIRDS,
+            viewModel.uiState.value.themeConfig.gridOverlayStyle
+        )
+    }
+
+    @Test
+    fun updateSensorAngles_withinAndBeyondThreshold_updatesIsLevel() = runTest {
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+
+        assertFalse(viewModel.uiState.value.isLevel)
+
+        viewModel.handleIntent(
+            CameraIntent.UpdateSensorAngles(pitchDegrees = 12f, rollDegrees = 1.5f)
+        )
+        assertTrue(viewModel.uiState.value.isLevel)
+
+        viewModel.handleIntent(
+            CameraIntent.UpdateSensorAngles(pitchDegrees = 0f, rollDegrees = -3.5f)
+        )
+        assertFalse(viewModel.uiState.value.isLevel)
+
+        viewModel.handleIntent(
+            CameraIntent.UpdateSensorAngles(
+                pitchDegrees = 0f,
+                rollDegrees = 0f,
+                isAvailable = false
+            )
+        )
+        assertFalse(viewModel.uiState.value.isLevel)
+    }
+
+    @Test
+    fun cameraErrors_operationCanceledAndCameraClosed_areSuppressed() = runTest {
+        val fakeController = FakeTigrisCameraController()
+        val viewModel = createViewModel(cameraController = fakeController)
+        advanceUntilIdle()
+
+        fakeController.emitControllerError("Camera is closed")
+        runCurrent()
+        assertNull(viewModel.uiState.value.toast)
+
+        fakeController.emitControllerError(
+            "androidx.camera.core.CameraControl\$OperationCanceledException: Cancelled"
+        )
+        runCurrent()
+        assertNull(viewModel.uiState.value.toast)
+
+        fakeController.nextCaptureResult =
+            Result.failure(CameraControl.OperationCanceledException("Cancelled"))
+        viewModel.handleIntent(CameraIntent.CapturePhoto)
+        runCurrent()
+        assertNull(viewModel.uiState.value.toast)
+
+        fakeController.nextCaptureResult = Result.failure(
+            IllegalStateException(
+                "Capture wrapped",
+                CameraControl.OperationCanceledException("Inner cancel")
+            )
+        )
+        viewModel.handleIntent(CameraIntent.CapturePhoto)
+        runCurrent()
+        assertNull(viewModel.uiState.value.toast)
+
+        fakeController.nextCaptureResult = Result.failure(IllegalStateException("Camera is closed"))
+        viewModel.handleIntent(CameraIntent.CapturePhoto)
+        runCurrent()
+        assertNull(viewModel.uiState.value.toast)
+    }
+
+    @Test
+    fun cameraErrors_realFailures_mapToFriendlyVietnameseAndAutoClear() = runTest {
+        val fakeController = FakeTigrisCameraController()
+        val viewModel = createViewModel(cameraController = fakeController)
+        advanceUntilIdle()
+
+        fakeController.emitControllerError("CameraDevice state ERROR_CAMERA_IN_USE")
+        runCurrent()
+
+        val cameraToast = viewModel.uiState.value.toast
+        assertNotNull(cameraToast)
+        assertEquals(CameraViewModel.ERROR_OPEN_CAMERA, cameraToast?.message)
+        assertTrue(cameraToast?.isProblem == true)
+
+        advanceTimeBy(CameraViewModel.TOAST_AUTO_CLEAR_MS)
+        runCurrent()
+        assertNull(viewModel.uiState.value.toast)
+
+        fakeController.nextCaptureResult = Result.failure(IllegalStateException("Disk full"))
+        viewModel.handleIntent(CameraIntent.CapturePhoto)
+        runCurrent()
+
+        val captureToast = viewModel.uiState.value.toast
+        assertNotNull(captureToast)
+        assertEquals(CameraViewModel.ERROR_SAVE_PHOTO, captureToast?.message)
+        assertTrue(captureToast?.isProblem == true)
+
+        advanceTimeBy(CameraViewModel.TOAST_AUTO_CLEAR_MS)
+        runCurrent()
+        assertNull(viewModel.uiState.value.toast)
     }
 
     @Test
     fun selectFilter_withValidPack_loadsLutAndPersistsSavedState() = runTest {
         val fakeFilterRepo = FakeFilterRepository(listOf(originalPack, tigerGoldPack))
-        val fakeThemeRepo = FakeAtelierThemeRepository()
         val fakeController = FakeTigrisCameraController()
         val savedStateHandle = SavedStateHandle()
-
-        val viewModel = CameraViewModel(
+        val viewModel = createViewModel(
             savedStateHandle = savedStateHandle,
             filterRepository = fakeFilterRepo,
-            themeRepository = fakeThemeRepo,
             cameraController = fakeController
         )
         advanceUntilIdle()
@@ -149,15 +360,10 @@ class CameraViewModelTest {
 
     @Test
     fun setEv_withArbitraryValue_snapsDetentAndUpdatesController() = runTest {
-        val fakeFilterRepo = FakeFilterRepository(listOf(originalPack))
-        val fakeThemeRepo = FakeAtelierThemeRepository()
         val fakeController = FakeTigrisCameraController()
         val savedStateHandle = SavedStateHandle()
-
-        val viewModel = CameraViewModel(
+        val viewModel = createViewModel(
             savedStateHandle = savedStateHandle,
-            filterRepository = fakeFilterRepo,
-            themeRepository = fakeThemeRepo,
             cameraController = fakeController
         )
         advanceUntilIdle()
@@ -175,15 +381,10 @@ class CameraViewModelTest {
 
     @Test
     fun switchLensCycleFlashAndZoom_updatesControllerAndSavedState() = runTest {
-        val fakeFilterRepo = FakeFilterRepository(listOf(originalPack))
-        val fakeThemeRepo = FakeAtelierThemeRepository()
         val fakeController = FakeTigrisCameraController()
         val savedStateHandle = SavedStateHandle()
-
-        val viewModel = CameraViewModel(
+        val viewModel = createViewModel(
             savedStateHandle = savedStateHandle,
-            filterRepository = fakeFilterRepo,
-            themeRepository = fakeThemeRepo,
             cameraController = fakeController
         )
         advanceUntilIdle()
@@ -204,12 +405,7 @@ class CameraViewModelTest {
 
     @Test
     fun updateFoldPosture_halfOpenedTabletop_updatesUiState() = runTest {
-        val viewModel = CameraViewModel(
-            savedStateHandle = SavedStateHandle(),
-            filterRepository = FakeFilterRepository(listOf(originalPack)),
-            themeRepository = FakeAtelierThemeRepository(),
-            cameraController = FakeTigrisCameraController()
-        )
+        val viewModel = createViewModel()
         advanceUntilIdle()
 
         viewModel.handleIntent(
@@ -220,14 +416,9 @@ class CameraViewModelTest {
     }
 
     @Test
-    fun capturePhoto_whenSucceedsAndFails_updatesSavedMetadataAndErrors() = runTest {
+    fun capturePhoto_whenSucceeds_updatesSavedMetadataAndShowsFriendlyToast() = runTest {
         val fakeController = FakeTigrisCameraController()
-        val viewModel = CameraViewModel(
-            savedStateHandle = SavedStateHandle(),
-            filterRepository = FakeFilterRepository(listOf(originalPack)),
-            themeRepository = FakeAtelierThemeRepository(),
-            cameraController = fakeController
-        )
+        val viewModel = createViewModel(cameraController = fakeController)
         advanceUntilIdle()
 
         val stubUri = createStubUri()
@@ -241,7 +432,7 @@ class CameraViewModelTest {
         )
 
         viewModel.handleIntent(CameraIntent.CapturePhoto)
-        advanceUntilIdle()
+        runCurrent()
 
         assertEquals(
             "TIGRIS_20261202_095500_001.jpg",
@@ -251,22 +442,23 @@ class CameraViewModelTest {
             "content://media/external/images/media/1",
             viewModel.uiState.value.lastSavedPhotoUri
         )
-        assertNull(viewModel.uiState.value.errorMessage)
+        val toast = viewModel.uiState.value.toast
+        assertNotNull(toast)
+        assertEquals(CameraViewModel.TOAST_PHOTO_SAVED, toast?.message)
+        assertEquals(R.drawable.ic_check, toast?.iconRes)
+        assertFalse(toast?.isProblem ?: true)
 
-        fakeController.nextCaptureResult = Result.failure(IllegalStateException("Disk full"))
-        viewModel.handleIntent(CameraIntent.CapturePhoto)
-        advanceUntilIdle()
-
-        assertEquals("Disk full", viewModel.uiState.value.errorMessage)
-
-        viewModel.handleIntent(CameraIntent.DismissError)
-        assertNull(viewModel.uiState.value.errorMessage)
+        advanceTimeBy(CameraViewModel.TOAST_AUTO_CLEAR_MS)
+        runCurrent()
+        assertNull(viewModel.uiState.value.toast)
     }
 
     @Test
-    fun init_withPopulatedSavedStateHandle_restoresStateAndSyncsOnCameraReady() = runTest {
+    fun init_withPopulatedSavedStateHandle_restoresAllFieldsIncludingBottomModeAndPose() = runTest {
         val savedStateHandle = SavedStateHandle(
             mapOf(
+                CameraViewModel.KEY_BOTTOM_MODE to CameraBottomMode.FILTER.name,
+                CameraViewModel.KEY_SELECTED_POSE_ID to "her_standing_hip",
                 CameraViewModel.KEY_SELECTED_PACK_ID to "tiger_gold_200",
                 CameraViewModel.KEY_LENS_FACING to CameraLensFacing.FRONT.name,
                 CameraViewModel.KEY_FLASH_MODE to CameraFlashMode.ON.name,
@@ -276,16 +468,23 @@ class CameraViewModelTest {
             )
         )
         val fakeFilterRepo = FakeFilterRepository(listOf(originalPack, tigerGoldPack))
+        val fakePoseRepo = FakePoseTemplateRepository(listOf(standingPose, sittingPose))
         val fakeController = FakeTigrisCameraController()
 
-        val viewModel = CameraViewModel(
+        val viewModel = createViewModel(
             savedStateHandle = savedStateHandle,
             filterRepository = fakeFilterRepo,
-            themeRepository = FakeAtelierThemeRepository(),
+            poseTemplateRepository = fakePoseRepo,
             cameraController = fakeController
         )
         advanceUntilIdle()
 
+        assertEquals(CameraBottomMode.FILTER, viewModel.uiState.value.bottomMode)
+        assertEquals("her_standing_hip", viewModel.uiState.value.selectedPoseId)
+        assertSame(
+            fakePoseRepo.outlineFor("her_standing_hip"),
+            viewModel.uiState.value.selectedPoseOutline
+        )
         assertEquals("tiger_gold_200", viewModel.uiState.value.selectedPackId)
         assertEquals(CameraLensFacing.FRONT, viewModel.uiState.value.lensFacing)
         assertEquals(CameraFlashMode.ON, viewModel.uiState.value.flashMode)
@@ -307,6 +506,23 @@ class CameraViewModelTest {
         )
     }
 
+    private fun createViewModel(
+        savedStateHandle: SavedStateHandle = SavedStateHandle(),
+        filterRepository: FilterRepository = FakeFilterRepository(listOf(originalPack)),
+        poseTemplateRepository: PoseTemplateRepository = FakePoseTemplateRepository(
+            listOf(standingPose, sittingPose)
+        ),
+        themeRepository: AtelierThemeRepository = FakeAtelierThemeRepository(),
+        cameraController: TigrisCameraController = FakeTigrisCameraController()
+    ): CameraViewModel = CameraViewModel(
+        savedStateHandle = savedStateHandle,
+        filterRepository = filterRepository,
+        poseTemplateRepository = poseTemplateRepository,
+        themeRepository = themeRepository,
+        cameraController = cameraController,
+        computeDispatcher = testDispatcher
+    )
+
     private class FakeFilterRepository(initialPacks: List<FilterPack>) : FilterRepository {
         private val _packs = MutableStateFlow(initialPacks)
         override val packs: StateFlow<List<FilterPack>> = _packs.asStateFlow()
@@ -318,6 +534,40 @@ class CameraViewModelTest {
             loadedPackIds.add(packId)
             return stubBitmap
         }
+    }
+
+    private class FakePoseTemplateRepository(initialTemplates: List<PoseTemplate>) :
+        PoseTemplateRepository {
+        private val _templates = MutableStateFlow(initialTemplates)
+        override val templates: StateFlow<List<PoseTemplate>> = _templates.asStateFlow()
+
+        private val outlines = HashMap<String, ImageBitmap>()
+
+        fun outlineFor(poseId: String): ImageBitmap = outlines.getOrPut(poseId) {
+            FakeImageBitmap(width = 8, height = 8)
+        }
+
+        override suspend fun loadOutline(poseId: String): ImageBitmap = outlineFor(poseId)
+    }
+
+    private class FakeImageBitmap(
+        override val width: Int,
+        override val height: Int,
+        override val colorSpace: ColorSpace = ColorSpaces.Srgb,
+        override val config: ImageBitmapConfig = ImageBitmapConfig.Argb8888,
+        override val hasAlpha: Boolean = true
+    ) : ImageBitmap {
+        override fun prepareToDraw() = Unit
+
+        override fun readPixels(
+            buffer: IntArray,
+            startX: Int,
+            startY: Int,
+            width: Int,
+            height: Int,
+            bufferOffset: Int,
+            stride: Int
+        ) = Unit
     }
 
     private class FakeAtelierThemeRepository : AtelierThemeRepository {
@@ -367,6 +617,10 @@ class CameraViewModelTest {
 
         fun markCameraReady() {
             _controlState.update { it.copy(isCameraReady = true) }
+        }
+
+        fun emitControllerError(message: String?) {
+            _controlState.update { it.copy(lastError = message) }
         }
 
         override fun bindToLifecycle(lifecycleOwner: LifecycleOwner, display: Display?) = Unit

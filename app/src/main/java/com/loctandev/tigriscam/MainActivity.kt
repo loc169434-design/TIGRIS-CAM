@@ -4,12 +4,17 @@ import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
-import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.loctandev.tigriscam.feature.camera.CameraIntent
@@ -19,6 +24,7 @@ import com.loctandev.tigriscam.feature.themestudio.ThemeStudioScreen
 import com.loctandev.tigriscam.feature.themestudio.ThemeStudioViewModel
 import com.loctandev.tigriscam.ui.theme.AtelierThemeConfig
 import com.loctandev.tigriscam.ui.theme.TIGRISCAMTheme
+import kotlinx.coroutines.CancellationException
 
 class MainActivity : ComponentActivity() {
     private val container by lazy {
@@ -39,10 +45,19 @@ class MainActivity : ComponentActivity() {
                 factory = CameraViewModel.provideFactory(container)
             )
             val cameraUiState by cameraViewModel.uiState.collectAsStateWithLifecycle()
+            var backProgress by remember { mutableFloatStateOf(0f) }
 
             TIGRISCAMTheme(themeConfig = themeConfig) {
-                BackHandler(enabled = cameraUiState.isThemeStudioOpen) {
-                    cameraViewModel.handleIntent(CameraIntent.CloseThemeStudio)
+                PredictiveBackHandler(enabled = cameraUiState.isThemeStudioOpen) { progress ->
+                    try {
+                        progress.collect { backEvent ->
+                            backProgress = backEvent.progress
+                        }
+                        backProgress = 0f
+                        cameraViewModel.handleIntent(CameraIntent.CloseThemeStudio)
+                    } catch (_: CancellationException) {
+                        backProgress = 0f
+                    }
                 }
 
                 if (cameraUiState.isThemeStudioOpen) {
@@ -51,13 +66,25 @@ class MainActivity : ComponentActivity() {
                             container.atelierThemeRepository
                         )
                     )
-                    ThemeStudioScreen(
-                        viewModel = themeStudioViewModel,
-                        onNavigateBack = {
-                            cameraViewModel.handleIntent(CameraIntent.CloseThemeStudio)
-                        },
-                        modifier = Modifier.fillMaxSize()
-                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                val scale = 1f - backProgress * PREDICTIVE_BACK_SCALE_DELTA
+                                scaleX = scale
+                                scaleY = scale
+                                alpha = 1f - backProgress * PREDICTIVE_BACK_ALPHA_DELTA
+                            }
+                    ) {
+                        ThemeStudioScreen(
+                            viewModel = themeStudioViewModel,
+                            onNavigateBack = {
+                                backProgress = 0f
+                                cameraViewModel.handleIntent(CameraIntent.CloseThemeStudio)
+                            },
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
                 } else {
                     CameraScreen(
                         uiState = cameraUiState,
@@ -68,5 +95,10 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    companion object {
+        private const val PREDICTIVE_BACK_SCALE_DELTA = 0.06f
+        private const val PREDICTIVE_BACK_ALPHA_DELTA = 0.20f
     }
 }

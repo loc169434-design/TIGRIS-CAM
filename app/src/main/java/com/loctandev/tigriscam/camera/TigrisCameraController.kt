@@ -9,6 +9,7 @@ import android.os.Looper
 import android.view.Display
 import android.view.Surface
 import androidx.camera.core.Camera
+import androidx.camera.core.CameraControl
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.DisplayOrientedMeteringPointFactory
 import androidx.camera.core.FocusMeteringAction
@@ -24,6 +25,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.Observer
+import com.google.common.util.concurrent.ListenableFuture
 import com.loctandev.tigriscam.capture.FullResPhotoProcessor
 import com.loctandev.tigriscam.capture.MediaStorePhotoSaver
 import com.loctandev.tigriscam.capture.SavedPhotoResult
@@ -231,13 +233,17 @@ class DefaultTigrisCameraController(
                             if (!isReleasedFlag.get() && boundLifecycleOwner != null) {
                                 bindUseCasesIfReady()
                             }
-                        } catch (error: Exception) {
-                            _controlState.update {
-                                it.copy(
-                                    isCameraReady = false,
-                                    lastError =
-                                        error.message ?: "CameraProvider initialization failed"
-                                )
+                        } catch (error: Throwable) {
+                            _controlState.update { state ->
+                                if (error.isBenignCameraError()) {
+                                    state.copy(isCameraReady = false)
+                                } else {
+                                    state.copy(
+                                        isCameraReady = false,
+                                        lastError =
+                                            error.message ?: "CameraProvider initialization failed"
+                                    )
+                                }
                             }
                         }
                     },
@@ -312,6 +318,7 @@ class DefaultTigrisCameraController(
             maxZoom = state.maxZoomRatio
         )
         camera.cameraControl.setZoomRatio(clamped)
+            .observeNonCancellationFailures("Failed to update zoom")
     }
 
     override fun setExposureCompensationIndex(index: Int) {
@@ -321,6 +328,7 @@ class DefaultTigrisCameraController(
         val range = exposureState.exposureCompensationRange
         val clamped = CameraControlMath.clampExposureIndex(index, range.lower, range.upper)
         camera.cameraControl.setExposureCompensationIndex(clamped)
+            .observeNonCancellationFailures("Failed to update exposure")
         _controlState.update { it.copy(exposureIndex = clamped) }
     }
 
@@ -363,6 +371,7 @@ class DefaultTigrisCameraController(
             .setAutoCancelDuration(FOCUS_AUTO_CANCEL_SECONDS, TimeUnit.SECONDS)
             .build()
         camera.cameraControl.startFocusAndMetering(action)
+            .observeNonCancellationFailures("Failed to focus")
     }
 
     override fun setLut(packId: String, haldBitmap: Bitmap, params: LutRenderParams) {
@@ -436,7 +445,11 @@ class DefaultTigrisCameraController(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Throwable) {
-            _controlState.update { it.copy(lastError = error.message ?: "Photo capture failed") }
+            if (!error.isBenignCameraError()) {
+                _controlState.update {
+                    it.copy(lastError = error.message ?: "Photo capture failed")
+                }
+            }
             Result.failure(error)
         } finally {
             isCapturingFlag.set(false)
@@ -546,13 +559,17 @@ class DefaultTigrisCameraController(
                     lastError = null
                 )
             }
-        } catch (error: Exception) {
+        } catch (error: Throwable) {
             boundCamera = null
-            _controlState.update {
-                it.copy(
-                    isCameraReady = false,
-                    lastError = error.message ?: "Failed to bind CameraX use cases"
-                )
+            _controlState.update { state ->
+                if (error.isBenignCameraError()) {
+                    state.copy(isCameraReady = false)
+                } else {
+                    state.copy(
+                        isCameraReady = false,
+                        lastError = error.message ?: "Failed to bind CameraX use cases"
+                    )
+                }
             }
         }
     }
@@ -586,6 +603,40 @@ class DefaultTigrisCameraController(
         observedZoomLiveData = null
     }
 
+    private fun <T> ListenableFuture<T>.observeNonCancellationFailures(fallbackMessage: String) {
+        addListener(
+            {
+                try {
+                    get()
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                } catch (error: Throwable) {
+                    if (!error.isBenignCameraError()) {
+                        _controlState.update {
+                            it.copy(lastError = error.message ?: fallbackMessage)
+                        }
+                    }
+                }
+            },
+            mainExecutor
+        )
+    }
+
+    private fun Throwable?.isBenignCameraError(): Boolean {
+        var current: Throwable? = this
+        val visited = HashSet<Throwable>()
+        while (current != null && visited.add(current)) {
+            if (current is CameraControl.OperationCanceledException ||
+                current is CancellationException ||
+                current.message?.contains(CAMERA_CLOSED_SUBSTRING, ignoreCase = true) == true
+            ) {
+                return true
+            }
+            current = current.cause
+        }
+        return false
+    }
+
     private fun CameraFlashMode.toCameraXFlashMode(): Int = when (this) {
         CameraFlashMode.OFF -> ImageCapture.FLASH_MODE_OFF
         CameraFlashMode.ON -> ImageCapture.FLASH_MODE_ON
@@ -594,5 +645,6 @@ class DefaultTigrisCameraController(
 
     companion object {
         private const val FOCUS_AUTO_CANCEL_SECONDS = 3L
+        private const val CAMERA_CLOSED_SUBSTRING = "Camera is closed"
     }
 }

@@ -1,15 +1,26 @@
 package com.loctandev.tigriscam.feature.camera
 
+import androidx.annotation.DrawableRes
+import androidx.compose.ui.graphics.ImageBitmap
 import com.loctandev.tigriscam.camera.CameraFlashMode
 import com.loctandev.tigriscam.camera.CameraLensFacing
 import com.loctandev.tigriscam.camera.CameraZoomPreset
 import com.loctandev.tigriscam.data.filter.FilterPack
+import com.loctandev.tigriscam.data.pose.PoseTemplate
 import com.loctandev.tigriscam.ui.theme.AtelierThemeConfig
 
 const val DEFAULT_FILTER_PACK_ID = "original"
 const val DEFAULT_ZOOM_RATIO = 1.0f
 const val DEFAULT_EV_VALUE = 0.0f
 const val LEVEL_LOCK_THRESHOLD_DEGREES = 2.0f
+
+/**
+ * Bottom strip selector modes on the visual-first camera screen.
+ */
+enum class CameraBottomMode {
+    POSE,
+    FILTER
+}
 
 /**
  * Foldable posture states supported by TIGRIS CAM.
@@ -20,13 +31,29 @@ enum class CameraFoldPosture {
 }
 
 /**
- * Immutable MVI UI state for the main camera viewfinder and mechanical control deck.
+ * Transient pill toast shown on the camera screen and auto-cleared after 3 seconds.
+ */
+data class CameraToast(
+    val message: String,
+    @param:DrawableRes val iconRes: Int? = null,
+    val isProblem: Boolean = false
+)
+
+/**
+ * Immutable MVI UI state for the TIGRIS CAM visual-first camera viewfinder.
  */
 data class CameraUiState(
+    val bottomMode: CameraBottomMode = CameraBottomMode.POSE,
+    val poseTemplates: List<PoseTemplate> = emptyList(),
+    val selectedPoseId: String? = null,
+    val selectedPoseOutline: ImageBitmap? = null,
+    val poseThumbnails: Map<String, ImageBitmap> = emptyMap(),
     val packs: List<FilterPack> = emptyList(),
     val selectedPackId: String = DEFAULT_FILTER_PACK_ID,
     val activePackDisplayName: String = "",
+    val filterThumbnails: Map<String, ImageBitmap> = emptyMap(),
     val themeConfig: AtelierThemeConfig = AtelierThemeConfig(),
+    val isGridVisible: Boolean = true,
     val lensFacing: CameraLensFacing = CameraLensFacing.BACK,
     val flashMode: CameraFlashMode = CameraFlashMode.OFF,
     val zoomPreset: CameraZoomPreset = CameraZoomPreset.WIDE,
@@ -39,12 +66,13 @@ data class CameraUiState(
     val isCapturing: Boolean = false,
     val pitchDegrees: Float = 0.0f,
     val rollDegrees: Float = 0.0f,
+    val isLevel: Boolean = false,
     val isSensorAvailable: Boolean = false,
     val foldPosture: CameraFoldPosture = CameraFoldPosture.FLAT,
     val isThemeStudioOpen: Boolean = false,
     val lastSavedPhotoName: String? = null,
     val lastSavedPhotoUri: String? = null,
-    val errorMessage: String? = null
+    val toast: CameraToast? = null
 )
 
 /**
@@ -57,9 +85,15 @@ sealed interface CameraIntent {
 
     data object CycleFlash : CameraIntent
 
+    data object ToggleGrid : CameraIntent
+
     data class SelectZoomPreset(val preset: CameraZoomPreset) : CameraIntent
 
     data class SetEv(val ev: Float) : CameraIntent
+
+    data class SelectBottomMode(val mode: CameraBottomMode) : CameraIntent
+
+    data class SelectPose(val poseId: String?) : CameraIntent
 
     data class SelectFilter(val packId: String) : CameraIntent
 
@@ -75,5 +109,5 @@ sealed interface CameraIntent {
 
     data class UpdateFoldPosture(val posture: CameraFoldPosture) : CameraIntent
 
-    data object DismissError : CameraIntent
+    data object DismissToast : CameraIntent
 }
