@@ -36,11 +36,15 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExecutorCoroutineDispatcher
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 
 enum class CameraLensFacing {
     BACK,
@@ -157,6 +161,8 @@ class DefaultTigrisCameraController(
     private val captureExecutor: ExecutorService = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "TigrisCaptureWorker").apply { isDaemon = true }
     }
+    private val captureDispatcher: ExecutorCoroutineDispatcher =
+        captureExecutor.asCoroutineDispatcher()
 
     private val lutLock = Any()
     private val isCapturingFlag = AtomicBoolean(false)
@@ -266,7 +272,7 @@ class DefaultTigrisCameraController(
         if (!isReleasedFlag.compareAndSet(false, true)) return
         unbind()
         renderer.release()
-        captureExecutor.shutdown()
+        captureDispatcher.close()
     }
 
     override fun switchLens() {
@@ -418,13 +424,17 @@ class DefaultTigrisCameraController(
             val (cubeBytesSnapshot, paramsSnapshot) = synchronized(lutLock) {
                 activeCubeBytes to activeLutParams
             }
-            val processed = photoProcessor.processJpegWithCubeBytes(
-                jpegBytes = rawJpegBytes,
-                lutCubeBytes = cubeBytesSnapshot,
-                params = paramsSnapshot
-            )
-            val saved = photoSaver.save(processed)
+            val saved = withContext(captureDispatcher) {
+                val processed = photoProcessor.processJpegWithCubeBytes(
+                    jpegBytes = rawJpegBytes,
+                    lutCubeBytes = cubeBytesSnapshot,
+                    params = paramsSnapshot
+                )
+                photoSaver.save(processed)
+            }
             Result.success(saved)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (error: Throwable) {
             _controlState.update { it.copy(lastError = error.message ?: "Photo capture failed") }
             Result.failure(error)
