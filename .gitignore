@@ -13,3 +13,15 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# ML training environment, data, checkpoints & model binaries
+ml-training/.venv/
+ml-training/data/
+ml-training/checkpoints/
+ml-training/**/__pycache__/
+**/__pycache__/
+*.pt
+*.pth
+*.onnx
+!ml-training/export/out/
+!ml-training/export/out/**

@@ -1,0 +1,204 @@
+"""TigrisDirectorNet: lightweight multi-head vision + IMU/telemetry model for on-device framing."""
+
+from __future__ import annotations
+
+import timm
+import torch
+import torch.nn as nn
+
+SCENE_CLASSES: tuple[str, ...] = (
+    "cafe_table",
+    "stairs_steps",
+    "ledge_bench",
+    "railing_balcony",
+    "street_walkway",
+    "wall_facade",
+    "park_foliage",
+    "waterfront_beach",
+    "indoor_window",
+    "corridor_arch",
+    "night_city",
+    "open_plaza",
+)
+
+SHOT_SCALE_CLASSES: tuple[str, ...] = (
+    "FULL_BODY",
+    "HALF_BODY",
+    "PORTRAIT_CLOSEUP",
+)
+
+POSE_CLASSES: tuple[str, ...] = (
+    "her_standing_hip",
+    "her_sitting_ledge",
+    "her_look_back",
+    "him_hands_pocket",
+    "him_sitting_steps",
+    "duo_holding_hands",
+    "duo_lean_shoulder",
+    "crew_three_standing",
+    "her_cafe_chin_rest",
+    "her_balcony_lean",
+    "her_portrait_side_glow",
+    "her_portrait_hand_hair",
+    "him_cafe_lean_forward",
+    "him_railing_look_away",
+    "him_portrait_three_quarter",
+    "duo_halfbody_embrace",
+    "duo_portrait_cheek",
+    "crew_table_toast",
+)
+
+FILTER_CLASSES: tuple[str, ...] = (
+    "original",
+    "tiger_gold_200",
+    "obsidian_noir",
+    "portra_velvet",
+    "cinestill_800t",
+    "fuji_classic_jade",
+)
+
+OUTPUT_NAMES: tuple[str, ...] = (
+    "scene_logits",
+    "shot_scale_logits",
+    "pose_logits",
+    "filter_logits",
+    "camera_reg",
+)
+
+IMAGENET_MEAN: tuple[float, float, float] = (0.485, 0.456, 0.406)
+IMAGENET_STD: tuple[float, float, float] = (0.229, 0.224, 0.225)
+DEFAULT_BACKBONE = "mobilenetv4_conv_small.e2400_r224_in1k"
+
+
+class TigrisDirectorNet(nn.Module):
+    """Multi-head MobileNet + telemetry director model.
+
+    Inputs:
+        image: float32 tensor [B, 3, 224, 224] in [0, 1] range.
+        telemetry: float32 tensor [B, 7]:
+            [sin(pitch), cos(pitch), sin(roll), cos(roll),
+             log2(zoom_ratio), subject_group_code / 3.0, shot_scale_hint].
+
+    Outputs (dict):
+        scene_logits: [B, 12]
+        shot_scale_logits: [B, 3]
+        pose_logits: [B, 18]
+        filter_logits: [B, 6]
+        camera_reg: [B, 6] -> (delta_pitch_deg, delta_roll_deg, delta_zoom_log2,
+                              anchor_cx, anchor_cy, anchor_h) where last 3 are sigmoid-bounded.
+    """
+
+    def __init__(
+        self,
+        backbone_name: str = DEFAULT_BACKBONE,
+        pretrained: bool = False,
+        telemetry_dim: int = 7,
+        telemetry_hidden_dim: int = 64,
+        fusion_dim: int = 256,
+        telemetry_dropout: float = 0.30,
+        head_dropout: float = 0.15,
+    ) -> None:
+        super().__init__()
+        self.backbone_name = backbone_name
+        self.telemetry_dim = telemetry_dim
+        self.telemetry_dropout = telemetry_dropout
+
+        mean = torch.tensor(IMAGENET_MEAN, dtype=torch.float32).view(1, 3, 1, 1)
+        std = torch.tensor(IMAGENET_STD, dtype=torch.float32).view(1, 3, 1, 1)
+        self.register_buffer("imagenet_mean", mean, persistent=True)
+        self.register_buffer("imagenet_std", std, persistent=True)
+
+        self.backbone = timm.create_model(
+            backbone_name,
+            pretrained=pretrained,
+            num_classes=0,
+        )
+        was_training = self.backbone.training
+        self.backbone.eval()
+        with torch.no_grad():
+            visual_dim = int(self.backbone(torch.zeros(1, 3, 224, 224)).shape[1])
+        self.backbone.train(was_training)
+
+        self.telemetry_mlp = nn.Sequential(
+            nn.Linear(telemetry_dim, telemetry_hidden_dim),
+            nn.ReLU(inplace=True),
+            nn.Linear(telemetry_hidden_dim, telemetry_hidden_dim),
+            nn.ReLU(inplace=True),
+        )
+
+        self.fusion = nn.Sequential(
+            nn.Linear(visual_dim + telemetry_hidden_dim, fusion_dim),
+            nn.ReLU(inplace=True),
+            nn.Dropout(p=head_dropout),
+            nn.Linear(fusion_dim, fusion_dim),
+            nn.ReLU(inplace=True),
+        )
+
+        self.scene_head = nn.Linear(fusion_dim, len(SCENE_CLASSES))
+        self.shot_scale_head = nn.Linear(fusion_dim, len(SHOT_SCALE_CLASSES))
+        self.pose_head = nn.Linear(fusion_dim, len(POSE_CLASSES))
+        self.filter_head = nn.Linear(fusion_dim, len(FILTER_CLASSES))
+        self.camera_reg_head = nn.Linear(fusion_dim, 6)
+
+    def _apply_telemetry_dropout(self, telemetry: torch.Tensor) -> torch.Tensor:
+        if self.training and self.telemetry_dropout > 0.0:
+            keep_prob = 1.0 - self.telemetry_dropout
+            keep_mask = (
+                torch.rand((telemetry.shape[0], 1), device=telemetry.device) < keep_prob
+            ).to(telemetry.dtype)
+            return telemetry * keep_mask
+        return telemetry
+
+    def forward(
+        self,
+        image: torch.Tensor,
+        telemetry: torch.Tensor,
+    ) -> dict[str, torch.Tensor]:
+        normalized_image = (image - self.imagenet_mean) / self.imagenet_std
+        visual_features = self.backbone(normalized_image)
+
+        dropped_telemetry = self._apply_telemetry_dropout(telemetry)
+        telemetry_features = self.telemetry_mlp(dropped_telemetry)
+
+        fused = self.fusion(torch.cat((visual_features, telemetry_features), dim=1))
+
+        raw_reg = self.camera_reg_head(fused)
+        deltas = raw_reg[:, :3]
+        anchors = torch.sigmoid(raw_reg[:, 3:])
+        camera_reg = torch.cat((deltas, anchors), dim=1)
+
+        return {
+            "scene_logits": self.scene_head(fused),
+            "shot_scale_logits": self.shot_scale_head(fused),
+            "pose_logits": self.pose_head(fused),
+            "filter_logits": self.filter_head(fused),
+            "camera_reg": camera_reg,
+        }
+
+
+class ExportWrapper(nn.Module):
+    """Wraps TigrisDirectorNet to return an ordered tuple of output tensors for export."""
+
+    def __init__(self, model: TigrisDirectorNet) -> None:
+        super().__init__()
+        self.model = model
+
+    def forward(
+        self,
+        image: torch.Tensor,
+        telemetry: torch.Tensor,
+    ) -> tuple[
+        torch.Tensor,
+        torch.Tensor,
+        torch.Tensor,
+        torch.Tensor,
+        torch.Tensor,
+    ]:
+        outputs = self.model(image, telemetry)
+        return (
+            outputs["scene_logits"],
+            outputs["shot_scale_logits"],
+            outputs["pose_logits"],
+            outputs["filter_logits"],
+            outputs["camera_reg"],
+        )

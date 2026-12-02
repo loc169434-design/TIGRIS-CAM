@@ -1,0 +1,254 @@
+"""Stage 1 smoke gate and unit tests for taxonomy_v1, TigrisDirectorNet, and model export."""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import re
+import shutil
+from pathlib import Path
+
+import certifi
+import coremltools as ct
+import numpy as np
+import onnxruntime as ort
+import torch
+from ai_edge_litert.interpreter import Interpreter
+
+from common.timing import ElapsedFormatter, ensure_ssl_certs
+from export.export_models import (
+    COREML_FILENAME,
+    ONNX_FILENAME,
+    TFLITE_FILENAME,
+    compute_path_bytes,
+    export_all,
+)
+from models.tigris_director_net import (
+    FILTER_CLASSES,
+    OUTPUT_NAMES,
+    POSE_CLASSES,
+    SCENE_CLASSES,
+    SHOT_SCALE_CLASSES,
+    ExportWrapper,
+    TigrisDirectorNet,
+)
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+SMOKE_EXPORT_DIR = Path("/tmp/tigris_smoke_export")
+MAX_ARTIFACT_BYTES = 15 * 1024 * 1024
+MAX_PARITY_DIFF = 5e-2
+
+
+def test_taxonomy_v1_matches_spec_and_poses_json() -> None:
+    taxonomy_path = REPO_ROOT / "shared-spec" / "poses" / "taxonomy_v1.json"
+    poses_json_path = REPO_ROOT / "shared-spec" / "poses" / "poses.json"
+
+    taxonomy = json.loads(taxonomy_path.read_text(encoding="utf-8"))
+    base_poses = json.loads(poses_json_path.read_text(encoding="utf-8"))
+
+    assert tuple(taxonomy["scene_classes"]) == SCENE_CLASSES
+    assert tuple(taxonomy["filters"]) == FILTER_CLASSES
+    assert tuple(taxonomy["shot_scales"].keys()) == SHOT_SCALE_CLASSES
+    assert taxonomy["shot_scales"]["FULL_BODY"]["zoom_range"] == [0.5, 1.1]
+    assert taxonomy["shot_scales"]["HALF_BODY"]["zoom_range"] == [1.1, 1.8]
+    assert taxonomy["shot_scales"]["PORTRAIT_CLOSEUP"]["zoom_range"] == [1.6, 3.0]
+
+    poses = taxonomy["poses"]
+    assert len(poses) == 18
+    assert tuple(p["id"] for p in poses) == POSE_CLASSES
+    assert [p["index"] for p in poses] == list(range(18))
+
+    for idx, base in enumerate(base_poses):
+        assert poses[idx]["id"] == base["id"]
+        assert poses[idx]["category"] == base["category"]
+        assert poses[idx]["display_name_vi"] == base["display_name_vi"]
+        assert poses[idx]["shot_scale"] == "FULL_BODY"
+
+    scene_set = set(SCENE_CLASSES)
+    for pose in poses:
+        assert pose["category"] in {"HER", "HIM", "DUO", "CREW"}
+        assert pose["shot_scale"] in SHOT_SCALE_CLASSES
+        assert len(pose["ideal_zoom_range"]) == 2
+        assert pose["ideal_zoom_range"][0] < pose["ideal_zoom_range"][1]
+        assert len(pose["ideal_pitch_range_deg"]) == 2
+        assert pose["ideal_pitch_range_deg"][0] < pose["ideal_pitch_range_deg"][1]
+        assert set(pose["compatible_scenes"]).issubset(scene_set)
+        assert len(pose["compatible_scenes"]) >= 1
+
+        anchor = pose["default_anchor"]
+        assert set(anchor.keys()) == {"cx", "cy", "h"}
+        assert 0.0 < anchor["cx"] < 1.0
+        assert 0.0 < anchor["cy"] < 1.0
+        assert 0.0 < anchor["h"] <= 1.0
+
+        assert len(pose["skeleton_points"]) >= 1
+        for subject in pose["skeleton_points"]:
+            assert "head" in subject
+            for joint, coords in subject.items():
+                assert len(coords) == 2, f"{pose['id']} joint {joint} must have 2 coords"
+                assert 0.0 <= coords[0] <= 1.0
+                assert 0.0 <= coords[1] <= 1.0
+
+
+def test_timing_formatter_and_ensure_ssl_certs() -> None:
+    ca_path = ensure_ssl_certs()
+    expected = certifi.where()
+    assert ca_path == expected
+    assert os.environ["SSL_CERT_FILE"] == expected
+    assert os.environ["REQUESTS_CA_BUNDLE"] == expected
+    assert Path(ca_path).is_file()
+
+    formatter = ElapsedFormatter(start_time=0.0)
+    record = logging.LogRecord(
+        name="tigris.test",
+        level=logging.INFO,
+        pathname=__file__,
+        lineno=1,
+        msg="hello",
+        args=(),
+        exc_info=None,
+    )
+    formatted = formatter.format(record)
+    assert re.match(r"^\[\+\d{2,}:\d{2}\] \[INFO\] tigris\.test: hello$", formatted)
+
+
+def test_tigris_director_net_outputs_and_telemetry_dropout() -> None:
+    torch.manual_seed(7)
+    model = TigrisDirectorNet(pretrained=False)
+    model.eval()
+
+    image = torch.rand(2, 3, 224, 224, dtype=torch.float32)
+    telemetry = torch.tensor(
+        [
+            [0.1, 0.995, -0.05, 0.998, 0.0, 0.33, 0.5],
+            [-0.2, 0.98, 0.1, 0.995, 0.5, 0.67, 1.0],
+        ],
+        dtype=torch.float32,
+    )
+
+    with torch.no_grad():
+        outputs = model(image, telemetry)
+        wrapped = ExportWrapper(model)(image, telemetry)
+
+    assert outputs["scene_logits"].shape == (2, 12)
+    assert outputs["shot_scale_logits"].shape == (2, 3)
+    assert outputs["pose_logits"].shape == (2, 18)
+    assert outputs["filter_logits"].shape == (2, 6)
+    assert outputs["camera_reg"].shape == (2, 6)
+
+    anchors = outputs["camera_reg"][:, 3:]
+    assert torch.all(anchors > 0.0) and torch.all(anchors < 1.0)
+
+    for name, tuple_tensor in zip(OUTPUT_NAMES, wrapped):
+        assert torch.allclose(outputs[name], tuple_tensor)
+
+    # Verify telemetry dropout zeros conditioning during training when dropout=1.0
+    full_drop_model = TigrisDirectorNet(pretrained=False, telemetry_dropout=1.0)
+    full_drop_model.load_state_dict(model.state_dict())
+    full_drop_model.train()
+    for module in full_drop_model.modules():
+        if isinstance(module, (torch.nn.BatchNorm2d, torch.nn.Dropout)):
+            module.eval()
+
+    zero_telemetry = torch.zeros_like(telemetry)
+    with torch.no_grad():
+        dropped_out = full_drop_model(image, telemetry)
+        full_drop_model.eval()
+        zero_out = full_drop_model(image, zero_telemetry)
+    assert torch.allclose(dropped_out["pose_logits"], zero_out["pose_logits"])
+
+
+def test_smoke_export_all_formats_parity_and_sizes() -> None:
+    shutil.rmtree(SMOKE_EXPORT_DIR, ignore_errors=True)
+    SMOKE_EXPORT_DIR.mkdir(parents=True, exist_ok=True)
+
+    torch.manual_seed(42)
+    model = TigrisDirectorNet(pretrained=False).eval()
+    wrapper = ExportWrapper(model).eval()
+
+    report = export_all(model, SMOKE_EXPORT_DIR)
+
+    onnx_path = SMOKE_EXPORT_DIR / ONNX_FILENAME
+    tflite_path = SMOKE_EXPORT_DIR / TFLITE_FILENAME
+    coreml_path = SMOKE_EXPORT_DIR / COREML_FILENAME
+
+    assert onnx_path.is_file()
+    assert tflite_path.is_file()
+    assert coreml_path.is_dir()
+
+    assert 0 < report.onnx_bytes < MAX_ARTIFACT_BYTES
+    assert 0 < report.tflite_bytes < MAX_ARTIFACT_BYTES
+    assert 0 < report.coreml_bytes < MAX_ARTIFACT_BYTES
+    assert compute_path_bytes(coreml_path) == report.coreml_bytes
+
+    rng = np.random.default_rng(123)
+    dummy_image_np = rng.uniform(0.0, 1.0, size=(1, 3, 224, 224)).astype(np.float32)
+    dummy_telemetry_np = np.array(
+        [[0.05, 0.9987, -0.02, 0.9998, 0.0, 0.3333, 0.5]],
+        dtype=np.float32,
+    )
+
+    with torch.no_grad():
+        pt_outputs = [
+            t.numpy()
+            for t in wrapper(
+                torch.from_numpy(dummy_image_np),
+                torch.from_numpy(dummy_telemetry_np),
+            )
+        ]
+
+    # 1. ONNX Runtime parity
+    ort_session = ort.InferenceSession(str(onnx_path), providers=["CPUExecutionProvider"])
+    ort_outputs = ort_session.run(
+        list(OUTPUT_NAMES),
+        {"image": dummy_image_np, "telemetry": dummy_telemetry_np},
+    )
+    onnx_diffs = [
+        float(np.max(np.abs(pt - ort_out)))
+        for pt, ort_out in zip(pt_outputs, ort_outputs)
+    ]
+    assert max(onnx_diffs) < MAX_PARITY_DIFF, f"ONNX parity exceeded: {onnx_diffs}"
+
+    # 2. TFLite (LiteRT) FP16 parity
+    interpreter = Interpreter(model_path=str(tflite_path))
+    interpreter.allocate_tensors()
+    input_details = interpreter.get_input_details()
+    output_details = interpreter.get_output_details()
+
+    for detail in input_details:
+        shape = detail["shape"].tolist()
+        if "image" in detail["name"] or shape == [1, 3, 224, 224]:
+            interpreter.set_tensor(detail["index"], dummy_image_np)
+        elif "telemetry" in detail["name"] or shape == [1, 7]:
+            interpreter.set_tensor(detail["index"], dummy_telemetry_np)
+        else:
+            raise AssertionError(f"Unexpected TFLite input: {detail}")
+
+    interpreter.invoke()
+    tflite_outputs = [interpreter.get_tensor(detail["index"]) for detail in output_details]
+    assert [t.shape for t in tflite_outputs] == [p.shape for p in pt_outputs]
+    tflite_diffs = [
+        float(np.max(np.abs(pt - tf_out)))
+        for pt, tf_out in zip(pt_outputs, tflite_outputs)
+    ]
+    assert max(tflite_diffs) < MAX_PARITY_DIFF, f"TFLite parity exceeded: {tflite_diffs}"
+
+    # 3. CoreML (.mlpackage) FP16 parity
+    mlmodel = ct.models.MLModel(str(coreml_path))
+    coreml_pred = mlmodel.predict(
+        {"image": dummy_image_np, "telemetry": dummy_telemetry_np}
+    )
+    coreml_outputs = [coreml_pred[name] for name in OUTPUT_NAMES]
+    coreml_diffs = [
+        float(np.max(np.abs(pt - cm_out)))
+        for pt, cm_out in zip(pt_outputs, coreml_outputs)
+    ]
+    assert max(coreml_diffs) < MAX_PARITY_DIFF, f"CoreML parity exceeded: {coreml_diffs}"
+
+    print(
+        f"\n[SMOKE REPORT] backbone={report.backbone} | "
+        f"onnx={report.onnx_bytes/1e6:.2f}MB (max_diff={max(onnx_diffs):.6f}) | "
+        f"tflite_fp16={report.tflite_bytes/1e6:.2f}MB (max_diff={max(tflite_diffs):.6f}) | "
+        f"mlpackage_fp16={report.coreml_bytes/1e6:.2f}MB (max_diff={max(coreml_diffs):.6f})"
+    )

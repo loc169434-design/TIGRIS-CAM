@@ -1,0 +1,38 @@
+[project]
+name = "tigris-ml-training"
+version = "0.1.0"
+description = "TIGRIS CAM on-device AI Director training and export pipeline"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "torch>=2.6.0",
+    "torchvision>=0.21.0",
+    "timm>=1.0.15",
+    "numpy>=1.26.4,<2.2",
+    "pillow>=11.0.0",
+    "scikit-learn>=1.6.0",
+    "scipy>=1.14.0",
+    "matplotlib>=3.9.0",
+    "pyarrow>=18.0.0",
+    "huggingface-hub>=0.27.0",
+    "datasets>=3.2.0",
+    "certifi>=2024.8.30",
+    "opencv-python-headless>=4.10.0",
+    "mediapipe>=0.10.18",
+    "onnx>=1.17.0",
+    "onnxscript>=0.2.0",
+    "onnxruntime>=1.20.0",
+    "coremltools>=8.2",
+    "pytest>=8.3.0",
+    "onnx2tf>=1.28.8",
+    "tensorflow>=2.22.0",
+    "ai-edge-litert>=2.4.1",
+    "tf-keras>=2.22.0",
+    "onnx-graphsurgeon>=0.6.1",
+    "sng4onnx>=2.0.1",
+    "psutil>=7.2.2",
+    "onnxsim>=0.8.1",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
