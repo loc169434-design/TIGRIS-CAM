@@ -1,0 +1,50 @@
+[
+  {
+    "id": "her_standing_hip",
+    "category": "HER",
+    "display_name_vi": "Đứng nghiêng",
+    "asset": "her_standing_hip.png"
+  },
+  {
+    "id": "her_sitting_ledge",
+    "category": "HER",
+    "display_name_vi": "Ngồi thả chân",
+    "asset": "her_sitting_ledge.png"
+  },
+  {
+    "id": "her_look_back",
+    "category": "HER",
+    "display_name_vi": "Ngoái lại",
+    "asset": "her_look_back.png"
+  },
+  {
+    "id": "him_hands_pocket",
+    "category": "HIM",
+    "display_name_vi": "Tay túi quần",
+    "asset": "him_hands_pocket.png"
+  },
+  {
+    "id": "him_sitting_steps",
+    "category": "HIM",
+    "display_name_vi": "Ngồi bậc thềm",
+    "asset": "him_sitting_steps.png"
+  },
+  {
+    "id": "duo_holding_hands",
+    "category": "DUO",
+    "display_name_vi": "Nắm tay",
+    "asset": "duo_holding_hands.png"
+  },
+  {
+    "id": "duo_lean_shoulder",
+    "category": "DUO",
+    "display_name_vi": "Tựa vai",
+    "asset": "duo_lean_shoulder.png"
+  },
+  {
+    "id": "crew_three_standing",
+    "category": "CREW",
+    "display_name_vi": "Nhóm 3 người",
+    "asset": "crew_three_standing.png"
+  }
+]
