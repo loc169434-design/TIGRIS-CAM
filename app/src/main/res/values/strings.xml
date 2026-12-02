@@ -1,3 +1,38 @@
 <resources>
     <string name="app_name">TIGRIS CAM</string>
+
+    <!-- Camera Permissions -->
+    <string name="camera_permission_title">CAMERA ACCESS REQUIRED</string>
+    <string name="camera_permission_rationale">TIGRIS CAM cần quyền Camera để hiển thị ống ngắm 3D-LUT thời gian thực và chụp ảnh độ phân giải gốc.</string>
+    <string name="camera_permission_denied_permanently">Quyền Camera đã bị từ chối. Mở Cài đặt ứng dụng để cấp quyền Camera cho TIGRIS CAM.</string>
+    <string name="camera_permission_grant_action">CẤP QUYỀN CAMERA</string>
+    <string name="camera_permission_settings_action">MỞ CÀI ĐẶT</string>
+
+    <!-- Camera Top Bar & Controls -->
+    <string name="camera_atelier_button">ATELIER</string>
+    <string name="camera_flash_off">FLASH OFF</string>
+    <string name="camera_flash_auto">FLASH AUTO</string>
+    <string name="camera_flash_on">FLASH ON</string>
+    <string name="camera_lens_back">REAR</string>
+    <string name="camera_lens_front">FRONT</string>
+    <string name="camera_zoom_ultra_wide">0.5X</string>
+    <string name="camera_zoom_wide">1X</string>
+    <string name="camera_zoom_telephoto">2X</string>
+    <string name="camera_tabletop_mode_badge">FLEX TABLETOP</string>
+
+    <!-- Camera Left HUD -->
+    <string name="camera_hud_pitch">PITCH</string>
+    <string name="camera_hud_roll">ROLL</string>
+    <string name="camera_hud_lut">LUT</string>
+    <string name="camera_hud_ev">EV</string>
+    <string name="camera_hud_zoom">ZOOM</string>
+    <string name="camera_hud_imu_unavailable">N/A</string>
+
+    <!-- Camera Feedback & Accessibility -->
+    <string name="camera_saved_prefix">SAVED</string>
+    <string name="camera_capturing">CAPTURING…</string>
+    <string name="camera_dismiss">DISMISS</string>
+    <string name="accessibility_flash_toggle">Chuyển chế độ đèn flash</string>
+    <string name="accessibility_lens_flip">Đổi camera trước sau</string>
+    <string name="accessibility_open_atelier">Mở Atelier Theme Studio</string>
 </resources>
