@@ -1,0 +1,8 @@
+{
+  "backbone": "mobilenetv4_conv_small.e2400_r224_in1k",
+  "output_dir": "export/out",
+  "tflite_path": "export/out/tigris_director_fp16.tflite",
+  "coreml_path": "export/out/TigrisDirector.mlpackage",
+  "tflite_bytes": 6140300,
+  "coreml_bytes": 6166557
+}

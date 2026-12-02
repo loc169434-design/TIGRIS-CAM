@@ -95,7 +95,7 @@ class TigrisDirectorNet(nn.Module):
         telemetry_dim: int = 7,
         telemetry_hidden_dim: int = 64,
         fusion_dim: int = 256,
-        telemetry_dropout: float = 0.30,
+        telemetry_dropout: float = 0.05,
         head_dropout: float = 0.15,
     ) -> None:
         super().__init__()
@@ -107,6 +107,11 @@ class TigrisDirectorNet(nn.Module):
         std = torch.tensor(IMAGENET_STD, dtype=torch.float32).view(1, 3, 1, 1)
         self.register_buffer("imagenet_mean", mean, persistent=True)
         self.register_buffer("imagenet_std", std, persistent=True)
+        self.register_buffer(
+            "delta_output_scale",
+            torch.tensor([[25.0, 25.0, 1.0]], dtype=torch.float32),
+            persistent=True,
+        )
 
         self.backbone = timm.create_model(
             backbone_name,
@@ -119,6 +124,13 @@ class TigrisDirectorNet(nn.Module):
             visual_dim = int(self.backbone(torch.zeros(1, 3, 224, 224)).shape[1])
         self.backbone.train(was_training)
 
+        self.visual_proj = nn.Sequential(
+            nn.LayerNorm(visual_dim),
+            nn.Linear(visual_dim, fusion_dim),
+            nn.SiLU(),
+            nn.Dropout(p=0.30),
+        )
+
         self.telemetry_mlp = nn.Sequential(
             nn.Linear(telemetry_dim, telemetry_hidden_dim),
             nn.ReLU(inplace=True),
@@ -127,18 +139,28 @@ class TigrisDirectorNet(nn.Module):
         )
 
         self.fusion = nn.Sequential(
-            nn.Linear(visual_dim + telemetry_hidden_dim, fusion_dim),
+            nn.Linear(fusion_dim + telemetry_hidden_dim, fusion_dim),
             nn.ReLU(inplace=True),
             nn.Dropout(p=head_dropout),
             nn.Linear(fusion_dim, fusion_dim),
             nn.ReLU(inplace=True),
         )
 
-        self.scene_head = nn.Linear(fusion_dim, len(SCENE_CLASSES))
-        self.shot_scale_head = nn.Linear(fusion_dim, len(SHOT_SCALE_CLASSES))
-        self.pose_head = nn.Linear(fusion_dim, len(POSE_CLASSES))
-        self.filter_head = nn.Linear(fusion_dim, len(FILTER_CLASSES))
-        self.camera_reg_head = nn.Linear(fusion_dim, 6)
+        head_in_dim = fusion_dim + telemetry_dim
+        self.scene_head = nn.Linear(head_in_dim, len(SCENE_CLASSES))
+        self.shot_scale_head = nn.Linear(head_in_dim, len(SHOT_SCALE_CLASSES))
+        self.pose_head = nn.Sequential(
+            nn.Linear(head_in_dim, 128),
+            nn.SiLU(),
+            nn.Linear(128, len(POSE_CLASSES)),
+        )
+        self.filter_head = nn.Linear(head_in_dim, len(FILTER_CLASSES))
+        self.camera_reg_head = nn.Sequential(
+            nn.Linear(head_in_dim, 128),
+            nn.SiLU(),
+            nn.Linear(128, 6),
+        )
+        self.telemetry_delta_skip = nn.Linear(telemetry_dim, 3, bias=False)
 
     def _apply_telemetry_dropout(self, telemetry: torch.Tensor) -> torch.Tensor:
         if self.training and self.telemetry_dropout > 0.0:
@@ -155,23 +177,24 @@ class TigrisDirectorNet(nn.Module):
         telemetry: torch.Tensor,
     ) -> dict[str, torch.Tensor]:
         normalized_image = (image - self.imagenet_mean) / self.imagenet_std
-        visual_features = self.backbone(normalized_image)
+        visual_features = self.visual_proj(self.backbone(normalized_image))
 
         dropped_telemetry = self._apply_telemetry_dropout(telemetry)
         telemetry_features = self.telemetry_mlp(dropped_telemetry)
 
         fused = self.fusion(torch.cat((visual_features, telemetry_features), dim=1))
+        head_in = torch.cat((fused, dropped_telemetry), dim=1)
 
-        raw_reg = self.camera_reg_head(fused)
-        deltas = raw_reg[:, :3]
+        raw_reg = self.camera_reg_head(head_in)
+        deltas = (raw_reg[:, :3] + self.telemetry_delta_skip(dropped_telemetry)) * self.delta_output_scale
         anchors = torch.sigmoid(raw_reg[:, 3:])
         camera_reg = torch.cat((deltas, anchors), dim=1)
 
         return {
-            "scene_logits": self.scene_head(fused),
-            "shot_scale_logits": self.shot_scale_head(fused),
-            "pose_logits": self.pose_head(fused),
-            "filter_logits": self.filter_head(fused),
+            "scene_logits": self.scene_head(head_in),
+            "shot_scale_logits": self.shot_scale_head(head_in),
+            "pose_logits": self.pose_head(head_in),
+            "filter_logits": self.filter_head(head_in),
             "camera_reg": camera_reg,
         }
 

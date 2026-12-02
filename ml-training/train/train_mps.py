@@ -30,11 +30,11 @@ BEST_CHECKPOINT_FILENAME = "best_director.pt"
 class LossWeights:
     """Multi-task loss coefficients for TigrisDirectorNet."""
 
-    scene: float = 1.0
+    scene: float = 0.8
     shot_scale: float = 1.0
-    pose: float = 2.0
-    filter: float = 0.5
-    camera_reg: float = 1.5
+    pose: float = 4.5
+    filter: float = 0.6
+    camera_reg: float = 5.0
 
 
 @dataclass(frozen=True)
@@ -47,10 +47,10 @@ class TrainConfig:
     pretrained: bool = True
     epochs: int = 18
     batch_size: int = 64
-    lr: float = 3e-4
+    lr: float = 1e-3
     weight_decay: float = 1e-4
     grad_clip: float = 1.0
-    patience: int = 5
+    patience: int = 6
     num_workers: int = 0
     device: str = "auto"
     seed: int = 42
@@ -93,14 +93,22 @@ def compute_multitask_loss(
     weights: LossWeights = LossWeights(),
 ) -> tuple[torch.Tensor, dict[str, float]]:
     """Compute composite multi-task loss across classification, multi-label pose, and camera regression."""
-    scene_loss = F.cross_entropy(outputs["scene_logits"], batch["scene_index"])
+    scene_loss = F.cross_entropy(
+        outputs["scene_logits"],
+        batch["scene_index"],
+        label_smoothing=0.10,
+    )
     scale_loss = F.cross_entropy(outputs["shot_scale_logits"], batch["shot_scale_index"])
-    filter_loss = F.cross_entropy(outputs["filter_logits"], batch["filter_index"])
+    filter_loss = F.cross_entropy(
+        outputs["filter_logits"],
+        batch["filter_index"],
+        label_smoothing=0.10,
+    )
     pose_loss = F.binary_cross_entropy_with_logits(outputs["pose_logits"], batch["pose_multi_hot"])
 
     scaled_pred = outputs["camera_reg"] / reg_scales
     scaled_target = batch["camera_reg_target"] / reg_scales
-    reg_loss = F.smooth_l1_loss(scaled_pred, scaled_target, beta=0.5)
+    reg_loss = F.smooth_l1_loss(scaled_pred, scaled_target, beta=0.02)
 
     total_loss = (
         weights.scene * scene_loss
@@ -133,6 +141,23 @@ def _move_batch_to_device(batch: dict[str, Any], device: torch.device) -> dict[s
     return {key: batch[key].to(device) for key in tensor_keys}
 
 
+def _apply_photometric_augmentation(images: torch.Tensor) -> torch.Tensor:
+    """Apply per-sample brightness and contrast jitter around 0.5 on [B, 3, H, W] in [0, 1]."""
+    batch_size = images.shape[0]
+    brightness = torch.empty(
+        (batch_size, 1, 1, 1),
+        device=images.device,
+        dtype=images.dtype,
+    ).uniform_(-0.12, 0.12)
+    contrast = torch.empty(
+        (batch_size, 1, 1, 1),
+        device=images.device,
+        dtype=images.dtype,
+    ).uniform_(0.88, 1.12)
+    augmented = (images - 0.5) * contrast + 0.5 + brightness
+    return torch.clamp(augmented, 0.0, 1.0)
+
+
 def _run_epoch(
     model: TigrisDirectorNet,
     loader: DataLoader[dict[str, Any]],
@@ -157,10 +182,11 @@ def _run_epoch(
                 continue
 
             batch = _move_batch_to_device(raw_batch, device)
+            images = _apply_photometric_augmentation(batch["image"]) if is_train else batch["image"]
             if is_train:
                 optimizer.zero_grad(set_to_none=True)
 
-            outputs = model(batch["image"], batch["telemetry"])
+            outputs = model(images, batch["telemetry"])
             loss, components = compute_multitask_loss(outputs, batch, reg_scales, weights)
 
             if is_train:
@@ -216,10 +242,22 @@ def train_model(config: TrainConfig, loss_weights: LossWeights = LossWeights()) 
         pretrained=config.pretrained,
     ).to(device)
 
+    backbone_param_ids = {id(param) for param in model.backbone.parameters()}
+    skip_param_ids = {id(param) for param in model.telemetry_delta_skip.parameters()}
+    excluded_ids = backbone_param_ids | skip_param_ids
+    backbone_params = [param for param in model.backbone.parameters() if param.requires_grad]
+    skip_params = [param for param in model.telemetry_delta_skip.parameters() if param.requires_grad]
+    non_backbone_params = [
+        param
+        for param in model.parameters()
+        if param.requires_grad and id(param) not in excluded_ids
+    ]
     optimizer = torch.optim.AdamW(
-        model.parameters(),
-        lr=config.lr,
-        weight_decay=config.weight_decay,
+        [
+            {"params": backbone_params, "lr": config.lr * 0.15, "weight_decay": 1e-2},
+            {"params": non_backbone_params, "lr": config.lr, "weight_decay": 1e-3},
+            {"params": skip_params, "lr": config.lr * 5.0, "weight_decay": 0.0},
+        ]
     )
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
         optimizer,
@@ -266,7 +304,7 @@ def train_model(config: TrainConfig, loss_weights: LossWeights = LossWeights()) 
         )
         scheduler.step()
 
-        lr_now = float(optimizer.param_groups[0]["lr"])
+        lr_now = float(optimizer.param_groups[1]["lr"])
         epoch_record = {
             "epoch": float(epoch),
             "lr": lr_now,
@@ -348,10 +386,10 @@ def parse_args(argv: list[str] | None = None) -> TrainConfig:
     parser.add_argument("--pretrained", action=argparse.BooleanOptionalAction, default=True)
     parser.add_argument("--epochs", type=int, default=18)
     parser.add_argument("--batch-size", type=int, default=64)
-    parser.add_argument("--lr", type=float, default=3e-4)
+    parser.add_argument("--lr", type=float, default=1e-3)
     parser.add_argument("--weight-decay", type=float, default=1e-4)
     parser.add_argument("--grad-clip", type=float, default=1.0)
-    parser.add_argument("--patience", type=int, default=5)
+    parser.add_argument("--patience", type=int, default=6)
     parser.add_argument("--num-workers", type=int, default=0)
     parser.add_argument("--device", type=str, choices=("auto", "mps", "cpu"), default="auto")
     parser.add_argument("--seed", type=int, default=42)
