@@ -1,0 +1,23 @@
+{
+  "id": "cinestill_800t",
+  "display_name": "CineStill 800T",
+  "version": 1,
+  "description": "Tungsten-balanced cinema film with cyan shadows and glowing amber highlights.",
+  "scene_tags": [
+    "night",
+    "neon",
+    "cafe",
+    "tungsten",
+    "urban"
+  ],
+  "default_params": {
+    "lut_intensity": 0.9,
+    "skin_protect": 0.65,
+    "halation": 0.55,
+    "grain": 0.35,
+    "vignette": 0.35
+  },
+  "lut_file": "lut_hald8.png",
+  "preview_file": "preview.webp",
+  "sha256": "3c79382ef9520ca7693313c8102743c00ae51c09cb1b988fb0c85d4ccc936395"
+}

@@ -1,0 +1,23 @@
+{
+  "id": "obsidian_noir",
+  "display_name": "Obsidian Noir",
+  "version": 1,
+  "description": "High-contrast silver gelatin monochrome with obsidian shadow split-toning.",
+  "scene_tags": [
+    "monochrome",
+    "street",
+    "architecture",
+    "portrait",
+    "dramatic"
+  ],
+  "default_params": {
+    "lut_intensity": 0.95,
+    "skin_protect": 0.2,
+    "halation": 0.1,
+    "grain": 0.45,
+    "vignette": 0.4
+  },
+  "lut_file": "lut_hald8.png",
+  "preview_file": "preview.webp",
+  "sha256": "2b7a8f469b985e61313e16021b6cf7924908d04d6f29bdb346bb4139efea7e79"
+}

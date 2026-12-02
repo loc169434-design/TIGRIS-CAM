@@ -1,0 +1,21 @@
+{
+  "id": "original",
+  "display_name": "Original",
+  "version": 1,
+  "description": "Unmodified sensor color profile with identity Hald8 3D-LUT.",
+  "scene_tags": [
+    "natural",
+    "neutral",
+    "default"
+  ],
+  "default_params": {
+    "lut_intensity": 1.0,
+    "skin_protect": 0.0,
+    "halation": 0.0,
+    "grain": 0.0,
+    "vignette": 0.0
+  },
+  "lut_file": "lut_hald8.png",
+  "preview_file": "preview.webp",
+  "sha256": "216e0eeb18c4f46f893a9c451afabb494921964d3e0e434a4497680fc1f5ed8e"
+}

@@ -1,0 +1,106 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tigriscam.loctandev.com/schemas/tigrpack.schema.json",
+  "title": "TIGRIS CAM Filter Pack Manifest (.tigrpack)",
+  "description": "Manifest schema for bundled and OTA 3D-LUT Hald8 film filter packs.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "display_name",
+    "version",
+    "scene_tags",
+    "default_params",
+    "lut_file",
+    "sha256"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9_]+$",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "Unique lowercase snake_case identifier for the filter pack."
+    },
+    "display_name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "Human-readable name shown in the camera filter strip."
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Monotonically increasing pack revision for OTA updates."
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 256,
+      "description": "Optional short description of the film stock or look."
+    },
+    "scene_tags": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z0-9_]+$",
+        "minLength": 1
+      },
+      "description": "Scene tags used by the AI Director to recommend matching filters."
+    },
+    "default_params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "lut_intensity",
+        "skin_protect",
+        "halation",
+        "grain",
+        "vignette"
+      ],
+      "properties": {
+        "lut_intensity": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 1.0
+        },
+        "skin_protect": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 1.0
+        },
+        "halation": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 1.0
+        },
+        "grain": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 1.0
+        },
+        "vignette": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 1.0
+        }
+      }
+    },
+    "lut_file": {
+      "type": "string",
+      "const": "lut_hald8.png",
+      "description": "Relative filename of the lossless 512x512 Hald level 8 3D-LUT PNG."
+    },
+    "preview_file": {
+      "type": "string",
+      "const": "preview.webp",
+      "description": "Optional relative filename of the preview thumbnail."
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$",
+      "description": "Lowercase hexadecimal SHA-256 digest of lut_hald8.png."
+    }
+  }
+}

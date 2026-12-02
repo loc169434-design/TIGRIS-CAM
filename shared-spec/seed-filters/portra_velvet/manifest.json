@@ -1,0 +1,23 @@
+{
+  "id": "portra_velvet",
+  "display_name": "Portra Velvet",
+  "version": 1,
+  "description": "Creamy editorial portrait palette with lifted shadows and gentle skin tones.",
+  "scene_tags": [
+    "portrait",
+    "editorial",
+    "soft_light",
+    "couple",
+    "indoor"
+  ],
+  "default_params": {
+    "lut_intensity": 0.8,
+    "skin_protect": 0.9,
+    "halation": 0.15,
+    "grain": 0.22,
+    "vignette": 0.18
+  },
+  "lut_file": "lut_hald8.png",
+  "preview_file": "preview.webp",
+  "sha256": "0059f784b1fd836b9248c75e0bf3557a9e13728786a1b362863684c654229e24"
+}

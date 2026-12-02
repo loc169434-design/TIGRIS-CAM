@@ -1,0 +1,23 @@
+{
+  "id": "tiger_gold_200",
+  "display_name": "Tiger Gold 200",
+  "version": 1,
+  "description": "Warm golden-hour street film stock with amber highlights and crisp latitude.",
+  "scene_tags": [
+    "golden_hour",
+    "street",
+    "portrait",
+    "daylight",
+    "warm"
+  ],
+  "default_params": {
+    "lut_intensity": 0.85,
+    "skin_protect": 0.75,
+    "halation": 0.22,
+    "grain": 0.28,
+    "vignette": 0.25
+  },
+  "lut_file": "lut_hald8.png",
+  "preview_file": "preview.webp",
+  "sha256": "e98944c66dc9de9e4188b8af1292a6aa0f2a6d6025edc33af8fb2bc950aea2bc"
+}

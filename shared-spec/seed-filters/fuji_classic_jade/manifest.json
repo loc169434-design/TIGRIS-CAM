@@ -1,0 +1,23 @@
+{
+  "id": "fuji_classic_jade",
+  "display_name": "Fuji Classic Jade",
+  "version": 1,
+  "description": "Muted editorial film aesthetic with deep jade greens and cool slate shadows.",
+  "scene_tags": [
+    "nature",
+    "cafe",
+    "travel",
+    "overcast",
+    "editorial"
+  ],
+  "default_params": {
+    "lut_intensity": 0.85,
+    "skin_protect": 0.75,
+    "halation": 0.12,
+    "grain": 0.25,
+    "vignette": 0.22
+  },
+  "lut_file": "lut_hald8.png",
+  "preview_file": "preview.webp",
+  "sha256": "ac720515212e21d3c6cab6a86d3b338e47d6e1f8cea17d69bd063613e179a81d"
+}
