@@ -57,7 +57,7 @@ Thư mục gốc `/Users/loc.nguyen2/AndroidStudioProjects/TIGRISCAM` vừa là 
   - `Compose BOM = 2026.02.01`
   - **Lưu ý khi chạy `./gradlew` bằng CLI**: AGP 9.x yêu cầu JDK 21 -> luôn truyền `JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home" ./gradlew ...` (Terminal mặc định đang là JDK 17).
 - **Flavors & Code Quality**: Bổ sung flavors `sbx` / `pro` và cấu hình **`Spotless`** (`ktlint`), hằng số dùng `SCREAMING_SNAKE_CASE`, kiến trúc **MVI + Container DI** giữ nguyên state khi xoay/gập màn hình.
-- **SDK Levels**: `compileSdk = 36 (minorApiLevel = 1)` • `targetSdk = 36` • `minSdk = 28` (hoặc `29` để tối ưu Scoped Storage & HardwareBuffer GPU)
+- **SDK Levels**: `compileSdk = 37` • `targetSdk = 36` • `minSdk = 28` (tối ưu Scoped Storage & HardwareBuffer GPU)
 - **Camera & GPU**: `CameraX 1.4.2+` (`camera-core`, `camera-camera2`, `camera-lifecycle`, `camera-view`, `camera-effects`) + `OpenGL ES 3.0` / `AGSL`
 - **Foldable / Flip Support**: `androidx.window:window:1.4.0+` (`FoldingFeature.State.HALF_OPENED`)
 - **On-Device AI**:
@@ -135,24 +135,25 @@ Thư mục gốc `/Users/loc.nguyen2/AndroidStudioProjects/TIGRISCAM` vừa là 
 
 ## 5. Lộ Trình Triển Khai Từng Bước (Execution Phases)
 
+*(Xem kế hoạch kỹ thuật chi tiết cho các phần còn lại tại [NEXT_PHASE_PLAN.md](./NEXT_PHASE_PLAN.md))*
+
 - [ ] **Phase 1 — Khởi tạo Nền móng (`shared-spec/` + `backend/` FastAPI + Seed Filter Packs)**:
-  - Thiết lập `design-tokens.json` ("Hắc Hổ Kim Thủy"), JSON Schemas, bộ khung dáng Vector Bezier chuẩn cho `HER / HIM / DUO / CREW`.
-  - Viết công cụ Python sinh 5 gói Filter 3D-LUT điện ảnh mẫu cực đẹp (`Tiger Gold 200`, `Obsidian Noir`, `Portra Velvet`, `CineStill Night 800T`, `Fuji Classic Jade`).
-  - Dựng xong `backend/` với `uv` (`Python 3.12`): API danh sách & tải gói `.tigrpack` + API AI Scene Director (có Rate Limit, Cache & Circuit Breaker).
-- [ ] **Phase 2 — Pipeline Tự Train Model (`ml-training/` -> Xuất `.tflite` & `.mlpackage`)**:
-  - Xây dựng bộ tạo dữ liệu góc lệch tự động (`Homography Bad-Angle Generator`), mạng PyTorch `TigrisDirectorNet`, script train/eval trên GPU `mps` của máy Mac và script xuất sẵn model mẫu sang `.tflite` & `.mlpackage` để nhúng vào 2 app.
-- [ ] **Phase 3 — App Android (`app/` — `com.loctandev.tigriscam`: Design System Hắc Hổ + CameraX + OpenGL 3D-LUT + OTA Filter Vault)**:
-  - Cấu hình MVI + Spotless + Flavors (`sbx`, `pro`) trên project hiện có, xây dựng UI Hắc Hổ + Custom Theme Studio, tích hợp CameraX + Shader 3D-LUT 60FPS và kho tải Filter từ `backend/`.
+  - [x] Thiết lập `shared-spec/schemas/tigrpack.schema.json`, `shared-spec/poses/poses.json` + `taxonomy_v1.json`, và `5` gói Filter 3D-LUT điện ảnh mẫu (`Tiger Gold 200`, `Obsidian Noir`, `Portra Velvet`, `CineStill 800T`, `Fuji Classic Jade`).
+  - [ ] Dựng `backend/` với `uv` (`Python 3.12`) theo kiến trúc miễn phí `$0/tháng`: API danh sách & tải gói `.tigrpack` + API AI Scene Director (Perceptual Cache, Rate Limit & Circuit Breaker) + `backend/evals/`.
+- [x] **Phase 2 — Pipeline Tự Train Model (`ml-training/` -> Xuất `.tflite` & `.mlpackage`)**:
+  - Đã hoàn thành bộ tổng hợp `15,600` mẫu (`SUN397` + `COCO` xóa người + nghiêng 3D homography + zoom đa tỷ lệ) chống rò rỉ nhóm, train `TigrisDirectorNet` trên Apple M4 MPS (`Pose@3 = 1.000`, `Shot-Scale F1 = 1.000`, `PitchMAE = 0.372°`, `RollMAE = 0.139°`), xuất & kiểm định parity `tigris_director_fp16.tflite` (`6.14 MB`) và `TigrisDirector.mlpackage` (`6.17 MB`).
+- [x] **Phase 3 — App Android (`app/` — `com.loctandev.tigriscam`: Design System Hắc Hổ UI v2 + CameraX + OpenGL 3D-LUT + OTA Client)**:
+  - Đã hoàn thành MVI + Spotless + Flavors (`sbx`, `pro`) + R8, giao diện tối giản trực quan Hắc Hổ Kim Thủy + Theme Studio `PHONG CÁCH`, CameraX + Shader 3D-LUT 60FPS + offscreen full-res capture, `8` khung dáng tĩnh, `6` filter đóng gói sẵn + `RemoteFilterSource`.
 - [ ] **Phase 4 — App iOS (`ios/` — `com.loctandev.tigriscam`: Design System Hắc Hổ + AVFoundation + Metal EDR 3D-LUT + CoreHaptics + OTA Filter Vault)**:
-  - Khởi tạo Xcode project chuẩn Swift 6 / iOS 17+, dựng UI Hắc Hổ đồng bộ, tích hợp pipeline Zero-copy Metal 3D-LUT + CoreHaptics và kho tải Filter OTA.
+  - Khởi tạo Xcode project chuẩn Swift 6 / iOS 17+, dựng UI Hắc Hổ đồng bộ, tích hợp pipeline Zero-copy Metal 3D-LUT + CoreHaptics, nạp `TigrisDirector.mlpackage` và kho tải Filter OTA.
 - [ ] **Phase 5 — Đấu Nối AI Căn Góc, Flip Auto-Shutter & Bộ Hồ Sơ Phỏng Vấn**:
-  - Nhúng `MediaPipe` + `tigris_director.tflite` + `IMU` + `WindowManager Flip Mode` trên Android; nhúng `Apple Vision` + `TigrisDirector.mlpackage` + `CoreMotion` trên iOS.
-  - Hoàn thiện thanh **Left-Side HUD**, **Viền Dáng Động**, **Smart Auto-Shutter**, màn hình **AI Telemetry Debug** và bộ test `backend/evals/`.
+  - Mở rộng đủ `18` khung dáng (`HALF_BODY` / `PORTRAIT_CLOSEUP`), nhúng `MediaPipe` + `tigris_director_fp16.tflite` + `IMU` + `WindowManager Flip Mode` trên Android; nhúng `Apple Vision` + `TigrisDirector.mlpackage` + `CoreMotion` trên iOS.
+  - Hoàn thiện khung dáng động (`Dynamic Anchor`), gợi ý nâng/hạ máy trực quan, `Smart Auto-Shutter` (`Open_Palm` + mở mắt), màn hình `AI Telemetry Debug` ẩn và bộ test `backend/evals/`.
 
 ---
 
 ## 6. Lệnh Bắt Đầu Nhanh Khi Mở Workspace Mới
 
-Khi bạn đã mở thư mục `/Users/loc.nguyen2/AndroidStudioProjects/TIGRISCAM` làm **Project Workspace** trong Antigravity, chỉ cần nhắn cho Agent câu sau để bắt đầu code ngay:
+Khi mở thư mục `/Users/loc.nguyen2/AndroidStudioProjects/TIGRISCAM` làm **Project Workspace** trong Antigravity, xem chi tiết các chặng tiếp theo trong `NEXT_PHASE_PLAN.md` và nhắn cho Agent:
 
-> *"Đọc file `TIGRIS_CAM_MASTER_SPEC.md` và bắt đầu triển khai đầy đủ Phase 1 (`shared-spec/` và `backend/` kèm 5 gói Filter 3D-LUT mẫu), kiểm tra chạy thực tế từng API."*
+> *"Đọc `NEXT_PHASE_PLAN.md` và bắt đầu triển khai Chặng 1 bằng `/swarm`: bổ sung đủ 18 khung dáng, nhúng `tigris_director_fp16.tflite` + `MediaPipe`, làm khung dáng động + `Smart Auto-Shutter`, kiểm tra và cài lên máy Samsung."*
