@@ -1,0 +1,93 @@
+{
+  "total_source_images": 5200,
+  "total_samples": 15600,
+  "split_source_counts": {
+    "train": 4160,
+    "val": 520,
+    "test": 520
+  },
+  "split_sample_counts": {
+    "train": 12480,
+    "val": 1560,
+    "test": 1560
+  },
+  "source_dataset_counts": {
+    "sun397": 9600,
+    "coco": 6000
+  },
+  "inpainted_counts": {
+    "true": 6000,
+    "false": 9600
+  },
+  "scene_class_counts": {
+    "railing_balcony": 846,
+    "night_city": 1137,
+    "wall_facade": 846,
+    "open_plaza": 2478,
+    "cafe_table": 1467,
+    "waterfront_beach": 1380,
+    "corridor_arch": 930,
+    "ledge_bench": 1083,
+    "stairs_steps": 579,
+    "indoor_window": 1476,
+    "street_walkway": 1389,
+    "park_foliage": 1989
+  },
+  "shot_scale_counts": {
+    "FULL_BODY": 5951,
+    "HALF_BODY": 5200,
+    "PORTRAIT_CLOSEUP": 4449
+  },
+  "subject_group_counts": {
+    "DUO": 3987,
+    "HIM": 4587,
+    "HER": 4773,
+    "CREW": 2253
+  },
+  "filter_counts": {
+    "fuji_classic_jade": 3774,
+    "portra_velvet": 1979,
+    "original": 2992,
+    "tiger_gold_200": 3483,
+    "cinestill_800t": 1444,
+    "obsidian_noir": 1928
+  },
+  "primary_pose_counts": {
+    "duo_lean_shoulder": 599,
+    "duo_halfbody_embrace": 1329,
+    "duo_portrait_cheek": 1329,
+    "him_hands_pocket": 821,
+    "him_railing_look_away": 787,
+    "him_portrait_three_quarter": 1529,
+    "her_standing_hip": 583,
+    "her_balcony_lean": 860,
+    "her_portrait_side_glow": 768,
+    "her_look_back": 427,
+    "her_cafe_chin_rest": 731,
+    "her_portrait_hand_hair": 823,
+    "her_sitting_ledge": 581,
+    "crew_three_standing": 1502,
+    "crew_table_toast": 751,
+    "duo_holding_hands": 730,
+    "him_sitting_steps": 708,
+    "him_cafe_lean_forward": 742
+  },
+  "tilt_and_zoom_stats": {
+    "level_roll_le_5_count": 6965,
+    "tilted_roll_gt_8_count": 8635,
+    "pitch_min_deg": -21.99,
+    "pitch_max_deg": 22.0,
+    "roll_min_deg": -18.0,
+    "roll_max_deg": 17.99,
+    "zoom_min": 0.5,
+    "zoom_max": 2.4
+  },
+  "missing_value_audit": {
+    "nan_count": 0,
+    "null_count": 0,
+    "missing_raw_files": 0
+  },
+  "zero_group_leakage": true,
+  "disk_size_mb": 311.33,
+  "contact_sheet_path": "artifacts/data_contact_sheet.jpg"
+}
