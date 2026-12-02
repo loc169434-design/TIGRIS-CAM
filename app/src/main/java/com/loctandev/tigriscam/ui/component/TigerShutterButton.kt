@@ -34,17 +34,17 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-private const val TIGER_TICK_COUNT = 36
-private const val TIGER_STRIPE_MAJOR_INTERVAL = 3
+private const val CAPTURE_TICK_COUNT = 24
+private const val CAPTURE_STRIPE_MAJOR_INTERVAL = 3
 private const val SHUTTER_PRESSED_SCALE = 0.92f
 private const val SHUTTER_REST_SCALE = 1f
 private const val OUTER_RING_STROKE_DP = 2f
-private const val INNER_RING_STROKE_DP = 2f
-private const val COUNTDOWN_STROKE_DP = 3f
+private const val CAPTURE_TICK_ALPHA = 0.45f
+private const val CORE_DISC_RATIO = 0.78f
 
 /**
- * Mechanical concentric camera shutter ring inspired by Leica/Hasselblad brass actuators,
- * engraved with alternating tiger-stripe tick marks and tactile haptic feedback on press.
+ * Minimal Leica-inspired camera shutter actuator: solid ivory disc inside one thin gold ring,
+ * revealing faint tiger-stripe ticks only while [isCapturing]. Includes press scale and haptics.
  */
 @Composable
 fun TigerShutterButton(
@@ -52,7 +52,7 @@ fun TigerShutterButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     isCapturing: Boolean = false,
-    isLockedOnTarget: Boolean = false,
+    @Suppress("UNUSED_PARAMETER") isLockedOnTarget: Boolean = false,
     countdownSeconds: Int? = null,
     size: Dp = 76.dp,
     contentDescription: String = stringResource(id = R.string.accessibility_shutter_button)
@@ -69,23 +69,19 @@ fun TigerShutterButton(
         label = "shutter_press_scale"
     )
 
-    val outerRingColor = when {
+    val ringColor = when {
         !enabled -> palette.hairlineBorder
         countdownSeconds != null -> palette.cinnabarAlert
-        isLockedOnTarget -> palette.accentPrimary
-        else -> palette.hairlineBorder
+        else -> palette.accentPrimary
     }
 
     val coreColor = when {
         !enabled -> palette.metallicSurface
         countdownSeconds != null -> palette.cinnabarAlert
-        isCapturing -> palette.accentSecondary
-        isLockedOnTarget -> palette.accentPrimary
         else -> palette.ivoryInk
     }
 
-    val tickPrimaryColor = if (isLockedOnTarget) palette.accentPrimary else palette.accentMuted
-    val tickSecondaryColor = palette.hairlineBorder
+    val tickColor = palette.accentPrimary.copy(alpha = CAPTURE_TICK_ALPHA)
 
     Box(
         modifier = modifier
@@ -119,79 +115,46 @@ fun TigerShutterButton(
         Canvas(modifier = Modifier.size(size)) {
             val radius = this.size.minDimension / 2f
             val center = Offset(x = this.size.width / 2f, y = this.size.height / 2f)
+            val ringRadius = radius - 1.dp.toPx()
+            val discRadius = radius * CORE_DISC_RATIO
 
-            // Recessed obsidian bezel housing
+            // One thin gold ring
             drawCircle(
-                color = palette.deepSlate,
-                radius = radius - 1.dp.toPx(),
-                center = center
-            )
-
-            // Outer hairline metallic bezel
-            drawCircle(
-                color = outerRingColor,
-                radius = radius - 1.dp.toPx(),
+                color = ringColor,
+                radius = ringRadius,
                 center = center,
                 style = Stroke(width = OUTER_RING_STROKE_DP.dp.toPx())
             )
 
-            // Engraved tiger-stripe radial knurl ticks around concentric shutter ring
-            val tickOuterRadius = radius - 4.dp.toPx()
-            for (index in 0 until TIGER_TICK_COUNT) {
-                val isMajorStripe = index % TIGER_STRIPE_MAJOR_INTERVAL == 0
-                val angleRad = (index * (360.0 / TIGER_TICK_COUNT)) * (PI / 180.0)
-                val stripeAngleOffset = if (isMajorStripe) 0.04 else 0.0
-                val tickLength = if (isMajorStripe) 7.dp.toPx() else 4.dp.toPx()
-                val tickInnerRadius = tickOuterRadius - tickLength
+            // Faint stripe ticks only while capturing
+            if (isCapturing) {
+                val tickOuterRadius = ringRadius - 2.dp.toPx()
+                for (index in 0 until CAPTURE_TICK_COUNT) {
+                    val isMajor = index % CAPTURE_STRIPE_MAJOR_INTERVAL == 0
+                    val angleRad = (index * (360.0 / CAPTURE_TICK_COUNT)) * (PI / 180.0)
+                    val tickLength = if (isMajor) 4.5.dp.toPx() else 2.5.dp.toPx()
+                    val tickInnerRadius = (tickOuterRadius - tickLength).coerceAtLeast(discRadius)
 
-                val start = Offset(
-                    x = center.x + (tickInnerRadius * cos(angleRad)).toFloat(),
-                    y = center.y + (tickInnerRadius * sin(angleRad)).toFloat()
-                )
-                val end = Offset(
-                    x = center.x + (tickOuterRadius * cos(angleRad + stripeAngleOffset)).toFloat(),
-                    y = center.y + (tickOuterRadius * sin(angleRad + stripeAngleOffset)).toFloat()
-                )
-
-                drawLine(
-                    color = if (isMajorStripe) tickPrimaryColor else tickSecondaryColor,
-                    start = start,
-                    end = end,
-                    strokeWidth = if (isMajorStripe) 1.5.dp.toPx() else 1.dp.toPx(),
-                    cap = StrokeCap.Butt
-                )
+                    drawLine(
+                        color = tickColor,
+                        start = Offset(
+                            x = center.x + (tickInnerRadius * cos(angleRad)).toFloat(),
+                            y = center.y + (tickInnerRadius * sin(angleRad)).toFloat()
+                        ),
+                        end = Offset(
+                            x = center.x + (tickOuterRadius * cos(angleRad)).toFloat(),
+                            y = center.y + (tickOuterRadius * sin(angleRad)).toFloat()
+                        ),
+                        strokeWidth = if (isMajor) 1.5.dp.toPx() else 1.dp.toPx(),
+                        cap = StrokeCap.Round
+                    )
+                }
             }
 
-            // Inner metallic collar ring
-            val innerCollarRadius = radius * 0.72f
-            drawCircle(
-                color = palette.obsidian,
-                radius = innerCollarRadius,
-                center = center
-            )
-            drawCircle(
-                color = if (countdownSeconds !=
-                    null
-                ) {
-                    palette.cinnabarAlert
-                } else {
-                    palette.accentPrimary
-                },
-                radius = innerCollarRadius,
-                center = center,
-                style = Stroke(
-                    width = if (countdownSeconds != null) {
-                        COUNTDOWN_STROKE_DP.dp.toPx()
-                    } else {
-                        INNER_RING_STROKE_DP.dp.toPx()
-                    }
-                )
-            )
-
-            // Central mechanical shutter plunger disc
+            // Solid ivory shutter disc
             drawCircle(
                 color = coreColor,
-                radius = radius * 0.56f,
+                radius = discRadius,
                 center = center
             )
         }

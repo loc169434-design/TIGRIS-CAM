@@ -1,40 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Theme Studio & Design System Strings -->
-    <string name="theme_studio_title">ATELIER STUDIO</string>
-    <string name="theme_studio_subtitle">HẮC HỔ KIM THỦY • CUSTOM INSTRUMENT</string>
-    <string name="theme_studio_reset">RESET</string>
+    <!-- Style Screen Strings -->
+    <string name="theme_studio_title">PHONG CÁCH</string>
     <string name="theme_studio_back_desc">Quay lại</string>
-    <string name="theme_studio_preview_label">LIVE VIEWFINDER PREVIEW</string>
-    <string name="theme_studio_preview_cue">↓ Hạ máy ngang ngực • Giữ đường chân trời</string>
-    <string name="theme_studio_section_accent">KIM LOẠI CHỦ ĐẠO • ACCENT</string>
-    <string name="theme_studio_section_custom_hue">TÙY CHỈNH SẮC ĐỘ • CUSTOM HUE</string>
-    <string name="theme_studio_section_surface">CHẤT LIỆU NỀN • SURFACE FINISH</string>
-    <string name="theme_studio_section_grid">LƯỚI NGẮM • COMPOSITION GRID</string>
-    <string name="theme_studio_section_haptics">PHẢN HỒI CƠ KHÍ • MECHANICAL HAPTICS</string>
-    <string name="theme_studio_haptics_desc">Rung khấc cơ học khi xoay bánh xe EV và bấm màn trập</string>
-    <string name="theme_studio_haptics_on">ACTIVE</string>
-    <string name="theme_studio_haptics_off">MUTED</string>
+    <string name="theme_studio_section_accent">Màu nhấn</string>
+    <string name="theme_studio_section_grid">Lưới căn</string>
+    <string name="theme_studio_section_haptics">Rung khi chạm</string>
+    <string name="theme_studio_haptics_desc">Rung nhẹ khi chạm nút chụp và thanh chỉnh</string>
 
-    <!-- Accent Presets -->
-    <string name="accent_black_tiger_gold">BLACK TIGER GOLD</string>
-    <string name="accent_white_tiger_titan">WHITE TIGER TITAN</string>
-    <string name="accent_cinnabar_red">CINNABAR RED</string>
-    <string name="accent_jade_emerald">JADE EMERALD</string>
-    <string name="accent_custom_hue">CUSTOM HUE</string>
+    <!-- Accent Accessibility Descriptions -->
+    <string name="accent_black_tiger_gold">Vàng Hắc Hổ</string>
+    <string name="accent_white_tiger_titan">Bạc Titan</string>
+    <string name="accent_cinnabar_red">Đỏ Chu Sa</string>
+    <string name="accent_jade_emerald">Xanh Ngọc</string>
+    <string name="accent_custom_hue">Màu tự chọn</string>
 
-    <!-- Surface Finishes -->
-    <string name="surface_obsidian_ink">OBSIDIAN INK</string>
-    <string name="surface_titanium_slate">TITANIUM SLATE</string>
-    <string name="surface_carbon_matte">CARBON MATTE</string>
+    <!-- Grid Visual Tile Labels -->
+    <string name="grid_none">Không</string>
+    <string name="grid_rule_of_thirds">Chia 3</string>
+    <string name="grid_golden_ratio">Tỷ lệ vàng</string>
+    <string name="grid_crosshair">Tâm ngắm</string>
 
-    <!-- Grid Overlays -->
-    <string name="grid_none">NONE</string>
-    <string name="grid_rule_of_thirds">1/3 THIRDS</string>
-    <string name="grid_golden_ratio">GOLDEN Φ</string>
-    <string name="grid_crosshair">CROSSHAIR</string>
-
-    <!-- Mechanical Controls Accessibility -->
+    <!-- Controls Accessibility -->
     <string name="accessibility_shutter_button">Chụp ảnh</string>
-    <string name="accessibility_ev_dial">Bánh xe bù sáng EV</string>
+    <string name="accessibility_ev_dial">Chỉnh độ sáng</string>
 </resources>

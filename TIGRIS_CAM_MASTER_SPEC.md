@@ -89,21 +89,26 @@ Thư mục gốc `/Users/loc.nguyen2/AndroidStudioProjects/TIGRISCAM` vừa là 
   - **Cảnh báo / Đếm ngược**: Đỏ Chu Sa `#D94E34`.
 - **Tuỳ biến màu cá nhân (`Custom Atelier Theme Engine`)**: Cho phép người dùng tự đổi chất liệu nền, màu kim loại chủ đạo (Vàng Hắc Hổ, Bạc Titan Bạch Hổ, Đỏ Chu Sa, Xanh Ngọc, hoặc tự chọn mã màu Hue) và kiểu lưới ngắm.
 - **Bộ 3 Font chữ (Hỗ trợ đầy đủ Tiếng Việt)**:
-  1. `Space Grotesk` (Bold/SemiBold, In hoa, giãn chữ `+0.08em`): Tiêu đề chế độ, nút điều khiển, tên Filter.
-  2. `JetBrains Mono` (Medium, Tabular Numbers): Thông số kỹ thuật trên ống ngắm (`PITCH -04°`, `MATCH 94%`, `35MM`, `+0.3 EV`).
-  3. `Be Vietnam Pro` (Regular/Medium): Chỉ dẫn căn góc ngắn gọn bằng Tiếng Việt trên thanh HUD trái.
+  1. `Space Grotesk` (Bold/SemiBold, In hoa, giãn chữ `+0.08em`): Tiêu đề chế độ, tab danh mục, tên Filter ngắn.
+  2. `JetBrains Mono` (Medium, Tabular Numbers): Chỉ dùng trong màn hình debug ẩn cho thông số kỹ thuật; không hiển thị số liệu kỹ thuật lên giao diện chụp chính.
+  3. `Be Vietnam Pro` (Regular/Medium): Nhãn nút ngắn và tối đa một gợi ý Tiếng Việt khi cần.
 
-### 4.2. Left-Side AI Director HUD & Viền Dáng Động (Nữ / Nam / Đôi / Nhóm)
-- **Vị trí**: Đặt dọc **cạnh trái màn hình** để tay phải cầm máy và bấm nút chụp không bao giờ che khuất.
-- **Thành phần thanh HUD trái**:
-  1. **La bàn không gian 3 trục (`3-Axis Spatial Target Gimbal`)**: Kết hợp cảm biến `Gyroscope/Accelerometer` với góc mục tiêu của AI; khi tâm máy khớp vòng tròn vàng sẽ khóa nét và rung khấc cơ học.
-  2. **Nhãn bối cảnh & Lời nhắc ngắn (< 6 từ)**: Ví dụ `[CAFE NGƯỢC SÁNG • 35MM]` -> `↓ Hạ máy ngang ngực • Xoay trái 8°`.
-  3. **Chuyển nhanh chế độ người mẫu (`Subject Topology`)**:
-     - `NỮ (HER)`: Ưu tiên góc máy tôn chiều cao/đôi chân, bố cục chân dung thần thái.
-     - `NAM (HIM)`: Ưu tiên góc ngang ngực tôn bờ vai và đường nét kiến trúc mạnh mẽ.
-     - `CẶP ĐÔI (DUO)`: Bố cục tam giác lệch, khoảng cách tương tác tự nhiên.
-     - `NHÓM (CREW)`: Căn khung bao đa chủ thể, cảnh báo người bị méo góc rìa ống kính rộng hoặc nhắm mắt.
-- **Viền Dáng Động (`Dynamic Bezier Silhouette Rim`)**: Vẽ bằng đường cong Vector Bezier trên Canvas GPU, tự co giãn theo mặt sàn/ghế/tỷ lệ khung hình; chuyển từ nét đứt vàng mờ sang nét liền vàng ánh kim khi `Alignment Score >= 88%`.
+#### Nguyên tắc UX: Đơn giản trước – hình ảnh thay chữ
+- **Ưu tiên biểu tượng thay chữ**: Các nút điều khiển camera (đèn flash, lưới căn, đổi camera, phong cách, dáng mẫu, bộ lọc màu) dùng icon nét trắng tối giản thay cho chữ viết tắt hay nhãn kỹ thuật.
+- **Hướng dẫn bằng hình ảnh (Picture-first)**: Dùng ảnh xem trước cho bộ lọc màu, hình dáng mẫu (`Pose Outline`), thanh cân bằng chân trời và biểu tượng mặt trời chỉnh sáng thay vì bảng thông số.
+- **Bảng màu tối Hắc Hổ đen–vàng**: Giữ nền tối `#08090C` / `#11141B` / `#191C24`, vàng `#D4AF37` cho trạng thái đang chọn hoặc đạt chuẩn, đỏ chu sa `#D94E34` chỉ dùng khi có sự cố/cảnh báo, góc vát nhẹ `CutCornerShape(5.dp)` và hạn chế viền để nhường tối đa không gian cho khung ảnh.
+- **Tiếng Việt ngắn gọn khi cần thiết**: Chỉ hiển thị chữ Tiếng Việt ngắn dễ hiểu cho người dùng phổ thông (tên dáng, tên màu, hoặc tối đa 1 câu gợi ý ngắn), tuyệt đối tránh thuật ngữ kỹ thuật hay dãy số trên màn hình chụp.
+
+### 4.2. Hướng Dẫn Trực Quan Trên Ống Ngắm & Dáng Mẫu (Nữ / Nam / Đôi / Nhóm)
+- **Hiển thị bằng hình ảnh là chính**: Hướng dẫn căn góc thể hiện trực tiếp trên khung ảnh bằng hình ảnh trực quan gồm **viền dáng mẫu (`Pose Outline`)**, **thanh cân bằng đường chân trời (`Level Line`)** xoay theo độ nghiêng và chuyển vàng khi cân bằng, cùng **mũi tên định hướng** nhẹ nhàng.
+- **Tối đa 1 gợi ý Tiếng Việt ngắn**: Khi cần nhắc thao tác, chỉ hiện tối đa 1 gợi ý ngắn dễ hiểu (ví dụ: *"Hạ máy thấp hơn"* hoặc *"Nghiêng nhẹ sang trái"*), không hiện số độ góc, phần trăm hay mã kỹ thuật.
+- **Thông số số học chỉ nằm trong màn hình debug ẩn**: Toàn bộ số liệu telemetry (`pitch`, `roll`, độ khớp, FPS, thông số cảm biến/AI) chỉ được hiển thị trong một màn hình debug ẩn dành cho kiểm thử.
+- **Chọn nhanh nhóm dáng mẫu (`Nữ` / `Nam` / `Đôi` / `Nhóm`)**:
+  - `NỮ`: Dáng đứng, ngồi thả chân, ngoái lại tôn chiều cao và thần thái chân dung.
+  - `NAM`: Dáng tự nhiên ngang ngực tôn bờ vai và bố cục gọn gàng.
+  - `ĐÔI`: Dáng nắm tay, tựa vai với khoảng cách tương tác tự nhiên.
+  - `NHÓM`: Khung bố cục đa chủ thể cân đối cho nhóm bạn bè/gia đình.
+- **Viền Dáng Mẫu (`Pose Outline`)**: Đường nét trắng mảnh có bóng tối nhẹ để nổi bật trên nền sáng; người dùng chỉ cần đưa chủ thể khớp vào dáng mẫu và bấm chụp.
 
 ### 4.3. Chế Độ Điện Thoại Flip Đặt Bàn & Tự Động Chụp (`Smart Auto-Shutter`)
 - **Flip / Foldable Flex Mode**: Khi điện thoại gập mở góc 90°–120° (`HALF_OPENED`), tự động đẩy toàn bộ ống ngắm + viền dáng + thanh điểm số khổng lồ lên nửa màn hình trên để nhìn rõ từ xa 2–3m; nửa dưới đặt trên bàn biến thành bàn điều khiển cơ khí.
