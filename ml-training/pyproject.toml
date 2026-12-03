@@ -21,7 +21,7 @@ dependencies = [
     "onnx>=1.17.0",
     "onnxscript>=0.2.0",
     "onnxruntime>=1.20.0",
-    "coremltools>=8.2",
+    "coremltools>=8.2; sys_platform != 'win32'",
     "pytest>=8.3.0",
     "onnx2tf>=1.28.8",
     "tensorflow>=2.22.0",

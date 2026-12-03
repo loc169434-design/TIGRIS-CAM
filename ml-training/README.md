@@ -1,14 +1,24 @@
-# TIGRIS CAM — On-Device AI Director Training & Local Media Ingestion (`v3`)
+# TIGRIS CAM — On-Device AI Director Training & Aesthetic Inverse-Warping (`v3` / `v4`)
 
-Pipeline huấn luyện, tổng hợp dữ liệu bối cảnh Việt Nam (`vietnam_open`), nhập video TikTok / ảnh tham khảo cục bộ (`.mp4`, `.mov`, `.jpg`, `.png`), đánh giá benchmark có khoảng tin cậy Bootstrap 95% (`1,000` lần lặp), và xuất mô hình **`TigrisDirectorNet v3`** sang **FP16 LiteRT (`.tflite`)** & **CoreML (`.mlpackage`)**.
+Pipeline huấn luyện đa nền tảng (**Windows 10/11 CUDA/CPU** & **macOS Apple Silicon MPS**), học ngược bố cục thẩm mỹ từ ảnh/video người thật (**True Curated Aesthetic Inverse-Warping**), đánh giá benchmark có khoảng tin cậy Bootstrap 95% (`1,000` lần lặp), và xuất mô hình **`TigrisDirectorNet`** sang **FP16 LiteRT (`.tflite`)**, **CoreML (`.mlpackage`)** & gói trọng số di động **`tigris_director_v3_fp16.npz`**.
 
-Training, Vietnam scene curation (`vietnam_open`), turnkey local TikTok video / Google Images folder ingestion CLI, 1,000-bootstrap benchmark suite, and FP16 `.tflite` / `.mlpackage` exporter for **`TigrisDirectorNet v3`**.
+> **Đọc ngay tài liệu thực chiến đầy đủ bằng Tiếng Việt:**
+> [**`docs/AESTHETIC_CURATION_AND_WINDOWS_GUIDE.md`**](../docs/AESTHETIC_CURATION_AND_WINDOWS_GUIDE.md) — Giải thích chi tiết cơ chế *Học Ngược Từ Ảnh Đẹp (`Inverse Aesthetic Warping`)*, bảng từ khóa săn ảnh/clip đẹp Việt Nam cho 12 bối cảnh và hướng dẫn train 1-click trên Windows bằng `.\train_windows.ps1`.
 
 ---
 
 ## 1. Hướng dẫn Tiếng Việt (Vietnamese Guide)
 
-### 1.1. Cài đặt môi trường (Setup)
+### 1.1. Cài đặt môi trường (`Python 3.12` + `uv`)
+
+**Windows 10/11 (PowerShell — tự động bỏ qua `coremltools` của macOS):**
+```powershell
+cd ml-training
+uv sync
+
+# (Tuỳ chọn) Nếu máy Windows có card rời NVIDIA RTX/GTX, cài bản PyTorch CUDA 12.6 để train siêu tốc:
+# uv pip install --reinstall torch torchvision --index-url https://download.pytorch.org/whl/cu126
+```
 
 **macOS (Apple Silicon M1/M2/M3/M4 — zsh/bash):**
 ```bash
@@ -16,141 +26,109 @@ cd ml-training
 uv sync
 ```
 
-**Windows (PowerShell):**
-```powershell
-cd ml-training
-uv sync
-```
-
-> **Lưu ý bảo mật Git:** Thư mục `ml-training/data/`, `ml-training/checkpoints/`, các file `.pt` và `.onnx` đã được `.gitignore` tự động bỏ qua để không đẩy dữ liệu thô hoặc trọng số nặng lên Git.
+> **Lưu ý bảo mật Git & Khả năng chạy độc lập trên Windows:**
+> - Thư mục `ml-training/data/`, `ml-training/checkpoints/`, các file `.pt` và `.onnx` được `.gitignore` tự động bỏ qua để không đẩy dữ liệu thô lên Git.
+> - Tuy nhiên, gói trọng số chuẩn **`ml-training/export/out/tigris_director_v3_fp16.npz` (`~5.8 MB`)** đã được lưu sẵn trong Git! Khi clone sang máy Windows mới (chưa có `checkpoints/best_director.pt`), cả bước phân loại cảnh lẫn bước `train_mps` đều **tự động nạp não `v3` từ `.npz`** để fine-tune ngay lập tức mà không cần tải lại bộ dataset gốc 23,000 ảnh!
 
 ---
 
-### 1.2. Nạp video TikTok (`.mp4`/`.mov`) & thư mục ảnh mẫu Google Images của riêng bạn
+### 1.2. Chạy 1-Click trên Windows (`train_windows.ps1`)
 
-Không cần cào trực tiếp các trang chặn bot/CAPTCHA: bạn chỉ cần tải video hướng dẫn tạo dáng từ TikTok (`.mp4`, `.mov`, `.webm`) hoặc lưu thư mục ảnh check-in tham khảo (`.jpg`, `.jpeg`, `.png`, `.webp`) vào `ml-training/data/user_media/` và chạy **1 lệnh duy nhất**:
+Chỉ cần thả video TikTok dạy tạo dáng (`.mp4`, `.mov`, `.webm`) hoặc ảnh check-in đẹp có người mẫu thật (`.jpg`, `.jpeg`, `.png`, `.webp`) vào `ml-training\data\user_media\<tên_bối_cảnh>\` (ví dụ `data\user_media\cafe_table\`, `data\user_media\street_walkway\`, `data\user_media\night_city\`) rồi chạy **1 lệnh duy nhất**:
 
-#### Cách tổ chức thư mục tuỳ chọn (`data/user_media/`):
-- Thả trực tiếp video/ảnh vào `data/user_media/`: CLI sẽ dùng `TigrisDirectorNet` tự động phân loại 1 trong 12 bối cảnh (`scene_class`).
-- **Hoặc** đặt trong thư mục con trùng tên bối cảnh (ví dụ `data/user_media/cafe_table/`, `data/user_media/street_walkway/`, `data/user_media/waterfront_beach/`, `data/user_media/night_city/`) hay truyền `--scene cafe_table` để gán nhãn bối cảnh chính xác tuyệt đối.
+```powershell
+cd ml-training
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+.\train_windows.ps1 -Epochs 8 -LearningRate 0.00015 -Version 4 -RequirePerson
+```
 
-#### Chạy trên macOS (zsh/bash):
+Script tự động thực hiện trọn gói 5 bước:
+1. Kiểm tra `uv` & đồng bộ `uv sync`.
+2. Quét `data\user_media\`, lọc bỏ frame rỗng không có người (`--require-person`) và chạy **Curated Aesthetic Inverse-Warping** (`05_ingest_local_tiktok_or_photos`).
+3. Fine-tune `TigrisDirectorNet` kế thừa não `v3` với trọng số ưu tiên `--user-local-weight 5.0` (tự nhận GPU `cuda` nếu có, hoặc chạy `cpu`).
+4. Xuất `export\out\tigris_director_fp16.tflite` + `tigris_director_meta.json` (`--version 4`).
+5. Tự động chép `.tflite` + `meta.json` sang `..\app\src\main\assets\ml\` để cài APK hoặc phát OTA qua `backend/`.
+
+---
+
+### 1.3. Chạy thủ công từng bước trên macOS / Windows
+
+#### Bước A — Nạp video TikTok & thư mục ảnh mẫu đẹp (`05_ingest_local_tiktok_or_photos`):
+
+**macOS (zsh/bash):**
 ```bash
 cd ml-training
 mkdir -p data/user_media
-
-# Chép video TikTok (.mp4/.mov) hoặc thư mục ảnh (.jpg/.png/.webp) vào data/user_media/
-uv run python -m data_synth.05_ingest_local_tiktok_or_photos --input-dir data/user_media
+uv run python -m data_synth.05_ingest_local_tiktok_or_photos \
+  --input-dir data/user_media \
+  --require-person \
+  --device auto
 ```
 
-#### Chạy trên Windows (PowerShell):
+**Windows (PowerShell):**
 ```powershell
 cd ml-training
 New-Item -ItemType Directory -Force -Path data\user_media
-
-# Sao chép video TikTok (.mp4/.mov) hoặc ảnh (.jpg/.png/.webp) vào data\user_media\
-uv run python -m data_synth.05_ingest_local_tiktok_or_photos --input-dir data\user_media --device cpu
+uv run python -m data_synth.05_ingest_local_tiktok_or_photos `
+  --input-dir data\user_media `
+  --require-person `
+  --device auto
 ```
 
-#### Pipeline tự động thực hiện những gì?
-1. **Trích xuất khung hình sắc nét (Keyframe Extraction):** Lấy mẫu mỗi `0.75s`, loại bỏ khung hình mờ chuyển động bằng phương sai Laplacian (`>= 50.0`), và khử trùng lặp trong cùng video bằng `64-bit dHash` (`Hamming > 6`).
-2. **Chống rò rỉ dữ liệu tuyệt đối (Zero Frame Leakage):** Mọi khung hình trích từ cùng một video `clip.mp4` đều được gộp chung dưới một mã `source_image_id = "user_clip"` duy nhất trước khi chia tập `train / val / test` (`GroupShuffleSplit`).
-3. **Nhận diện dáng MediaPipe & xóa chủ thể nền (Inpainting):** Tự động phát hiện khung xương người bằng MediaPipe `PoseLandmarker`, khớp với 18 dáng chuẩn trong `shared-spec/poses/taxonomy_v1.json` để suy ra `(subject_group, shot_scale, primary_pose_index, anchor_cx_cy_h)`, sau đó xóa người khỏi nền (`cv2.inpaint`) để mô hình học bố cục cảnh thật thay vì gian lận nhìn tay chân.
-4. **Tổng hợp góc nghiêng 3D Homography:** Tạo các góc máy xoay/nghiêng/zoom `224x224` kèm nhãn điều chỉnh `(delta_pitch_deg, delta_roll_deg, delta_zoom_log2, anchor_cx, anchor_cy, anchor_h)` trong vùng an toàn `cy ∈ [0.42, 0.60]`, `h ∈ [0.36, 0.64]`.
+##### Cơ chế *True Curated Aesthetic Inverse-Warping* hoạt động như thế nào?
+1. **Trích xuất khung hình sắc nét & Chống rò rỉ dữ liệu (`Zero Frame Leakage`):** Lấy mẫu mỗi `0.75s`, lọc mờ chuyển động (`Laplacian >= 50.0`), khử trùng lặp `64-bit dHash` (`Hamming > 6`), và gom mọi frame của cùng một video `clip.mp4` vào một mã `source_image_id = "user_clip"` duy nhất trước khi chia `train / val / test`.
+2. **Khóa tọa độ vàng & Dáng người thật (`I_gold`):** Dùng MediaPipe `PoseLandmarker` trích xuất hộp neo vàng `(cx*, cy*, h*)` và dáng thật `pose_gold`, sau đó xóa người khỏi nền (`cv2.inpaint`). Khi bật `--require-person`, các frame cảnh trống không có người tạo dáng được tự động bỏ qua.
+3. **Học ngược từ lỗi cầm máy về ảnh đẹp:**
+   - `view_idx == 0` (**Golden Anchor View**): Nhiễu cực nhỏ quanh `I_gold` (`pitch ±1.5°`, `roll ±1.2°`, `zoom ∈ [0.96, 1.04]`) để dạy AI giữ nguyên góc máy đẹp.
+   - `view_idx >= 1` (**Amateur Mistake Recovery**): Giả lập cầm máy nghiêng/lệch/sai tiêu cự (`zoom ∈ [0.68, 1.42]`) và đặt nhãn mục tiêu là nghịch đảo toán học chính xác (`delta_pitch = -pitch`, `delta_roll = -roll`, `delta_zoom_log2 = -log2(zoom)`) kéo thẳng về `I_gold`, giữ nguyên `pose_gold` xuyên suốt mọi góc nhìn!
 
----
-
-### 1.3. Fine-tune `TigrisDirectorNet v3`, Đánh giá & Xuất `.tflite` (OTA / Android)
+#### Bước B — Fine-tune, Đánh giá & Xuất gói `.tflite`:
 
 **macOS (Apple Silicon MPS):**
 ```bash
 cd ml-training
-
-# 1. Fine-tune từ checkpoint v2 với trọng số ưu tiên ảnh Việt Nam (vietnam_open 3.0x, vnasia_commons 2.0x)
 uv run python -m train.train_mps \
-  --resume-from checkpoints/best_director_v2_baseline.pt \
-  --epochs 11 \
+  --epochs 10 \
   --batch-size 64 \
-  --lr 3.5e-4 \
+  --lr 1.5e-4 \
+  --user-local-weight 5.0 \
   --vietnam-open-weight 3.0 \
-  --vnasia-weight 2.0
+  --vnasia-weight 2.0 \
+  --device auto
 
-# 2. Chạy benchmark v1 vs v2 vs v3 (1,000-bootstrap 95% CI + tập con vietnam_real)
-uv run python -m eval.evaluate_models --n-bootstrap 1000
-
-# 3. Xuất gói phát hành version = 3 (FP16 .tflite + CoreML .mlpackage + SHA-256 meta)
-uv run python -m export.export_models --version 3
+uv run python -m eval.evaluate_models --n-bootstrap 1000 --device auto
+uv run python -m export.export_models --version 4
 ```
 
-**Windows (PowerShell):**
+**Windows (PowerShell — CUDA hoặc CPU tự động qua `--device auto`):**
 ```powershell
 cd ml-training
-uv run python -m train.train_mps --epochs 11 --batch-size 64 --lr 3.5e-4 --vietnam-open-weight 3.0 --vnasia-weight 2.0 --device cpu
-uv run python -m eval.evaluate_models --n-bootstrap 1000 --device cpu
-uv run python -m export.export_models --version 3
-```
-
-Sau khi xuất xong, chép `export/out/tigris_director_fp16.tflite` và `export/out/tigris_director_meta.json` sang `app/src/main/assets/ml/` (hoặc để FastAPI `backend/` tự động phục vụ bản cập nhật nóng OTA qua `GET /v1/models/director`).
-
----
-
-## 2. English Guide
-
-### 2.1. Environment Setup
-
-**macOS (zsh/bash):**
-```bash
-cd ml-training
-uv sync
-```
-
-**Windows (PowerShell):**
-```powershell
-cd ml-training
-uv sync
+uv run python -m train.train_mps --epochs 8 --batch-size 32 --lr 1.5e-4 --user-local-weight 5.0 --device auto
+uv run python -m export.export_models --version 4
 ```
 
 ---
 
-### 2.2. Ingest Local TikTok Pose Videos (`.mp4`/`.mov`) & Reference Photo Folders
+## 2. English Reference
 
-Drop any locally saved TikTok pose clips (`.mp4`, `.mov`, `.webm`) or reference check-in image folders (`.jpg`, `.jpeg`, `.png`, `.webp`) into `ml-training/data/user_media/` (gitignored by default) and run a single command:
+### 2.1. Cross-Platform Setup & Turnkey Windows Support
+- **Windows (`win32` / `x86_64`)**: `coremltools` is conditionally gated (`sys_platform != 'win32'`), `export_models.py` cleanly skips `.mlpackage` generation when `coremltools` is absent (`coreml_bytes = 0`, `coreml_path = ""`) while still exporting & verifying FP16 `.tflite` + `tigris_director_meta.json`, and `resolve_device("auto")` prioritizes `cuda` -> `mps` -> `cpu`.
+- **Portable Pretrained `v3` Weights**: `export/out/tigris_director_v3_fp16.npz` (`~5.8 MB`, Git-tracked) allows fresh Windows clones without gitignored `checkpoints/*.pt` to warm-start `train_mps.py` and `AutoSceneClassifier` out of the box.
 
-**macOS (zsh/bash):**
-```bash
-cd ml-training
-mkdir -p data/user_media
-uv run python -m data_synth.05_ingest_local_tiktok_or_photos --input-dir data/user_media
-```
-
-**Windows (PowerShell):**
-```powershell
-cd ml-training
-New-Item -ItemType Directory -Force -Path data\user_media
-uv run python -m data_synth.05_ingest_local_tiktok_or_photos --input-dir data\user_media --device cpu
-```
-
-#### Helpful CLI Flags (`05_ingest_local_tiktok_or_photos.py`):
+### 2.2. CLI Flags (`05_ingest_local_tiktok_or_photos.py`)
 | Flag | Default | Description |
 | :--- | :--- | :--- |
 | `--input-dir` | `data/user_media` | Folder scanned recursively for `.mp4/.mov/.webm` and `.jpg/.jpeg/.png/.webp`. |
-| `--scene` | `None` (Auto) | Optional explicit override from the 12 `scene_classes` (e.g. `cafe_table`, `night_city`). Subfolders named after a `scene_class` are also recognized automatically. |
+| `--require-person` / `--no-require-person` | `False` | Recommended `--require-person` when curating aesthetic check-in media so personless B-roll frames are skipped. |
+| `--scene` | `None` (Auto) | Optional explicit override from the 12 `scene_classes` (subfolders named after a `scene_class` are also auto-detected). |
 | `--subject-group` | `None` (Auto) | Optional override (`HER`, `HIM`, `DUO`, `CREW`). |
 | `--interval-sec` | `0.75` | Seconds between candidate keyframes sampled from videos. |
 | `--min-sharpness` | `50.0` | Minimum 3x3 grayscale Laplacian variance to reject motion blur. |
 | `--min-dhash-hamming` | `6` | Minimum intra-video 64-bit dHash Hamming distance to skip near-duplicate frames. |
-| `--views-per-frame` | `3` | Number of 3D-homography tilted/zoomed `224x224` training samples synthesized per frame. |
+| `--views-per-frame` | `3` | `1` Golden Anchor View + `N-1` Inverse-Warped Amateur Mistake views per frame. |
+| `--device` | `auto` | `auto` (`cuda` -> `mps` -> `cpu`), `cuda`, `mps`, or `cpu`. |
 
----
-
-### 2.3. Sanctioned Vietnam Open-API Crawler, Training, Evaluation & Export
-
-1. **Step 04 (`data_synth.04_fetch_vietnam_openverse_geo`):** Purges non-Asian false positives from `vnasia_commons` while keeping valid train/val/test split IDs locked, and crawls `1,800+` geo/tag-verified Vietnam check-in photos exclusively via the public **Openverse CC Search API** (`/thumb/`, `<= 40` searches/min) and **Wikimedia Commons GPS `geosearch`** across 22 Vietnam hotspots, deduplicated via `64-bit dHash` + `SHA-1`.
-2. **Train (`train.train_mps`):** Warm-starts `TigrisDirectorNet v3` (`mobilenetv4_conv_small.e2400_r224_in1k` + 7-D IMU/camera telemetry fusion) on Apple M4 MPS using `WeightedRandomSampler` (`vietnam_open=3.0x`, `vnasia_commons=2.0x`).
-3. **Evaluate (`eval.evaluate_models`):** Benchmarks `NaiveBaseline`, `LinearProbeBaseline`, `TigrisDirectorNet_v1`, `TigrisDirectorNet_v2`, and `TigrisDirectorNet_v3` with `1,000`-iteration bootstrap 95% confidence intervals across both the full test set and the **`vietnam_real` test slice** (`vietnam_open` + Vietnam-verified `vnasia_commons`).
-4. **Export (`export.export_models`):** Exports `version = 3` FP16 `.tflite` + CoreML `.mlpackage` + SHA-256 `tigris_director_meta.json`, verifying `< 0.08` max logit parity against FP32 PyTorch.
-
-### 2.4. Running the Test Suite
+### 2.3. Running the Test Suite
 
 ```bash
 cd ml-training

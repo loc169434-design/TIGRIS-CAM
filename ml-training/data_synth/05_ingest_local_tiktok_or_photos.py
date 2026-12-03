@@ -1,10 +1,15 @@
-"""Step 05: Turnkey local TikTok pose video (.mp4/.mov/.webm) & reference photo folder ingestion CLI.
+"""Step 05: Turnkey local TikTok pose video (.mp4/.mov/.webm) & curated aesthetic photo ingestion CLI.
 
-Drop saved TikTok videos or reference photos into `ml-training/data/user_media/` and run:
-    uv run python -m data_synth.05_ingest_local_tiktok_or_photos --input-dir data/user_media
+Drop curated check-in photos or saved TikTok videos into `ml-training/data/user_media/` and run:
+    uv run python -m data_synth.05_ingest_local_tiktok_or_photos --input-dir data/user_media --require-person
 
-Guarantees strict anti-leakage by grouping all keyframes extracted from one video under a single
-`source_image_id = f"user_{video_stem}"` BEFORE train/val/test split assignment.
+Features:
+- **True Curated Aesthetic Inverse-Warping** (`has_person == True`): treats the human photographer/KOL's
+  framing `I_gold` as the aesthetic ground truth (`view_idx == 0` golden anchor + `view_idx >= 1`
+  simulated amateur camera tilt/zoom/pan mistakes mapped via exact mathematical inverse back to `I_gold`),
+  preserving the real human's pose and golden composition across all views.
+- **Strict Anti-Leakage**: groups all keyframes extracted from one video under a single
+  `source_image_id = f"user_{video_stem}"` BEFORE train/val/test split assignment.
 """
 
 from __future__ import annotations
@@ -24,6 +29,7 @@ import numpy as np
 import torch
 from sklearn.model_selection import GroupShuffleSplit
 
+from common.paths import PORTABLE_V3_NPZ_PATH, load_weights_payload
 from common.timing import ElapsedLogger
 from data_synth.core import (
     DEFAULT_DATA_DIR,
@@ -50,7 +56,12 @@ from data_synth.core import (
 )
 from models.tigris_director_net import DEFAULT_BACKBONE, SCENE_CLASSES, TigrisDirectorNet
 from train.dataset import assert_no_group_leakage
-from train.train_mps import BEST_CHECKPOINT_FILENAME, DEFAULT_CHECKPOINT_DIR, resolve_device
+from train.train_mps import (
+    BEST_CHECKPOINT_FILENAME,
+    DEFAULT_CHECKPOINT_DIR,
+    DEVICE_CHOICES,
+    resolve_device,
+)
 
 _build_mod = importlib.import_module("data_synth.02_build_training_set")
 _choose_sun397_subject_group = _build_mod._choose_sun397_subject_group
@@ -241,6 +252,100 @@ def match_skeleton_to_taxonomy_poses(
                 multi_hot[int(pose["index"])] = 1.0
 
     return multi_hot, primary_idx
+
+
+def sample_aesthetic_inverse_view_params(
+    anchor_gold: tuple[float, float, float],
+    view_idx: int,
+    rng: np.random.Generator,
+) -> tuple[float, float, float, tuple[float, float]]:
+    """Sample `(pitch_deg, roll_deg, zoom_ratio, center_xy)` for Curated Aesthetic Inverse-Warping.
+
+    - `view_idx == 0` (**Golden Anchor View**): near-identity framing (`pitch in [-1.5°, +1.5°]`,
+      `roll in [-1.2°, +1.2°]`, `zoom in [0.96, 1.04]`, `center_xy ≈ (0.5, 0.5)`), locking in `I_gold`
+      as the zero-residual aesthetic optimum.
+    - `view_idx >= 1` (**Simulated Amateur Camera Mistakes**): realistic amateur tilt, crooked horizon,
+      wrong zoom (`[0.68, 1.42]`), and off-center pan around `I_gold`, paired with exact inverse targets
+      (`-pitch_deg`, `-roll_deg`, `-log2(zoom_ratio)`) to steer the user back to `I_gold`.
+    """
+    _ = anchor_gold
+    if view_idx == 0:
+        pitch_deg = round(float(rng.uniform(-1.5, 1.5)), 4)
+        roll_deg = round(float(rng.uniform(-1.2, 1.2)), 4)
+        zoom_ratio = round(float(rng.uniform(0.96, 1.04)), 4)
+        center_xy = (
+            float(rng.uniform(0.485, 0.515)),
+            float(rng.uniform(0.485, 0.515)),
+        )
+        return pitch_deg, roll_deg, zoom_ratio, center_xy
+
+    # Alternate wide-mistake vs tight-mistake zoom bands across views while staying inside [0.68, 1.42].
+    if view_idx % 2 == 1:
+        zoom_ratio = round(
+            float(rng.uniform(0.68, 0.94) if rng.random() < 0.65 else rng.uniform(1.06, 1.42)),
+            4,
+        )
+    else:
+        zoom_ratio = round(
+            float(rng.uniform(1.06, 1.42) if rng.random() < 0.65 else rng.uniform(0.68, 0.94)),
+            4,
+        )
+
+    if rng.random() < 0.70:
+        sign_r = -1.0 if rng.random() < 0.5 else 1.0
+        roll_deg = round(float(sign_r * rng.uniform(5.0, 15.0)), 4)
+    else:
+        roll_deg = round(float(rng.uniform(-5.0, 5.0)), 4)
+
+    if rng.random() < 0.70:
+        sign_p = -1.0 if rng.random() < 0.5 else 1.0
+        pitch_deg = round(float(sign_p * rng.uniform(4.5, 16.0)), 4)
+    else:
+        pitch_deg = round(float(rng.uniform(-12.0, 12.0)), 4)
+
+    center_xy = (
+        float(np.clip(0.50 + rng.uniform(-0.09, 0.09), 0.34, 0.66)),
+        float(np.clip(0.50 + rng.uniform(-0.07, 0.07), 0.36, 0.64)),
+    )
+    return pitch_deg, roll_deg, zoom_ratio, center_xy
+
+
+def infer_curated_shot_scale(
+    warped_anchor_h: float,
+    detected_scale: str,
+    subject_group: str,
+    view_idx: int = 0,
+) -> str:
+    """Infer target `shot_scale` from warped golden anchor height and detected scale in `I_gold`."""
+    if view_idx == 0:
+        if subject_group == "CREW" and detected_scale == "PORTRAIT_CLOSEUP":
+            return "HALF_BODY"
+        return detected_scale
+
+    if detected_scale == "PORTRAIT_CLOSEUP":
+        scale = "PORTRAIT_CLOSEUP" if warped_anchor_h >= 0.42 else "HALF_BODY"
+    elif detected_scale == "HALF_BODY":
+        if warped_anchor_h >= 0.84 and subject_group != "CREW":
+            scale = "PORTRAIT_CLOSEUP"
+        elif warped_anchor_h < 0.36:
+            scale = "FULL_BODY"
+        else:
+            scale = "HALF_BODY"
+    else:  # FULL_BODY
+        scale = "HALF_BODY" if warped_anchor_h >= 0.86 else "FULL_BODY"
+
+    if subject_group == "CREW" and scale == "PORTRAIT_CLOSEUP":
+        return "HALF_BODY"
+    return scale
+
+
+def _hint_from_zoom_ratio(zoom_ratio: float) -> float:
+    """Match Android `DirectorShotScale.hintFromZoomRatio` runtime telemetry encoding."""
+    if zoom_ratio < 1.10:
+        return 0.0
+    if zoom_ratio < 1.65:
+        return 0.5
+    return 1.0
 
 
 class PoseAndPersonAnalyzer:
@@ -443,34 +548,32 @@ class PoseAndPersonAnalyzer:
 
 
 class AutoSceneClassifier:
-    """Predicts `scene_class` on clean background frames via TigrisDirectorNet (or luma/color fallback)."""
+    """Predicts `scene_class` on clean background frames via TigrisDirectorNet (`.pt` or portable `.npz`)."""
 
     def __init__(
         self,
         checkpoint_path: Path | None = DEFAULT_CHECKPOINT_DIR / BEST_CHECKPOINT_FILENAME,
         device: str = "auto",
         enabled: bool = True,
+        portable_npz_path: Path = PORTABLE_V3_NPZ_PATH,
     ) -> None:
         self._model: TigrisDirectorNet | None = None
         self._device = resolve_device(device) if enabled else torch.device("cpu")
-        if enabled and checkpoint_path is not None and checkpoint_path.is_file():
+        resolved_ckpt: Path | None = None
+        if enabled and checkpoint_path is not None:
+            if checkpoint_path.is_file():
+                resolved_ckpt = checkpoint_path
+            elif checkpoint_path.name == BEST_CHECKPOINT_FILENAME and portable_npz_path.is_file():
+                resolved_ckpt = portable_npz_path
+
+        if resolved_ckpt is not None:
             try:
-                ckpt = torch.load(checkpoint_path, map_location="cpu", weights_only=True)
-                backbone = (
-                    str(ckpt.get("backbone", DEFAULT_BACKBONE))
-                    if isinstance(ckpt, dict)
-                    else DEFAULT_BACKBONE
-                )
-                state = (
-                    ckpt["model_state_dict"]
-                    if isinstance(ckpt, dict) and "model_state_dict" in ckpt
-                    else ckpt
-                )
+                state, backbone, _ = load_weights_payload(resolved_ckpt, DEFAULT_BACKBONE)
                 net = TigrisDirectorNet(backbone_name=backbone, pretrained=False)
                 net.load_state_dict(state, strict=True)
                 self._model = net.to(self._device).eval()
             except Exception as exc:
-                LOGGER.warning("Could not load scene checkpoint %s (%s); using visual heuristic", checkpoint_path, exc)
+                LOGGER.warning("Could not load scene weights %s (%s); using visual heuristic", resolved_ckpt, exc)
                 self._model = None
 
     def predict_scene(self, image_bgr: np.ndarray) -> str:
@@ -594,6 +697,7 @@ def ingest_local_media(
     min_dhash_hamming: int = 6,
     max_frames_per_video: int = 24,
     views_per_frame: int = 3,
+    require_person: bool = False,
     enable_mediapipe: bool = True,
     enable_scene_model: bool = True,
     device: str = "auto",
@@ -625,6 +729,7 @@ def ingest_local_media(
             "ingested_videos": 0,
             "ingested_images": 0,
             "extracted_frames": 0,
+            "skipped_no_person_frames": 0,
             "synthesized_samples": 0,
             "zero_group_leakage": True,
         }
@@ -666,6 +771,7 @@ def ingest_local_media(
     staged_frames: list[dict[str, Any]] = []
     ingested_videos = 0
     ingested_images = 0
+    skipped_no_person_frames = 0
     used_stems: dict[str, Path] = {}
 
     try:
@@ -682,6 +788,7 @@ def ingest_local_media(
             # Single source_image_id per video or photo file -> strict zero frame leakage!
             source_image_id = f"user_{unique_stem}"
             folder_scene = _infer_scene_from_parent_folder(media_path, resolved_input, taxonomy)
+            preliminary_scene = scene_override or folder_scene or "street_walkway"
 
             if ext in VIDEO_EXTENSIONS:
                 keyframes = extract_video_keyframes(
@@ -694,9 +801,21 @@ def ingest_local_media(
                 if not keyframes:
                     LOGGER.warning("Video %s yielded 0 sharp distinct keyframes", media_path.name)
                     continue
-                ingested_videos += 1
+
+                kept_for_video = 0
                 for kf_pos, kf in enumerate(keyframes):
                     resized = _resize_max_side(kf["bgr"], max_side=MAX_RAW_SIDE)
+                    analysis = pose_analyzer.analyze(
+                        image_bgr=resized,
+                        taxonomy=taxonomy,
+                        scene_class=preliminary_scene,
+                        rng=rng,
+                        subject_group_override=subject_group_override,
+                    )
+                    if require_person and not analysis["has_person"]:
+                        skipped_no_person_frames += 1
+                        continue
+
                     frame_id = f"{source_image_id}_f{kf_pos:03d}"
                     staged_frames.append(
                         {
@@ -708,8 +827,13 @@ def ingest_local_media(
                             "dhash": int(kf["dhash"]),
                             "sharpness": float(kf["sharpness"]),
                             "bgr": resized,
+                            "analysis": analysis,
                         }
                     )
+                    kept_for_video += 1
+
+                if kept_for_video > 0:
+                    ingested_videos += 1
             else:
                 bgr = cv2.imread(str(media_path))
                 if bgr is None or min(bgr.shape[:2]) < 64:
@@ -718,6 +842,17 @@ def ingest_local_media(
                 if sharpness < min_sharpness * 0.5:
                     continue
                 resized = _resize_max_side(bgr, max_side=MAX_RAW_SIDE)
+                analysis = pose_analyzer.analyze(
+                    image_bgr=resized,
+                    taxonomy=taxonomy,
+                    scene_class=preliminary_scene,
+                    rng=rng,
+                    subject_group_override=subject_group_override,
+                )
+                if require_person and not analysis["has_person"]:
+                    skipped_no_person_frames += 1
+                    continue
+
                 ingested_images += 1
                 staged_frames.append(
                     {
@@ -729,14 +864,20 @@ def ingest_local_media(
                         "dhash": compute_dhash_bgr(resized),
                         "sharpness": round(sharpness, 2),
                         "bgr": resized,
+                        "analysis": analysis,
                     }
                 )
 
         if not staged_frames:
+            LOGGER.info(
+                "0 frames retained after filtering (skipped_no_person_frames=%d).",
+                skipped_no_person_frames,
+            )
             return {
                 "ingested_videos": 0,
                 "ingested_images": 0,
                 "extracted_frames": 0,
+                "skipped_no_person_frames": skipped_no_person_frames,
                 "synthesized_samples": 0,
                 "zero_group_leakage": True,
             }
@@ -750,13 +891,14 @@ def ingest_local_media(
         )
         ingested_source_set = set(source_to_split.keys())
 
-        # Analyze people/skeletons, inpaint foreground person, classify scene, and write raw_images + views.
+        # Inpaint foreground person, classify scene, and write raw_images + aesthetic inverse-warped views.
         new_raw_records: list[dict[str, Any]] = []
         new_manifest_rows: dict[str, list[dict[str, Any]]] = {"train": [], "val": [], "test": []}
         poses_by_idx = {int(p["index"]): p for p in taxonomy.poses}
 
         for item in staged_frames:
             bgr = item["bgr"]
+            analysis = item["analysis"]
             rh, rw = bgr.shape[:2]
             frame_id = str(item["frame_id"])
             source_image_id = str(item["source_image_id"])
@@ -764,16 +906,8 @@ def ingest_local_media(
             rel_path = f"raw_images/{frame_id}.jpg"
             cv2.imwrite(str(data_dir / rel_path), bgr, [cv2.IMWRITE_JPEG_QUALITY, RAW_JPEG_QUALITY])
 
-            preliminary_scene = scene_override or item["folder_scene"] or "street_walkway"
-            analysis = pose_analyzer.analyze(
-                image_bgr=bgr,
-                taxonomy=taxonomy,
-                scene_class=preliminary_scene,
-                rng=rng,
-                subject_group_override=subject_group_override,
-            )
-
-            if analysis["has_person"] and analysis["bboxes_xyxy"]:
+            has_person = bool(analysis["has_person"])
+            if has_person and analysis["bboxes_xyxy"]:
                 clean_bgr = inpaint_persons(bgr, analysis["bboxes_xyxy"])
                 is_inpainted = True
             else:
@@ -787,7 +921,6 @@ def ingest_local_media(
             )
             scene_index = int(taxonomy.scene_to_index[scene_class])
 
-            # Re-score pose targets with final scene_class if no person skeleton was locked.
             subject_group = str(analysis["subject_group"])
             subject_group_code = int(taxonomy.subject_groups[subject_group])
             anchor0 = analysis["anchor"]
@@ -810,56 +943,133 @@ def ingest_local_media(
                     "height": int(rh),
                     "person_bboxes_xyxy": analysis["bboxes_xyxy"],
                     "coco_categories": [],
+                    "curated_aesthetic_person": has_person,
                 }
             )
-
-            if analysis["has_person"]:
-                # First view preserves the real TikTok/photo shot_scale & matched skeleton pose!
-                other_scales = [
-                    s
-                    for s in ("FULL_BODY", "HALF_BODY", "PORTRAIT_CLOSEUP")
-                    if s != detected_scale and not (subject_group == "CREW" and s == "PORTRAIT_CLOSEUP")
-                ]
-                view_scales = [detected_scale] + other_scales
-            elif subject_group == "CREW":
-                view_scales = ["FULL_BODY", "FULL_BODY", "HALF_BODY"]
-            else:
-                view_scales = ["FULL_BODY", "HALF_BODY", "PORTRAIT_CLOSEUP"]
 
             split_sample_dir = data_dir / "samples" / split_name
             split_sample_dir.mkdir(parents=True, exist_ok=True)
 
-            for view_idx in range(views_per_frame):
-                shot_scale = view_scales[view_idx % len(view_scales)]
-                shot_scale_index = int(taxonomy.shot_scales[shot_scale]["index"])
-                shot_scale_hint = float(taxonomy.shot_scales[shot_scale]["hint_code"])
+            if has_person:
+                # TRUE CURATED AESTHETIC INVERSE-WARPING (`I_gold` = real photographer/KOL composition):
+                # Preserve the human's pose and golden anchor across ALL views, and set regression targets
+                # strictly as the exact mathematical inverse returning from amateur errors back to `I_gold`.
+                pose_gold_multi_hot = list(analysis["pose_multi_hot"])
+                pose_gold_primary_idx = int(analysis["primary_pose_index"])
 
-                scale_anchor0 = (
-                    anchor0
-                    if (analysis["has_person"] and shot_scale == detected_scale)
-                    else _scale_source_anchor(anchor0, shot_scale)
-                )
-                pitch_deg, roll_deg, zoom_ratio, center_xy = _sample_view_params(
-                    shot_scale=shot_scale,
-                    anchor_norm=anchor0,
-                    view_idx=view_idx,
-                    rng=rng,
-                )
-                sample_bgr, raw_anchor = warp_and_crop_view(
-                    image_bgr=clean_bgr,
-                    pitch_deg=pitch_deg,
-                    roll_deg=roll_deg,
-                    zoom_ratio=zoom_ratio,
-                    center_xy=center_xy,
-                    anchor_norm=scale_anchor0,
-                    dst_size=OUTPUT_IMAGE_SIZE,
-                )
-                acx, acy, ah = clamp_anchor_target(raw_anchor)
+                for view_idx in range(views_per_frame):
+                    pitch_deg, roll_deg, zoom_ratio, center_xy = sample_aesthetic_inverse_view_params(
+                        anchor_gold=anchor0,
+                        view_idx=view_idx,
+                        rng=rng,
+                    )
+                    sample_bgr, raw_anchor = warp_and_crop_view(
+                        image_bgr=clean_bgr,
+                        pitch_deg=pitch_deg,
+                        roll_deg=roll_deg,
+                        zoom_ratio=zoom_ratio,
+                        center_xy=center_xy,
+                        anchor_norm=anchor0,
+                        dst_size=OUTPUT_IMAGE_SIZE,
+                    )
+                    acx, acy, ah = clamp_anchor_target(raw_anchor)
 
-                if analysis["has_person"] and shot_scale == detected_scale:
-                    pose_multi_hot = list(analysis["pose_multi_hot"])
-                    primary_pose_index = int(analysis["primary_pose_index"])
-                else:
+                    shot_scale = infer_curated_shot_scale(
+                        warped_anchor_h=float(raw_anchor[2]),
+                        detected_scale=detected_scale,
+                        subject_group=subject_group,
+                        view_idx=view_idx,
+                    )
+                    shot_scale_index = int(taxonomy.shot_scales[shot_scale]["index"])
+                    shot_scale_hint = _hint_from_zoom_ratio(zoom_ratio)
+
+                    applied_pitch = round(float(pitch_deg), 4)
+                    applied_roll = round(float(roll_deg), 4)
+                    applied_zoom = round(float(zoom_ratio), 4)
+
+                    delta_pitch_deg = round(0.0 - applied_pitch, 4) + 0.0
+                    delta_roll_deg = round(0.0 - applied_roll, 4) + 0.0
+                    delta_zoom_log2 = round(-math.log2(applied_zoom), 4) + 0.0
+
+                    filter_index = assign_filter_index(sample_bgr, scene_class, shot_scale, rng)
+                    telemetry = build_telemetry(
+                        pitch_deg=applied_pitch,
+                        roll_deg=applied_roll,
+                        zoom_ratio=applied_zoom,
+                        subject_group_code=subject_group_code,
+                        shot_scale_hint=shot_scale_hint,
+                    )
+                    camera_reg_target = [
+                        delta_pitch_deg,
+                        delta_roll_deg,
+                        delta_zoom_log2,
+                        round(acx, 5),
+                        round(acy, 5),
+                        round(ah, 5),
+                    ]
+
+                    sample_id = f"{frame_id}_v{view_idx}"
+                    image_rel_path = f"samples/{split_name}/{sample_id}.jpg"
+                    cv2.imwrite(
+                        str(data_dir / image_rel_path),
+                        sample_bgr,
+                        [cv2.IMWRITE_JPEG_QUALITY, SAMPLE_JPEG_QUALITY],
+                    )
+                    new_manifest_rows[split_name].append(
+                        {
+                            "sample_id": sample_id,
+                            "source_image_id": source_image_id,
+                            "source_dataset": "user_local",
+                            "split": split_name,
+                            "image_rel_path": image_rel_path,
+                            "scene_index": scene_index,
+                            "scene_class": scene_class,
+                            "shot_scale_index": shot_scale_index,
+                            "shot_scale": shot_scale,
+                            "subject_group_code": subject_group_code,
+                            "subject_group": subject_group,
+                            "pose_multi_hot": list(pose_gold_multi_hot),
+                            "primary_pose_index": pose_gold_primary_idx,
+                            "filter_index": filter_index,
+                            "telemetry": telemetry,
+                            "camera_reg_target": camera_reg_target,
+                            "is_inpainted": is_inpainted,
+                            "is_curated_aesthetic": True,
+                            "applied_pitch_deg": applied_pitch,
+                            "applied_roll_deg": applied_roll,
+                            "applied_zoom_ratio": applied_zoom,
+                        }
+                    )
+            else:
+                # Fallback for pure background scenes without a human model (when `--no-require-person`).
+                view_scales = (
+                    ["FULL_BODY", "FULL_BODY", "HALF_BODY"]
+                    if subject_group == "CREW"
+                    else ["FULL_BODY", "HALF_BODY", "PORTRAIT_CLOSEUP"]
+                )
+                for view_idx in range(views_per_frame):
+                    shot_scale = view_scales[view_idx % len(view_scales)]
+                    shot_scale_index = int(taxonomy.shot_scales[shot_scale]["index"])
+                    shot_scale_hint = float(taxonomy.shot_scales[shot_scale]["hint_code"])
+
+                    scale_anchor0 = _scale_source_anchor(anchor0, shot_scale)
+                    pitch_deg, roll_deg, zoom_ratio, center_xy = _sample_view_params(
+                        shot_scale=shot_scale,
+                        anchor_norm=anchor0,
+                        view_idx=view_idx,
+                        rng=rng,
+                    )
+                    sample_bgr, raw_anchor = warp_and_crop_view(
+                        image_bgr=clean_bgr,
+                        pitch_deg=pitch_deg,
+                        roll_deg=roll_deg,
+                        zoom_ratio=zoom_ratio,
+                        center_xy=center_xy,
+                        anchor_norm=scale_anchor0,
+                        dst_size=OUTPUT_IMAGE_SIZE,
+                    )
+                    acx, acy, ah = clamp_anchor_target(raw_anchor)
+
                     pose_multi_hot, primary_pose_index = compute_pose_targets(
                         taxonomy=taxonomy,
                         scene_class=scene_class,
@@ -867,75 +1077,75 @@ def ingest_local_media(
                         shot_scale=shot_scale,
                         rng=rng,
                     )
-
-                primary_pose = poses_by_idx[primary_pose_index]
-                ideal_pitch = 0.5 * (
-                    float(primary_pose["ideal_pitch_range_deg"][0])
-                    + float(primary_pose["ideal_pitch_range_deg"][1])
-                )
-                ideal_zoom = float(
-                    np.clip(
-                        0.5
-                        * (
-                            float(primary_pose["ideal_zoom_range"][0])
-                            + float(primary_pose["ideal_zoom_range"][1])
-                        ),
-                        0.5,
-                        2.8,
+                    primary_pose = poses_by_idx[primary_pose_index]
+                    ideal_pitch = 0.5 * (
+                        float(primary_pose["ideal_pitch_range_deg"][0])
+                        + float(primary_pose["ideal_pitch_range_deg"][1])
                     )
-                )
-                delta_pitch_deg = round(float(ideal_pitch - pitch_deg), 4)
-                delta_roll_deg = round(float(0.0 - roll_deg), 4)
-                delta_zoom_log2 = round(float(math.log2(ideal_zoom / zoom_ratio)), 4)
+                    ideal_zoom = float(
+                        np.clip(
+                            0.5
+                            * (
+                                float(primary_pose["ideal_zoom_range"][0])
+                                + float(primary_pose["ideal_zoom_range"][1])
+                            ),
+                            0.5,
+                            2.8,
+                        )
+                    )
+                    delta_pitch_deg = round(float(ideal_pitch - pitch_deg), 4)
+                    delta_roll_deg = round(float(0.0 - roll_deg), 4)
+                    delta_zoom_log2 = round(float(math.log2(ideal_zoom / zoom_ratio)), 4)
 
-                filter_index = assign_filter_index(sample_bgr, scene_class, shot_scale, rng)
-                telemetry = build_telemetry(
-                    pitch_deg=pitch_deg,
-                    roll_deg=roll_deg,
-                    zoom_ratio=zoom_ratio,
-                    subject_group_code=subject_group_code,
-                    shot_scale_hint=shot_scale_hint,
-                )
-                camera_reg_target = [
-                    delta_pitch_deg,
-                    delta_roll_deg,
-                    delta_zoom_log2,
-                    round(acx, 5),
-                    round(acy, 5),
-                    round(ah, 5),
-                ]
+                    filter_index = assign_filter_index(sample_bgr, scene_class, shot_scale, rng)
+                    telemetry = build_telemetry(
+                        pitch_deg=pitch_deg,
+                        roll_deg=roll_deg,
+                        zoom_ratio=zoom_ratio,
+                        subject_group_code=subject_group_code,
+                        shot_scale_hint=shot_scale_hint,
+                    )
+                    camera_reg_target = [
+                        delta_pitch_deg,
+                        delta_roll_deg,
+                        delta_zoom_log2,
+                        round(acx, 5),
+                        round(acy, 5),
+                        round(ah, 5),
+                    ]
 
-                sample_id = f"{frame_id}_v{view_idx}"
-                image_rel_path = f"samples/{split_name}/{sample_id}.jpg"
-                cv2.imwrite(
-                    str(data_dir / image_rel_path),
-                    sample_bgr,
-                    [cv2.IMWRITE_JPEG_QUALITY, SAMPLE_JPEG_QUALITY],
-                )
-                new_manifest_rows[split_name].append(
-                    {
-                        "sample_id": sample_id,
-                        "source_image_id": source_image_id,
-                        "source_dataset": "user_local",
-                        "split": split_name,
-                        "image_rel_path": image_rel_path,
-                        "scene_index": scene_index,
-                        "scene_class": scene_class,
-                        "shot_scale_index": shot_scale_index,
-                        "shot_scale": shot_scale,
-                        "subject_group_code": subject_group_code,
-                        "subject_group": subject_group,
-                        "pose_multi_hot": pose_multi_hot,
-                        "primary_pose_index": primary_pose_index,
-                        "filter_index": filter_index,
-                        "telemetry": telemetry,
-                        "camera_reg_target": camera_reg_target,
-                        "is_inpainted": is_inpainted,
-                        "applied_pitch_deg": round(pitch_deg, 4),
-                        "applied_roll_deg": round(roll_deg, 4),
-                        "applied_zoom_ratio": round(zoom_ratio, 4),
-                    }
-                )
+                    sample_id = f"{frame_id}_v{view_idx}"
+                    image_rel_path = f"samples/{split_name}/{sample_id}.jpg"
+                    cv2.imwrite(
+                        str(data_dir / image_rel_path),
+                        sample_bgr,
+                        [cv2.IMWRITE_JPEG_QUALITY, SAMPLE_JPEG_QUALITY],
+                    )
+                    new_manifest_rows[split_name].append(
+                        {
+                            "sample_id": sample_id,
+                            "source_image_id": source_image_id,
+                            "source_dataset": "user_local",
+                            "split": split_name,
+                            "image_rel_path": image_rel_path,
+                            "scene_index": scene_index,
+                            "scene_class": scene_class,
+                            "shot_scale_index": shot_scale_index,
+                            "shot_scale": shot_scale,
+                            "subject_group_code": subject_group_code,
+                            "subject_group": subject_group,
+                            "pose_multi_hot": pose_multi_hot,
+                            "primary_pose_index": primary_pose_index,
+                            "filter_index": filter_index,
+                            "telemetry": telemetry,
+                            "camera_reg_target": camera_reg_target,
+                            "is_inpainted": is_inpainted,
+                            "is_curated_aesthetic": False,
+                            "applied_pitch_deg": round(pitch_deg, 4),
+                            "applied_roll_deg": round(roll_deg, 4),
+                            "applied_zoom_ratio": round(zoom_ratio, 4),
+                        }
+                    )
 
         # Merge raw_index.jsonl, splits.json, and manifests/{train,val,test}.jsonl idempotently.
         kept_raw = [
@@ -986,10 +1196,11 @@ def ingest_local_media(
         total_new_samples = sum(len(v) for v in new_manifest_rows.values())
         scene_dist = dict(Counter(r["scene_class"] for r in new_raw_records))
         LOGGER.info(
-            "Ingested %d videos + %d images (%d sharp keyframes -> %d samples across %s) | scenes=%s | zero_leakage=True",
+            "Ingested %d videos + %d images (%d sharp keyframes, skipped_no_person=%d -> %d samples across %s) | scenes=%s | zero_leakage=True",
             ingested_videos,
             ingested_images,
             len(staged_frames),
+            skipped_no_person_frames,
             total_new_samples,
             {k: len(v) for k, v in new_manifest_rows.items()},
             scene_dist,
@@ -999,6 +1210,7 @@ def ingest_local_media(
             "ingested_images": ingested_images,
             "unique_user_sources": len(ingested_source_set),
             "extracted_frames": len(staged_frames),
+            "skipped_no_person_frames": skipped_no_person_frames,
             "synthesized_samples": total_new_samples,
             "split_sample_counts": {k: len(v) for k, v in new_manifest_rows.items()},
             "source_to_split": source_to_split,
@@ -1033,9 +1245,15 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--min-dhash-hamming", type=int, default=6)
     parser.add_argument("--max-frames-per-video", type=int, default=24)
     parser.add_argument("--views-per-frame", type=int, default=3)
+    parser.add_argument(
+        "--require-person",
+        action=argparse.BooleanOptionalAction,
+        default=False,
+        help="Skip frames without a detected human subject (recommended for curated check-in shots).",
+    )
     parser.add_argument("--mediapipe", action=argparse.BooleanOptionalAction, default=True)
     parser.add_argument("--scene-model", action=argparse.BooleanOptionalAction, default=True)
-    parser.add_argument("--device", type=str, choices=("auto", "mps", "cpu"), default="auto")
+    parser.add_argument("--device", type=str, choices=DEVICE_CHOICES, default="auto")
     parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args(argv)
 
@@ -1052,6 +1270,7 @@ def main(argv: list[str] | None = None) -> None:
         min_dhash_hamming=args.min_dhash_hamming,
         max_frames_per_video=args.max_frames_per_video,
         views_per_frame=args.views_per_frame,
+        require_person=args.require_person,
         enable_mediapipe=args.mediapipe,
         enable_scene_model=args.scene_model,
         device=args.device,

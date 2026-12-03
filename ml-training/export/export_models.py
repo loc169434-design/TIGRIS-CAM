@@ -1,4 +1,4 @@
-"""Export TigrisDirectorNet to ONNX, TFLite (FP16), CoreML (.mlpackage FP16), and OTA metadata."""
+"""Export TigrisDirectorNet to ONNX, TFLite (FP16), optional CoreML (.mlpackage FP16), portable .npz, and OTA metadata."""
 
 from __future__ import annotations
 
@@ -14,14 +14,33 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
-import coremltools as ct
+try:
+    import coremltools as ct
+except ImportError:
+    ct = None  # type: ignore[assignment]
+
 import numpy as np
 import onnx
 import onnx2tf
 import onnxruntime as ort
 import torch
-from ai_edge_litert.interpreter import Interpreter
 
+try:
+    from ai_edge_litert.interpreter import Interpreter
+except ImportError:
+    try:
+        from tensorflow.lite.python.interpreter import Interpreter  # type: ignore[no-redef]
+    except ImportError:
+        import tensorflow as tf
+
+        Interpreter = tf.lite.Interpreter  # type: ignore[misc,assignment]
+
+from common.paths import (
+    PORTABLE_V3_NPZ_FILENAME,
+    PORTABLE_V3_NPZ_PATH,
+    load_weights_payload,
+    save_state_dict_as_fp16_npz,
+)
 from common.timing import ensure_ssl_certs, get_logger
 from models.tigris_director_net import (
     DEFAULT_BACKBONE,
@@ -34,6 +53,7 @@ from models.tigris_director_net import (
     TigrisDirectorNet,
 )
 from train.dataset import DEFAULT_DATA_DIR, decode_rgb_tensor, load_manifest
+from train.train_mps import BEST_CHECKPOINT_FILENAME, DEFAULT_CHECKPOINT_DIR
 
 LOGGER = get_logger("tigris.export")
 
@@ -66,6 +86,8 @@ class ExportReport:
 
 def compute_path_bytes(path: Path) -> int:
     """Return total byte size of a file or directory tree (e.g. .mlpackage)."""
+    if not path.exists():
+        return 0
     if path.is_file():
         return path.stat().st_size
     return sum(p.stat().st_size for p in path.rglob("*") if p.is_file())
@@ -90,6 +112,40 @@ def verify_tflite_header(path: Path) -> bool:
     with path.open("rb") as handle:
         header = handle.read(8)
     return len(header) == 8 and header[4:8] == TFL3_MAGIC
+
+
+def export_portable_weights_npz(
+    checkpoint_or_model: str | Path | TigrisDirectorNet,
+    output_path: str | Path = PORTABLE_V3_NPZ_PATH,
+    *,
+    backbone: str = DEFAULT_BACKBONE,
+    version: int = DEFAULT_MODEL_VERSION,
+) -> Path:
+    """Export a compact Git-trackable FP16 `.npz` weight archive (~6.1 MB) for cross-platform warm-start."""
+    if isinstance(checkpoint_or_model, TigrisDirectorNet):
+        state_dict = checkpoint_or_model.state_dict()
+        resolved_backbone = checkpoint_or_model.backbone_name
+        epoch = 0
+        val_loss = 0.0
+    else:
+        state_dict, resolved_backbone, meta = load_weights_payload(checkpoint_or_model, backbone)
+        epoch = int(meta.get("epoch", 0))
+        val_loss = float(meta.get("val_loss", 0.0))
+
+    saved_path = save_state_dict_as_fp16_npz(
+        state_dict,
+        output_path,
+        backbone=resolved_backbone,
+        version=version,
+        epoch=epoch,
+        val_loss=val_loss,
+    )
+    LOGGER.info(
+        "Saved portable FP16 weights archive to %s (%.2f MB)",
+        saved_path,
+        compute_path_bytes(saved_path) / 1e6,
+    )
+    return saved_path
 
 
 def export_onnx(
@@ -149,8 +205,15 @@ def export_coreml_fp16(
     coreml_path: Path,
     dummy_image: torch.Tensor,
     dummy_telemetry: torch.Tensor,
-) -> Path:
-    """Trace wrapped TigrisDirectorNet and export CoreML MLProgram (.mlpackage) in FP16."""
+) -> Path | None:
+    """Trace wrapped TigrisDirectorNet and export CoreML MLProgram (.mlpackage) in FP16 when coremltools is available."""
+    if ct is None:
+        LOGGER.info(
+            "Skipping CoreML (.mlpackage) export: coremltools is unavailable on %s.",
+            platform.system(),
+        )
+        return None
+
     coreml_path.parent.mkdir(parents=True, exist_ok=True)
     if coreml_path.exists():
         shutil.rmtree(coreml_path)
@@ -176,7 +239,7 @@ def export_all(
     model: TigrisDirectorNet,
     output_dir: str | Path,
 ) -> ExportReport:
-    """Export model to ONNX, TFLite (FP16), and CoreML (.mlpackage FP16) in `output_dir`."""
+    """Export model to ONNX, TFLite (FP16), and CoreML (.mlpackage FP16 if available) in `output_dir`."""
     ensure_ssl_certs()
     out_dir = Path(output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -195,20 +258,30 @@ def export_all(
     LOGGER.info("Exporting TFLite FP16 via onnx2tf...")
     tflite_path = export_tflite_fp16(onnx_path, out_dir / TFLITE_FILENAME)
 
-    LOGGER.info("Exporting CoreML MLPackage FP16 via coremltools...")
-    coreml_path = export_coreml_fp16(
-        wrapper, out_dir / COREML_FILENAME, dummy_image, dummy_telemetry
-    )
+    if ct is None:
+        LOGGER.info(
+            "Skipping CoreML MLPackage FP16 export: coremltools is unavailable on %s.",
+            platform.system(),
+        )
+        coreml_path_str = ""
+        coreml_bytes = 0
+    else:
+        LOGGER.info("Exporting CoreML MLPackage FP16 via coremltools...")
+        coreml_out = export_coreml_fp16(
+            wrapper, out_dir / COREML_FILENAME, dummy_image, dummy_telemetry
+        )
+        coreml_path_str = str(coreml_out) if coreml_out is not None else ""
+        coreml_bytes = compute_path_bytes(coreml_out) if coreml_out is not None else 0
 
     report = ExportReport(
         backbone=cpu_model.backbone_name,
         output_dir=str(out_dir),
         onnx_path=str(onnx_path),
         tflite_path=str(tflite_path),
-        coreml_path=str(coreml_path),
+        coreml_path=coreml_path_str,
         onnx_bytes=compute_path_bytes(onnx_path),
         tflite_bytes=compute_path_bytes(tflite_path),
-        coreml_bytes=compute_path_bytes(coreml_path),
+        coreml_bytes=coreml_bytes,
     )
     LOGGER.info(
         "Export complete: ONNX=%.2fMB, TFLite=%.2fMB, CoreML=%.2fMB",
@@ -220,7 +293,7 @@ def export_all(
 
 
 def _run_tflite_single(
-    interpreter: Interpreter,
+    interpreter: Any,
     image_np: np.ndarray,
     telemetry_np: np.ndarray,
 ) -> list[np.ndarray]:
@@ -264,7 +337,7 @@ def export_release_bundle(
     data_dir: str | Path | None = DEFAULT_DATA_DIR,
     parity_threshold: float = 0.08,
 ) -> dict[str, Any]:
-    """Export production FP16 `.tflite` + `.mlpackage` + `tigris_director_meta.json` + `export_report.json`."""
+    """Export production FP16 `.tflite` + optional `.mlpackage` + `tigris_director_meta.json` + `export_report.json`."""
     ensure_ssl_certs()
     out_dir = Path(output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -313,16 +386,16 @@ def export_release_bundle(
     (out_dir / ONNX_FILENAME).unlink(missing_ok=True)
     (out_dir / TFLITE_FILENAME).unlink(missing_ok=True)
 
-    export_coreml_fp16(wrapper, coreml_path, dummy_image, dummy_telemetry)
+    exported_coreml = export_coreml_fp16(wrapper, coreml_path, dummy_image, dummy_telemetry)
 
     if not verify_tflite_header(tflite_path):
         raise RuntimeError(f"Exported TFLite file failed TFL3 header check: {tflite_path}")
 
     tflite_bytes = compute_path_bytes(tflite_path)
-    coreml_bytes = compute_path_bytes(coreml_path)
+    coreml_bytes = compute_path_bytes(exported_coreml) if exported_coreml is not None else 0
     tflite_sha256 = compute_sha256_hex(tflite_path)
 
-    # Verify TFLite & CoreML FP16 parity on smoke input.
+    # Verify TFLite (and CoreML when available) FP16 parity on smoke input.
     interpreter = Interpreter(model_path=str(tflite_path))
     interpreter.allocate_tensors()
     tf_smoke = _run_tflite_single(interpreter, smoke_img, smoke_tel)
@@ -331,31 +404,34 @@ def export_release_bundle(
         for name, pt, tf_t in zip(OUTPUT_NAMES, pt_smoke, tf_smoke)
     }
 
-    mlmodel = ct.models.MLModel(str(coreml_path))
-    cm_smoke_pred = mlmodel.predict({"image": smoke_img, "telemetry": smoke_tel})
-    cm_smoke_diffs = {
-        name: float(np.max(np.abs(pt - cm_smoke_pred[name])))
-        for name, pt in zip(OUTPUT_NAMES, pt_smoke)
-    }
+    mlmodel: Any = None
+    cm_smoke_diffs: dict[str, float] | None = None
+    if ct is not None and exported_coreml is not None:
+        mlmodel = ct.models.MLModel(str(exported_coreml))
+        cm_smoke_pred = mlmodel.predict({"image": smoke_img, "telemetry": smoke_tel})
+        cm_smoke_diffs = {
+            name: float(np.max(np.abs(pt - cm_smoke_pred[name])))
+            for name, pt in zip(OUTPUT_NAMES, pt_smoke)
+        }
 
     if max(tf_smoke_diffs.values()) >= parity_threshold:
         raise AssertionError(f"TFLite FP16 smoke parity exceeded {parity_threshold}: {tf_smoke_diffs}")
 
-    # Optional 10-sample held-out test parity check (including vnasia_commons if available).
+    # Optional 10-sample held-out test parity check (including vnasia_commons / user_local if available).
     heldout_parity: dict[str, Any] | None = None
     if data_dir is not None:
         test_manifest = Path(data_dir) / "manifests" / "test.jsonl"
-        if test_manifest.is_file():
+        if test_manifest.is_file() and test_manifest.stat().st_size > 0:
             test_rows = load_manifest(test_manifest)
             vn_rows = [
                 r
                 for r in test_rows
-                if str(r.get("source_dataset")) in {"vietnam_open", "vnasia_commons"}
+                if str(r.get("source_dataset")) in {"user_local", "vietnam_open", "vnasia_commons"}
             ]
             base_rows = [
                 r
                 for r in test_rows
-                if str(r.get("source_dataset")) not in {"vietnam_open", "vnasia_commons"}
+                if str(r.get("source_dataset")) not in {"user_local", "vietnam_open", "vnasia_commons"}
             ]
             sample_rows = (vn_rows[:6] + base_rows[:4])[:10] or test_rows[:10]
 
@@ -375,24 +451,27 @@ def export_release_bundle(
                 with torch.no_grad():
                     pt_outs = [t.numpy() for t in wrapper(img_t, tel_t)]
                 tf_outs = _run_tflite_single(interpreter, img_np, tel_np)
-                cm_pred = mlmodel.predict({"image": img_np, "telemetry": tel_np})
-                cm_outs = [cm_pred[name] for name in OUTPUT_NAMES]
 
-                for name, pt_o, tf_o, cm_o in zip(OUTPUT_NAMES, pt_outs, tf_outs, cm_outs):
+                for name, pt_o, tf_o in zip(OUTPUT_NAMES, pt_outs, tf_outs):
                     tf_max_per_out[name] = max(tf_max_per_out[name], float(np.max(np.abs(pt_o - tf_o))))
-                    cm_max_per_out[name] = max(cm_max_per_out[name], float(np.max(np.abs(pt_o - cm_o))))
 
                 pt_sig = 1.0 / (1.0 + np.exp(-np.clip(pt_outs[2], -40.0, 40.0)))
                 tf_sig = 1.0 / (1.0 + np.exp(-np.clip(tf_outs[2], -40.0, 40.0)))
-                cm_sig = 1.0 / (1.0 + np.exp(-np.clip(cm_outs[2], -40.0, 40.0)))
                 tf_pose_sig_diff = max(tf_pose_sig_diff, float(np.max(np.abs(pt_sig - tf_sig))))
-                cm_pose_sig_diff = max(cm_pose_sig_diff, float(np.max(np.abs(pt_sig - cm_sig))))
 
                 pt_top3 = set(np.argsort(pt_outs[2][0])[-3:].tolist())
                 if set(np.argsort(tf_outs[2][0])[-3:].tolist()) == pt_top3:
                     tf_top3_agree += 1
-                if set(np.argsort(cm_outs[2][0])[-3:].tolist()) == pt_top3:
-                    cm_top3_agree += 1
+
+                if mlmodel is not None:
+                    cm_pred = mlmodel.predict({"image": img_np, "telemetry": tel_np})
+                    cm_outs = [cm_pred[name] for name in OUTPUT_NAMES]
+                    for name, pt_o, cm_o in zip(OUTPUT_NAMES, pt_outs, cm_outs):
+                        cm_max_per_out[name] = max(cm_max_per_out[name], float(np.max(np.abs(pt_o - cm_o))))
+                    cm_sig = 1.0 / (1.0 + np.exp(-np.clip(cm_outs[2], -40.0, 40.0)))
+                    cm_pose_sig_diff = max(cm_pose_sig_diff, float(np.max(np.abs(pt_sig - cm_sig))))
+                    if set(np.argsort(cm_outs[2][0])[-3:].tolist()) == pt_top3:
+                        cm_top3_agree += 1
 
             n_eval = max(1, len(sample_rows))
             heldout_parity = {
@@ -403,15 +482,19 @@ def export_release_bundle(
                     "pose_top3_agreement": tf_top3_agree / float(n_eval),
                     "passed": tf_pose_sig_diff < parity_threshold,
                 },
-                "coreml_fp16": {
-                    "max_abs_diff": max(cm_max_per_out.values()),
-                    "per_output_max_abs_diff": cm_max_per_out,
-                    "pose_sigmoid_max_abs_diff": cm_pose_sig_diff,
-                    "pose_top3_agreement": cm_top3_agree / float(n_eval),
-                },
+                "coreml_fp16": (
+                    {
+                        "max_abs_diff": max(cm_max_per_out.values()),
+                        "per_output_max_abs_diff": cm_max_per_out,
+                        "pose_sigmoid_max_abs_diff": cm_pose_sig_diff,
+                        "pose_top3_agreement": cm_top3_agree / float(n_eval),
+                    }
+                    if mlmodel is not None
+                    else {"skipped": True, "reason": "coremltools unavailable"}
+                ),
             }
 
-    # Latency benchmark across PyTorch (MPS/CPU), LiteRT FP16, and CoreML FP16.
+    # Latency benchmark across PyTorch (CUDA/MPS/CPU), LiteRT FP16, and optional CoreML FP16.
     latency_bench: dict[str, Any] = {
         "host": platform.machine(),
         "platform": platform.platform(),
@@ -420,13 +503,27 @@ def export_release_bundle(
             warmup=5,
             runs=30,
         ),
-        "coreml_fp16_coremltools": _benchmark_latency_ms(
+    }
+    if mlmodel is not None:
+        latency_bench["coreml_fp16_coremltools"] = _benchmark_latency_ms(
             lambda: mlmodel.predict({"image": smoke_img, "telemetry": smoke_tel}),
             warmup=5,
             runs=30,
-        ),
-    }
-    if torch.backends.mps.is_available():
+        )
+    if torch.cuda.is_available():
+        cuda_model = TigrisDirectorNet(backbone_name=cpu_model.backbone_name, pretrained=False)
+        cuda_model.load_state_dict(cpu_model.state_dict())
+        cuda_model = cuda_model.to("cuda").eval()
+        cuda_img = torch.from_numpy(smoke_img).to("cuda")
+        cuda_tel = torch.from_numpy(smoke_tel).to("cuda")
+
+        def _cuda_step() -> None:
+            with torch.no_grad():
+                cuda_model(cuda_img, cuda_tel)
+                torch.cuda.synchronize()
+
+        latency_bench["pytorch_cuda"] = _benchmark_latency_ms(_cuda_step, warmup=5, runs=30)
+    elif hasattr(torch.backends, "mps") and torch.backends.mps.is_available():
         mps_model = TigrisDirectorNet(backbone_name=cpu_model.backbone_name, pretrained=False)
         mps_model.load_state_dict(cpu_model.state_dict())
         mps_model = mps_model.to("mps").eval()
@@ -442,7 +539,7 @@ def export_release_bundle(
 
     ckpt_info = checkpoint_meta or {}
     rel_tflite = "export/out/tigris_director_fp16.tflite"
-    rel_coreml = "export/out/TigrisDirector.mlpackage"
+    rel_coreml = "export/out/TigrisDirector.mlpackage" if exported_coreml is not None else ""
 
     parity_payload: dict[str, Any] = {
         "threshold": parity_threshold,
@@ -452,11 +549,15 @@ def export_release_bundle(
                 "per_output_max_abs_diff": tf_smoke_diffs,
                 "passed": max(tf_smoke_diffs.values()) < parity_threshold,
             },
-            "coreml_fp16": {
-                "max_abs_diff": max(cm_smoke_diffs.values()),
-                "per_output_max_abs_diff": cm_smoke_diffs,
-                "passed": max(cm_smoke_diffs.values()) < parity_threshold,
-            },
+            "coreml_fp16": (
+                {
+                    "max_abs_diff": max(cm_smoke_diffs.values()),
+                    "per_output_max_abs_diff": cm_smoke_diffs,
+                    "passed": max(cm_smoke_diffs.values()) < parity_threshold,
+                }
+                if cm_smoke_diffs is not None
+                else {"skipped": True, "reason": "coremltools unavailable"}
+            ),
             "onnx_fp32_pre_cleanup": {
                 "max_abs_diff": max(onnx_per_out.values()),
                 "per_output_max_abs_diff": onnx_per_out,
@@ -572,27 +673,18 @@ def _load_model_and_meta(
     checkpoint: str | Path | None = None,
     pretrained: bool = False,
 ) -> tuple[TigrisDirectorNet, dict[str, Any]]:
-    """Instantiate TigrisDirectorNet and return `(model, checkpoint_meta)`."""
+    """Instantiate TigrisDirectorNet from `.pt`/`.pth` or portable `.npz` and return `(model, checkpoint_meta)`."""
     ensure_ssl_certs()
     ckpt_meta: dict[str, Any] = {}
     resolved_backbone = backbone
-    state_dict: dict[str, Any] | None = None
+    state_dict: dict[str, torch.Tensor] | None = None
 
     if checkpoint is not None:
-        ckpt = torch.load(checkpoint, map_location="cpu", weights_only=True)
-        if isinstance(ckpt, dict) and "model_state_dict" in ckpt:
-            resolved_backbone = str(ckpt.get("backbone", backbone))
-            state_dict = ckpt["model_state_dict"]
-            ckpt_meta = {
-                "epoch": int(ckpt.get("epoch", 0)),
-                "val_loss": float(ckpt.get("val_loss", 0.0)),
-            }
-        else:
-            state_dict = ckpt
+        state_dict, resolved_backbone, ckpt_meta = load_weights_payload(checkpoint, backbone)
 
     model = TigrisDirectorNet(backbone_name=resolved_backbone, pretrained=pretrained)
     if state_dict is not None:
-        model.load_state_dict(state_dict)
+        model.load_state_dict(state_dict, strict=True)
     model.eval()
     return model, ckpt_meta
 
@@ -602,7 +694,7 @@ def load_model_for_export(
     checkpoint: str | Path | None = None,
     pretrained: bool = False,
 ) -> TigrisDirectorNet:
-    """Instantiate TigrisDirectorNet and optionally load weights from a `.pt`/`.pth` checkpoint."""
+    """Instantiate TigrisDirectorNet and optionally load weights from a `.pt`/`.pth` or `.npz` file."""
     model, _ = _load_model_and_meta(
         backbone=backbone,
         checkpoint=checkpoint,
@@ -617,11 +709,18 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument(
         "--checkpoint",
         type=Path,
-        default=Path("/Users/loc.nguyen2/AndroidStudioProjects/TIGRISCAM/ml-training/checkpoints/best_director.pt"),
+        default=DEFAULT_CHECKPOINT_DIR / BEST_CHECKPOINT_FILENAME,
     )
     parser.add_argument("--data-dir", type=Path, default=DEFAULT_DATA_DIR)
     parser.add_argument("--version", type=int, default=DEFAULT_MODEL_VERSION)
     parser.add_argument("--pretrained", action="store_true")
+    parser.add_argument(
+        "--save-portable-npz",
+        type=Path,
+        default=None,
+        help=f"Optional path to also write portable FP16 weights (e.g. export/out/{PORTABLE_V3_NPZ_FILENAME})",
+    )
+    parser.add_argument("--portable-npz-only", action="store_true")
     parser.add_argument(
         "--output-dir",
         type=Path,
@@ -629,12 +728,31 @@ def main(argv: list[str] | None = None) -> None:
     )
     args = parser.parse_args(argv)
 
-    ckpt_arg = args.checkpoint if (args.checkpoint is not None and args.checkpoint.is_file()) else None
+    ckpt_arg: Path | None = None
+    if args.checkpoint is not None and args.checkpoint.is_file():
+        ckpt_arg = args.checkpoint
+    elif (
+        args.checkpoint is not None
+        and args.checkpoint.name == BEST_CHECKPOINT_FILENAME
+        and PORTABLE_V3_NPZ_PATH.is_file()
+    ):
+        ckpt_arg = PORTABLE_V3_NPZ_PATH
+
     model, ckpt_meta = _load_model_and_meta(
         backbone=args.backbone,
         checkpoint=ckpt_arg,
         pretrained=args.pretrained,
     )
+    if args.save_portable_npz is not None:
+        export_portable_weights_npz(
+            ckpt_arg if ckpt_arg is not None else model,
+            output_path=args.save_portable_npz,
+            backbone=model.backbone_name,
+            version=args.version,
+        )
+    if args.portable_npz_only:
+        return
+
     export_release_bundle(
         model=model,
         output_dir=args.output_dir,
