@@ -23,6 +23,7 @@ from data_synth.core import (
     Taxonomy,
     assign_filter_index,
     build_telemetry,
+    clamp_anchor_target,
     compute_pose_targets,
     inpaint_persons,
     inspect_person_bboxes,
@@ -375,18 +376,24 @@ def build_training_set(
                 source_dataset = str(src_rec["source_dataset"])
                 source_image_id = str(src_rec["source_image_id"])
 
-                if source_dataset == "coco" and src_rec.get("person_bboxes_xyxy"):
+                if src_rec.get("person_bboxes_xyxy"):
                     info = inspect_person_bboxes(src_rec["person_bboxes_xyxy"], width=w, height=h)
-                    p_count = info["count"]
-                    if p_count <= 1:
-                        subject_group = "HER" if rng.random() < 0.5 else "HIM"
-                    elif p_count == 2:
-                        subject_group = "DUO"
+                    if info["valid"]:
+                        p_count = info["count"]
+                        if p_count <= 1:
+                            subject_group = "HER" if rng.random() < 0.5 else "HIM"
+                        elif p_count == 2:
+                            subject_group = "DUO"
+                        else:
+                            subject_group = "CREW"
+                        anchor0 = info["anchor"]
+                        clean_bgr = inpaint_persons(bgr, info["bboxes"])
+                        is_inpainted = True
                     else:
-                        subject_group = "CREW"
-                    anchor0 = info["anchor"]
-                    clean_bgr = inpaint_persons(bgr, info["bboxes"])
-                    is_inpainted = True
+                        subject_group = _choose_sun397_subject_group(taxonomy, scene_class, rng)
+                        anchor0 = _default_anchor_for_scene(taxonomy, scene_class, subject_group, rng)
+                        clean_bgr = bgr
+                        is_inpainted = False
                 else:
                     subject_group = _choose_sun397_subject_group(taxonomy, scene_class, rng)
                     anchor0 = _default_anchor_for_scene(taxonomy, scene_class, subject_group, rng)
@@ -411,7 +418,7 @@ def build_training_set(
                         view_idx=view_idx,
                         rng=rng,
                     )
-                    sample_bgr, (acx, acy, ah) = warp_and_crop_view(
+                    sample_bgr, raw_anchor = warp_and_crop_view(
                         image_bgr=clean_bgr,
                         pitch_deg=pitch_deg,
                         roll_deg=roll_deg,
@@ -420,6 +427,7 @@ def build_training_set(
                         anchor_norm=scale_anchor0,
                         dst_size=OUTPUT_IMAGE_SIZE,
                     )
+                    acx, acy, ah = clamp_anchor_target(raw_anchor)
 
                     pose_multi_hot, primary_pose_index = compute_pose_targets(
                         taxonomy=taxonomy,

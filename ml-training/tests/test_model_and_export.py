@@ -19,10 +19,15 @@ from ai_edge_litert.interpreter import Interpreter
 from common.timing import ElapsedFormatter, ensure_ssl_certs
 from export.export_models import (
     COREML_FILENAME,
+    META_FILENAME,
     ONNX_FILENAME,
     TFLITE_FILENAME,
+    TFLITE_FP16_FILENAME,
     compute_path_bytes,
+    compute_sha256_hex,
     export_all,
+    export_release_bundle,
+    verify_tflite_header,
 )
 from models.tigris_director_net import (
     FILTER_CLASSES,
@@ -63,7 +68,10 @@ def test_taxonomy_v1_matches_spec_and_poses_json() -> None:
         assert poses[idx]["id"] == base["id"]
         assert poses[idx]["category"] == base["category"]
         assert poses[idx]["display_name_vi"] == base["display_name_vi"]
-        assert poses[idx]["shot_scale"] == "FULL_BODY"
+        if idx < 8:
+            assert poses[idx]["shot_scale"] == "FULL_BODY"
+        if "shot_scale" in base:
+            assert poses[idx]["shot_scale"] == base["shot_scale"]
 
     scene_set = set(SCENE_CLASSES)
     for pose in poses:
@@ -252,3 +260,33 @@ def test_smoke_export_all_formats_parity_and_sizes() -> None:
         f"tflite_fp16={report.tflite_bytes/1e6:.2f}MB (max_diff={max(tflite_diffs):.6f}) | "
         f"mlpackage_fp16={report.coreml_bytes/1e6:.2f}MB (max_diff={max(coreml_diffs):.6f})"
     )
+
+
+def test_release_bundle_writes_version_sha256_and_cleans_temp_onnx(tmp_path: Path) -> None:
+    out_dir = tmp_path / "release_out"
+    torch.manual_seed(11)
+    model = TigrisDirectorNet(pretrained=False).eval()
+
+    meta = export_release_bundle(
+        model=model,
+        output_dir=out_dir,
+        version=2,
+        checkpoint_meta={"epoch": 10, "val_loss": 2.95},
+        data_dir=None,
+    )
+
+    tflite_file = out_dir / TFLITE_FP16_FILENAME
+    meta_file = out_dir / META_FILENAME
+    report_file = out_dir / "export_report.json"
+
+    assert tflite_file.is_file()
+    assert meta_file.is_file()
+    assert report_file.is_file()
+    assert not (out_dir / ONNX_FILENAME).exists()
+    assert verify_tflite_header(tflite_file)
+
+    expected_sha = compute_sha256_hex(tflite_file)
+    assert meta["version"] == 2
+    assert meta["sha256"] == expected_sha
+    assert meta["id"] == "tigris_director_fp16"
+    assert meta["parity_vs_pytorch_fp32"]["smoke_input"]["tflite_fp16"]["passed"] is True

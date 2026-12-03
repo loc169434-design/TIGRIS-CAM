@@ -11,7 +11,7 @@ from typing import Any
 import numpy as np
 import torch
 import torch.nn.functional as F
-from torch.utils.data import DataLoader
+from torch.utils.data import DataLoader, WeightedRandomSampler
 
 from common.timing import ElapsedLogger, ensure_ssl_certs
 from models.tigris_director_net import DEFAULT_BACKBONE, TigrisDirectorNet
@@ -43,6 +43,7 @@ class TrainConfig:
 
     data_dir: Path = DEFAULT_DATA_DIR
     checkpoint_dir: Path = DEFAULT_CHECKPOINT_DIR
+    resume_from: Path | None = None
     backbone: str = DEFAULT_BACKBONE
     pretrained: bool = True
     epochs: int = 18
@@ -51,6 +52,7 @@ class TrainConfig:
     weight_decay: float = 1e-4
     grad_clip: float = 1.0
     patience: int = 6
+    vnasia_weight: float = 1.0
     num_workers: int = 0
     device: str = "auto"
     seed: int = 42
@@ -220,12 +222,30 @@ def train_model(config: TrainConfig, loss_weights: LossWeights = LossWeights()) 
     val_dataset = DirectorDataset(val_records, data_dir=config.data_dir)
 
     drop_last_train = len(train_dataset) > config.batch_size and (len(train_dataset) % config.batch_size == 1)
+    sampler: WeightedRandomSampler | None = None
+    if abs(float(config.vnasia_weight) - 1.0) > 1e-6:
+        sample_weights = [
+            float(config.vnasia_weight) if str(r.get("source_dataset", "")) == "vnasia_commons" else 1.0
+            for r in train_records
+        ]
+        gen = torch.Generator()
+        gen.manual_seed(config.seed)
+        sampler = WeightedRandomSampler(
+            weights=torch.tensor(sample_weights, dtype=torch.double),
+            num_samples=len(train_dataset),
+            replacement=True,
+            generator=gen,
+        )
+
+    use_persistent = config.num_workers > 0
     train_loader = DataLoader(
         train_dataset,
         batch_size=config.batch_size,
-        shuffle=True,
+        shuffle=(sampler is None),
+        sampler=sampler,
         drop_last=drop_last_train,
         num_workers=config.num_workers,
+        persistent_workers=use_persistent,
         pin_memory=False,
     )
     val_loader = DataLoader(
@@ -234,13 +254,33 @@ def train_model(config: TrainConfig, loss_weights: LossWeights = LossWeights()) 
         shuffle=False,
         drop_last=False,
         num_workers=config.num_workers,
+        persistent_workers=use_persistent,
         pin_memory=False,
     )
 
-    model = TigrisDirectorNet(
-        backbone_name=config.backbone,
-        pretrained=config.pretrained,
-    ).to(device)
+    if config.resume_from is not None:
+        if not config.resume_from.is_file():
+            raise FileNotFoundError(f"Resume checkpoint not found: {config.resume_from}")
+        ckpt = torch.load(config.resume_from, map_location="cpu", weights_only=True)
+        backbone_name = (
+            str(ckpt.get("backbone", config.backbone))
+            if isinstance(ckpt, dict)
+            else config.backbone
+        )
+        state_dict = (
+            ckpt["model_state_dict"]
+            if isinstance(ckpt, dict) and "model_state_dict" in ckpt
+            else ckpt
+        )
+        model = TigrisDirectorNet(backbone_name=backbone_name, pretrained=False)
+        model.load_state_dict(state_dict, strict=True)
+        model = model.to(device)
+        logger.info("Warm-started TigrisDirectorNet weights from %s", config.resume_from)
+    else:
+        model = TigrisDirectorNet(
+            backbone_name=config.backbone,
+            pretrained=config.pretrained,
+        ).to(device)
 
     backbone_param_ids = {id(param) for param in model.backbone.parameters()}
     skip_param_ids = {id(param) for param in model.telemetry_delta_skip.parameters()}
@@ -382,6 +422,7 @@ def parse_args(argv: list[str] | None = None) -> TrainConfig:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data-dir", type=Path, default=DEFAULT_DATA_DIR)
     parser.add_argument("--checkpoint-dir", type=Path, default=DEFAULT_CHECKPOINT_DIR)
+    parser.add_argument("--resume-from", type=Path, default=None)
     parser.add_argument("--backbone", type=str, default=DEFAULT_BACKBONE)
     parser.add_argument("--pretrained", action=argparse.BooleanOptionalAction, default=True)
     parser.add_argument("--epochs", type=int, default=18)
@@ -390,6 +431,7 @@ def parse_args(argv: list[str] | None = None) -> TrainConfig:
     parser.add_argument("--weight-decay", type=float, default=1e-4)
     parser.add_argument("--grad-clip", type=float, default=1.0)
     parser.add_argument("--patience", type=int, default=6)
+    parser.add_argument("--vnasia-weight", type=float, default=1.0)
     parser.add_argument("--num-workers", type=int, default=0)
     parser.add_argument("--device", type=str, choices=("auto", "mps", "cpu"), default="auto")
     parser.add_argument("--seed", type=int, default=42)
@@ -397,6 +439,7 @@ def parse_args(argv: list[str] | None = None) -> TrainConfig:
     return TrainConfig(
         data_dir=args.data_dir,
         checkpoint_dir=args.checkpoint_dir,
+        resume_from=args.resume_from,
         backbone=args.backbone,
         pretrained=args.pretrained,
         epochs=args.epochs,
@@ -405,6 +448,7 @@ def parse_args(argv: list[str] | None = None) -> TrainConfig:
         weight_decay=args.weight_decay,
         grad_clip=args.grad_clip,
         patience=args.patience,
+        vnasia_weight=args.vnasia_weight,
         num_workers=args.num_workers,
         device=args.device,
         seed=args.seed,

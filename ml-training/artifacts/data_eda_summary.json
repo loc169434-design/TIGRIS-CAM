@@ -1,80 +1,109 @@
 {
-  "total_source_images": 5200,
-  "total_samples": 15600,
+  "total_source_images": 6160,
+  "total_samples": 18480,
   "split_source_counts": {
-    "train": 4160,
-    "val": 520,
-    "test": 520
+    "train": 4928,
+    "val": 616,
+    "test": 616
   },
   "split_sample_counts": {
-    "train": 12480,
-    "val": 1560,
-    "test": 1560
+    "train": 14784,
+    "val": 1848,
+    "test": 1848
   },
   "source_dataset_counts": {
     "sun397": 9600,
-    "coco": 6000
+    "coco": 6000,
+    "vnasia_commons": 2880
+  },
+  "vnasia_source_count": 960,
+  "vnasia_split_source_counts": {
+    "train": 768,
+    "val": 96,
+    "test": 96
+  },
+  "vnasia_scene_source_counts": {
+    "cafe_table": 80,
+    "stairs_steps": 80,
+    "ledge_bench": 80,
+    "railing_balcony": 80,
+    "street_walkway": 80,
+    "wall_facade": 80,
+    "park_foliage": 80,
+    "waterfront_beach": 80,
+    "indoor_window": 80,
+    "corridor_arch": 80,
+    "night_city": 80,
+    "open_plaza": 80
   },
   "inpainted_counts": {
-    "true": 6000,
-    "false": 9600
+    "true": 6306,
+    "false": 12174
   },
   "scene_class_counts": {
-    "railing_balcony": 846,
-    "night_city": 1137,
-    "wall_facade": 846,
-    "open_plaza": 2478,
-    "cafe_table": 1467,
-    "waterfront_beach": 1380,
-    "corridor_arch": 930,
-    "ledge_bench": 1083,
-    "stairs_steps": 579,
-    "indoor_window": 1476,
-    "street_walkway": 1389,
-    "park_foliage": 1989
+    "railing_balcony": 1086,
+    "night_city": 1377,
+    "wall_facade": 1086,
+    "open_plaza": 2718,
+    "cafe_table": 1707,
+    "waterfront_beach": 1620,
+    "corridor_arch": 1170,
+    "ledge_bench": 1323,
+    "stairs_steps": 819,
+    "indoor_window": 1716,
+    "street_walkway": 1629,
+    "park_foliage": 2229
   },
   "shot_scale_counts": {
-    "FULL_BODY": 5951,
-    "HALF_BODY": 5200,
-    "PORTRAIT_CLOSEUP": 4449
+    "FULL_BODY": 7055,
+    "HALF_BODY": 6160,
+    "PORTRAIT_CLOSEUP": 5265
   },
   "subject_group_counts": {
-    "DUO": 3987,
-    "HIM": 4587,
-    "HER": 4773,
-    "CREW": 2253
+    "DUO": 4722,
+    "HIM": 5421,
+    "HER": 5652,
+    "CREW": 2685
   },
   "filter_counts": {
-    "fuji_classic_jade": 3774,
-    "portra_velvet": 1979,
-    "original": 2992,
-    "tiger_gold_200": 3483,
-    "cinestill_800t": 1444,
-    "obsidian_noir": 1928
+    "fuji_classic_jade": 4331,
+    "portra_velvet": 2309,
+    "original": 3644,
+    "tiger_gold_200": 4067,
+    "cinestill_800t": 1723,
+    "obsidian_noir": 2406
   },
   "primary_pose_counts": {
-    "duo_lean_shoulder": 599,
-    "duo_halfbody_embrace": 1329,
-    "duo_portrait_cheek": 1329,
-    "him_hands_pocket": 821,
-    "him_railing_look_away": 787,
-    "him_portrait_three_quarter": 1529,
-    "her_standing_hip": 583,
-    "her_balcony_lean": 860,
-    "her_portrait_side_glow": 768,
-    "her_look_back": 427,
-    "her_cafe_chin_rest": 731,
-    "her_portrait_hand_hair": 823,
-    "her_sitting_ledge": 581,
-    "crew_three_standing": 1502,
-    "crew_table_toast": 751,
-    "duo_holding_hands": 730,
-    "him_sitting_steps": 708,
-    "him_cafe_lean_forward": 742
+    "duo_lean_shoulder": 724,
+    "duo_halfbody_embrace": 1574,
+    "duo_portrait_cheek": 1574,
+    "him_hands_pocket": 968,
+    "him_railing_look_away": 922,
+    "him_portrait_three_quarter": 1807,
+    "her_standing_hip": 679,
+    "her_balcony_lean": 1008,
+    "her_portrait_side_glow": 915,
+    "her_look_back": 504,
+    "her_cafe_chin_rest": 876,
+    "her_portrait_hand_hair": 969,
+    "her_sitting_ledge": 701,
+    "crew_three_standing": 1790,
+    "crew_table_toast": 895,
+    "duo_holding_hands": 850,
+    "him_sitting_steps": 839,
+    "him_cafe_lean_forward": 885
+  },
+  "anchor_bounds": {
+    "cx_min": 0.28,
+    "cx_max": 0.72,
+    "cy_min": 0.42,
+    "cy_max": 0.6,
+    "h_min": 0.36,
+    "h_max": 0.64
   },
   "tilt_and_zoom_stats": {
-    "level_roll_le_5_count": 6965,
-    "tilted_roll_gt_8_count": 8635,
+    "level_roll_le_5_count": 8278,
+    "tilted_roll_gt_8_count": 10202,
     "pitch_min_deg": -21.99,
     "pitch_max_deg": 22.0,
     "roll_min_deg": -18.0,
@@ -88,6 +117,7 @@
     "missing_raw_files": 0
   },
   "zero_group_leakage": true,
-  "disk_size_mb": 311.33,
-  "contact_sheet_path": "artifacts/data_contact_sheet.jpg"
+  "disk_size_mb": 377.16,
+  "contact_sheet_path": "artifacts/data_contact_sheet.jpg",
+  "vnasia_contact_sheet_path": "artifacts/vnasia_contact_sheet.jpg"
 }

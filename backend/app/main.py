@@ -5,15 +5,17 @@ from __future__ import annotations
 import math
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request, Response
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 
 from app import __version__
 from app.circuit_breaker import CircuitBreaker
 from app.config import Settings
 from app.dhash_cache import DHashCache
 from app.filter_vault import FilterVault, InvalidPackIdError, PackNotFoundError
+from app.model_vault import DirectorModelMetadataResponse, ModelNotFoundError, ModelVault
 from app.models import DirectorAnalyzeRequest, DirectorAnalyzeResponse, RemoteFilterCatalogResponse
 from app.rate_limiter import TokenBucketRateLimiter
 from app.taxonomy import TaxonomyRegistry
@@ -33,6 +35,7 @@ class AppContainer:
     settings: Settings
     taxonomy: TaxonomyRegistry
     vault: FilterVault
+    model_vault: ModelVault
     rate_limiter: TokenBucketRateLimiter
     cache: DHashCache
     primary_breaker: CircuitBreaker
@@ -45,11 +48,13 @@ def create_app(
     *,
     vlm_client: VlmModelClient | None = None,
     clock: Callable[[], float] | None = None,
+    model_dir: Path | None = None,
 ) -> FastAPI:
     """Application factory supporting injectable VLM clients and deterministic clocks."""
     cfg = settings or Settings.from_env()
     taxonomy = TaxonomyRegistry(cfg.spec_dir / "poses" / "taxonomy_v1.json")
     vault = FilterVault(cfg.spec_dir)
+    model_vault = ModelVault(model_dir)
 
     limiter_kwargs: dict = {
         "burst": cfg.rate_limit_burst,
@@ -96,6 +101,7 @@ def create_app(
         settings=cfg,
         taxonomy=taxonomy,
         vault=vault,
+        model_vault=model_vault,
         rate_limiter=rate_limiter,
         cache=cache,
         primary_breaker=primary_breaker,
@@ -189,6 +195,39 @@ def create_app(
                 "ETag": f'"{pack.manifest.sha256}"',
                 "X-Content-SHA256": pack.manifest.sha256,
             },
+        )
+
+    @fastapi_app.get("/v1/models/director", response_model=DirectorModelMetadataResponse)
+    def get_director_model_metadata() -> DirectorModelMetadataResponse:
+        c: AppContainer = fastapi_app.state.container
+        try:
+            return c.model_vault.get_director_model().metadata
+        except ModelNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @fastapi_app.get("/v1/models/director/tigris_director_fp16.tflite")
+    def get_director_model_binary(request: Request) -> Response:
+        c: AppContainer = fastapi_app.state.container
+        try:
+            bundle = c.model_vault.get_director_model()
+        except ModelNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+        etag = f'"{bundle.metadata.sha256}"'
+        headers = {
+            "ETag": etag,
+            "X-Content-SHA256": bundle.metadata.sha256,
+            "Cache-Control": "public, max-age=86400",
+        }
+        if_none_match = request.headers.get("If-None-Match", "").strip()
+        if if_none_match and etag in {tok.strip() for tok in if_none_match.split(",")}:
+            return Response(status_code=304, headers=headers)
+
+        headers["Content-Length"] = str(bundle.metadata.size_bytes)
+        return StreamingResponse(
+            bundle.iter_bytes(),
+            media_type="application/octet-stream",
+            headers=headers,
         )
 
     @fastapi_app.post("/v1/director/analyze", response_model=DirectorAnalyzeResponse)

@@ -22,6 +22,22 @@ MAX_RAW_SIDE = 320
 RAW_JPEG_QUALITY = 88
 SAMPLE_JPEG_QUALITY = 90
 
+ANCHOR_CX_BOUNDS: tuple[float, float] = (0.28, 0.72)
+ANCHOR_CY_BOUNDS: tuple[float, float] = (0.42, 0.60)
+ANCHOR_H_BOUNDS: tuple[float, float] = (0.36, 0.64)
+
+
+def clamp_anchor_target(
+    anchor: tuple[float, float, float],
+) -> tuple[float, float, float]:
+    """Clamp normalized (cx, cy, h) anchor targets away from screen edges."""
+    cx, cy, h = anchor
+    return (
+        float(np.clip(cx, ANCHOR_CX_BOUNDS[0], ANCHOR_CX_BOUNDS[1])),
+        float(np.clip(cy, ANCHOR_CY_BOUNDS[0], ANCHOR_CY_BOUNDS[1])),
+        float(np.clip(h, ANCHOR_H_BOUNDS[0], ANCHOR_H_BOUNDS[1])),
+    )
+
 # Curated SUN397 label -> TIGRIS 12 scene_classes mapping.
 SUN397_LABEL_TO_SCENE: dict[str, str] = {
     # 0: cafe_table

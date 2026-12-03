@@ -248,3 +248,111 @@ def test_fetch_helpers_resize_and_decode() -> None:
 
     with pytest.raises(ValueError):
         split_source_records([{"source_image_id": "a"}, {"source_image_id": "b"}])
+
+
+def test_vnasia_integration_locks_existing_splits_and_clamps_anchors(tmp_path: Path) -> None:
+    from data_synth.core import ANCHOR_CX_BOUNDS, ANCHOR_CY_BOUNDS, ANCHOR_H_BOUNDS, clamp_anchor_target
+
+    vnasia_mod = importlib.import_module("data_synth.03_fetch_vn_asia_scenes")
+
+    assert clamp_anchor_target((0.02, 0.99, 0.85)) == (
+        ANCHOR_CX_BOUNDS[0],
+        ANCHOR_CY_BOUNDS[1],
+        ANCHOR_H_BOUNDS[1],
+    )
+    assert clamp_anchor_target((0.95, 0.10, 0.15)) == (
+        ANCHOR_CX_BOUNDS[1],
+        ANCHOR_CY_BOUNDS[0],
+        ANCHOR_H_BOUNDS[0],
+    )
+
+    data_dir = tmp_path / "data"
+    artifacts_dir = tmp_path / "artifacts"
+    raw_images_dir = data_dir / "raw_images"
+    raw_images_dir.mkdir(parents=True, exist_ok=True)
+
+    taxonomy = load_taxonomy()
+    rng = np.random.default_rng(77)
+
+    base_records = []
+    for idx in range(12):
+        sid = f"sun397_train_{idx:04d}"
+        sc = taxonomy.scene_classes[idx % len(taxonomy.scene_classes)]
+        img = rng.integers(60, 210, size=(200, 280, 3), dtype=np.uint8)
+        rel_path = f"raw_images/{sid}.jpg"
+        cv2.imwrite(str(data_dir / rel_path), img)
+        base_records.append(
+            {
+                "source_image_id": sid,
+                "source_dataset": "sun397",
+                "rel_path": rel_path,
+                "scene_class": sc,
+                "scene_index": taxonomy.scene_to_index[sc],
+                "width": 280,
+                "height": 200,
+                "person_bboxes_xyxy": [],
+                "coco_categories": [],
+            }
+        )
+
+    with (data_dir / "raw_index.jsonl").open("w", encoding="utf-8") as handle:
+        for rec in base_records:
+            handle.write(json.dumps(rec) + "\n")
+
+    build_training_set(data_dir=data_dir, artifacts_dir=artifacts_dir, views_per_source=3, seed=42)
+    locked_splits = json.loads((data_dir / "splits.json").read_text(encoding="utf-8"))
+
+    # Inject an out-of-bounds anchor into an existing row to verify clamping across base manifests.
+    train_manifest = data_dir / "manifests" / "train.jsonl"
+    train_rows = [json.loads(line) for line in train_manifest.read_text(encoding="utf-8").splitlines() if line.strip()]
+    train_rows[0]["camera_reg_target"][3:] = [0.05, 0.99, 0.85]
+    train_manifest.write_text("\n".join(json.dumps(r) for r in train_rows) + "\n", encoding="utf-8")
+
+    # Add synthetic vnasia_commons source images (5 per scene across 2 scenes = 10 sources).
+    vnasia_records = []
+    for sc in ("cafe_table", "night_city"):
+        for idx in range(5):
+            sid = f"vnasia_{sc}_{idx:03d}"
+            img = rng.integers(30, 180, size=(220, 300, 3), dtype=np.uint8)
+            rel_path = f"raw_images/{sid}.jpg"
+            cv2.imwrite(str(data_dir / rel_path), img)
+            vnasia_records.append(
+                {
+                    "source_image_id": sid,
+                    "source_dataset": "vnasia_commons",
+                    "rel_path": rel_path,
+                    "scene_class": sc,
+                    "scene_index": taxonomy.scene_to_index[sc],
+                    "search_query": f"{sc} test",
+                    "width": 300,
+                    "height": 220,
+                    "person_bboxes_xyxy": [],
+                    "coco_categories": [],
+                }
+            )
+
+    summary = vnasia_mod.integrate_vnasia_into_dataset(
+        vnasia_records=vnasia_records,
+        data_dir=data_dir,
+        artifacts_dir=artifacts_dir,
+        views_per_source=3,
+        seed=42,
+    )
+    assert summary["zero_group_leakage"] is True
+    assert summary["total_source_images"] == 22
+    assert summary["total_samples"] == 66
+    assert (artifacts_dir / "vnasia_contact_sheet.jpg").is_file()
+
+    updated_splits = json.loads((data_dir / "splits.json").read_text(encoding="utf-8"))
+    for split_name in ("train", "val", "test"):
+        assert set(locked_splits[split_name]).issubset(set(updated_splits[split_name]))
+        rows = [
+            json.loads(line)
+            for line in (data_dir / "manifests" / f"{split_name}.jsonl").read_text(encoding="utf-8").splitlines()
+            if line.strip()
+        ]
+        for row in rows:
+            cx, cy, h = row["camera_reg_target"][3:]
+            assert ANCHOR_CX_BOUNDS[0] <= cx <= ANCHOR_CX_BOUNDS[1]
+            assert ANCHOR_CY_BOUNDS[0] <= cy <= ANCHOR_CY_BOUNDS[1]
+            assert ANCHOR_H_BOUNDS[0] <= h <= ANCHOR_H_BOUNDS[1]

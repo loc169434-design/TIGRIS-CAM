@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.res.AssetFileDescriptor
 import android.graphics.Bitmap
 import java.io.Closeable
+import java.io.File
 import java.io.FileInputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -36,6 +37,7 @@ data class TigrisDirectorRawOutput(
 class TigrisDirectorInterpreter(
     context: Context,
     modelAssetPath: String = DEFAULT_MODEL_ASSET_PATH,
+    overrideModelFile: File? = null,
     numThreads: Int = DEFAULT_NUM_THREADS,
     useXnnpack: Boolean = true
 ) : Closeable {
@@ -74,13 +76,27 @@ class TigrisDirectorInterpreter(
     private var isClosed = false
 
     init {
-        modelBuffer = loadMappedModelFile(appContext, modelAssetPath)
         val options =
             Interpreter.Options().apply {
                 setNumThreads(numThreads)
                 setUseXNNPACK(useXnnpack)
             }
-        interpreter = Interpreter(modelBuffer, options)
+        val overridePair =
+            overrideModelFile
+                ?.takeIf { RemoteModelUpdater.hasValidTfliteHeader(it) }
+                ?.let { candidate ->
+                    runCatching {
+                        val mapped = loadMappedOverrideFile(candidate)
+                        mapped to Interpreter(mapped, options)
+                    }.getOrNull()
+                }
+        if (overridePair != null) {
+            modelBuffer = overridePair.first
+            interpreter = overridePair.second
+        } else {
+            modelBuffer = loadMappedModelFile(appContext, modelAssetPath)
+            interpreter = Interpreter(modelBuffer, options)
+        }
 
         val resolvedImageIndex = resolveInputIndex(expectedDimCount = 4, fallbackIndex = 0)
         val resolvedTelemetryIndex = resolveInputIndex(expectedDimCount = 2, fallbackIndex = 1)
@@ -294,6 +310,19 @@ class TigrisDirectorInterpreter(
             outBuffer.asFloatBuffer().put(values)
             outBuffer.position(0)
             outBuffer.limit(requiredBytes)
+        }
+
+        internal fun loadMappedOverrideFile(overrideFile: File): MappedByteBuffer {
+            require(RemoteModelUpdater.hasValidTfliteHeader(overrideFile)) {
+                "Invalid override TFLite file: ${overrideFile.absolutePath}"
+            }
+            return FileInputStream(overrideFile).use { inputStream ->
+                inputStream.channel.map(
+                    FileChannel.MapMode.READ_ONLY,
+                    0L,
+                    overrideFile.length()
+                )
+            }
         }
 
         private fun loadMappedModelFile(context: Context, assetPath: String): MappedByteBuffer {
