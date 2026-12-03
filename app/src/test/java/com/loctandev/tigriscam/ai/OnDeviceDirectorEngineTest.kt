@@ -7,7 +7,9 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import sun.misc.Unsafe
@@ -115,10 +117,53 @@ class OnDeviceDirectorEngineTest {
         assertTrue(executor.isShutdown)
     }
 
+    @Test
+    fun analyzeFrame_whenVisionAnalyzerReceivesBitmap_passesIsolatedCopyInsteadOfOriginal() {
+        val executor = RecordingExecutorService()
+        val inputBitmap = allocateStubBitmap()
+        val copyBitmap = allocateStubBitmap()
+        val fakeVision = FakeVisionPerceptionAnalyzer()
+        val stubInterpreter = allocateStubInterpreter()
+        var copiedFromBitmap: Bitmap? = null
+
+        val engine = OnDeviceDirectorEngine(
+            interpreterProvider = { stubInterpreter },
+            visionAnalyzerProvider = { fakeVision },
+            poseTemplatesProvider = { emptyMap() },
+            isThermallyThrottledProvider = { false },
+            bitmapCopier = { source ->
+                copiedFromBitmap = source
+                copyBitmap
+            },
+            executor = executor
+        )
+
+        executor.runAllQueued()
+
+        engine.analyzeFrame(
+            bitmap224 = inputBitmap,
+            pitchDeg = 0f,
+            rollDeg = 0f,
+            zoomRatio = 1f,
+            timestampMs = 2_000L
+        )
+        executor.runAllQueued()
+
+        assertSame(inputBitmap, copiedFromBitmap)
+        assertSame(copyBitmap, fakeVision.lastAnalyzedBitmap)
+        assertNotSame(inputBitmap, fakeVision.lastAnalyzedBitmap)
+
+        engine.close()
+    }
+
     private class FakeVisionPerceptionAnalyzer : VisionPerceptionAnalyzer {
         val isClosed = AtomicBoolean(false)
+        var lastAnalyzedBitmap: Bitmap? = null
 
-        override fun analyze(bitmap: Bitmap): MediaPipePerception = MediaPipePerception()
+        override fun analyze(bitmap: Bitmap): MediaPipePerception {
+            lastAnalyzedBitmap = bitmap
+            return MediaPipePerception()
+        }
 
         override fun close() {
             isClosed.set(true)
@@ -165,6 +210,14 @@ class OnDeviceDirectorEngineTest {
             unsafeField.isAccessible = true
             val unsafe = unsafeField.get(null) as Unsafe
             return unsafe.allocateInstance(Bitmap::class.java) as Bitmap
+        }
+
+        fun allocateStubInterpreter(): TigrisDirectorInterpreter {
+            val unsafeField = Unsafe::class.java.getDeclaredField("theUnsafe")
+            unsafeField.isAccessible = true
+            val unsafe = unsafeField.get(null) as Unsafe
+            return unsafe.allocateInstance(TigrisDirectorInterpreter::class.java)
+                as TigrisDirectorInterpreter
         }
     }
 }

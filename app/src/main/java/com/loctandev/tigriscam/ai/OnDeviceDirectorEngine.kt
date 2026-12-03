@@ -25,6 +25,9 @@ class OnDeviceDirectorEngine internal constructor(
     private val visionAnalyzerProvider: () -> VisionPerceptionAnalyzer,
     private val poseTemplatesProvider: () -> Map<String, CanonicalPoseTemplate>,
     private val isThermallyThrottledProvider: () -> Boolean,
+    private val bitmapCopier: (Bitmap) -> Bitmap? = { bitmap ->
+        runCatching { bitmap.copy(Bitmap.Config.ARGB_8888, false) }.getOrNull()
+    },
     private val executor: ExecutorService =
         Executors.newSingleThreadExecutor { runnable ->
             Thread(runnable, "tigris-director-ai").apply { isDaemon = true }
@@ -202,7 +205,20 @@ class OnDeviceDirectorEngine internal constructor(
         val totalStartNs = System.nanoTime()
 
         val perception = visionAnalyzer?.let { analyzer ->
-            runCatching { analyzer.analyze(bitmap224) }.getOrNull()
+            val visionBitmap = bitmapCopier(bitmap224) ?: bitmap224
+            try {
+                runCatching { analyzer.analyze(visionBitmap) }
+                    .onFailure { error ->
+                        runCatching { Log.w(TAG, "Vision perception failed", error) }
+                    }
+                    .getOrNull()
+            } finally {
+                if (visionBitmap !== bitmap224 &&
+                    runCatching { !visionBitmap.isRecycled }.getOrDefault(false)
+                ) {
+                    runCatching { visionBitmap.recycle() }
+                }
+            }
         } ?: MediaPipePerception()
         val subjectGroupCode = DirectorTaxonomy.inferSubjectGroupCode(perception.personCount)
         val shotScaleHint = DirectorShotScale.hintFromZoomRatio(zoomRatio)
@@ -217,6 +233,8 @@ class OnDeviceDirectorEngine internal constructor(
                     subjectGroupCode = subjectGroupCode,
                     shotScaleHint = shotScaleHint
                 )
+            }.onFailure { error ->
+                runCatching { Log.w(TAG, "Director inference failed", error) }
             }.getOrNull() ?: return
 
         val smoothed =
