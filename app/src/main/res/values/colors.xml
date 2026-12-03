@@ -1,20 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Thuy (Background & Mechanical Surfaces) -->
-    <color name="obsidian">#FF08090C</color>
-    <color name="deep_slate">#FF11141B</color>
-    <color name="metallic_surface">#FF191C24</color>
-    <color name="hairline_border">#FF2A2E39</color>
+    <!-- Primary OLED & Smoked Glass Surfaces -->
+    <color name="obsidian">#FF050507</color>
+    <color name="deep_slate">#FF121317</color>
+    <color name="metallic_surface">#FF1C1E24</color>
+    <color name="hairline_border">#22FFFFFF</color>
 
-    <!-- Tho (Black Tiger Metal Accents) -->
-    <color name="brushed_gold">#FFD4AF37</color>
-    <color name="burned_amber">#FFE5A93C</color>
-    <color name="muted_sand">#FF9E8C6C</color>
+    <!-- Leica Champagne / iOS Camera Pro Amber Accents -->
+    <color name="brushed_gold">#FFF5C451</color>
+    <color name="burned_amber">#FFFFD670</color>
+    <color name="muted_sand">#FFA6905E</color>
 
-    <!-- Dan (Alert / Countdown) -->
-    <color name="cinnabar_red">#FFD94E34</color>
+    <!-- Alert / Countdown -->
+    <color name="cinnabar_red">#FFFF453A</color>
 
-    <!-- Ink -->
-    <color name="ivory_ink">#FFF3EFE6</color>
-    <color name="warm_ash">#FFB4B0A8</color>
+    <!-- Optical Ink -->
+    <color name="ivory_ink">#FFF5F5F7</color>
+    <color name="warm_ash">#FF98989F</color>
 </resources>

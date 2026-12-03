@@ -1,6 +1,8 @@
 package com.loctandev.tigriscam.ui.component
 
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -14,37 +16,135 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.loctandev.tigriscam.ui.theme.AtelierTheme
-import com.loctandev.tigriscam.ui.theme.ChamferedShape
+import java.util.Locale
 
-private val TILE_IMAGE_SIZE = 64.dp
-private val TILE_COLUMN_WIDTH = 68.dp
-private val TILE_SELECTED_BORDER_WIDTH = 2.dp
-private val TILE_UNSELECTED_BORDER_WIDTH = 1.dp
-private val TILE_PLACEHOLDER_ICON_SIZE = 26.dp
-private val TILE_AI_RECOMMENDED_DOT_SIZE = 6.dp
-private val TILE_AI_RECOMMENDED_DOT_PADDING = 5.dp
+private val TILE_CARD_WIDTH = 56.dp
+private val TILE_CARD_HEIGHT = 70.dp
+private val TILE_COLUMN_WIDTH = 72.dp
+private val TILE_SHAPE = RoundedCornerShape(12.dp)
+private val TILE_CARD_SURFACE = Color(0xFF14161B)
+private val TILE_DARK_BOTTOM = Color(0xFF0B0C10)
+private val TILE_SELECTED_BORDER_WIDTH = 1.75.dp
+private val TILE_UNSELECTED_BORDER_WIDTH = 0.75.dp
+private val TILE_PLACEHOLDER_ICON_SIZE = 22.dp
+private val TILE_AI_BADGE_SIZE = 14.dp
+private val TILE_AI_DOT_SIZE = 6.dp
+private val TILE_AI_BADGE_PADDING = 4.dp
+private const val SELECTED_CARD_SCALE = 1.04f
+private const val MAX_COMPACT_LABEL_LENGTH = 12
+
+private val FILM_SUFFIXES = listOf(
+    " 800T",
+    " 400",
+    " 200",
+    " 160",
+    " 100",
+    " Velvet",
+    " Noir"
+)
+
+private val EXACT_VIETNAMESE_OVERRIDES = mapOf(
+    "Ngồi thả chân" to "Thả chân",
+    "Ngồi bậc thềm" to "Bậc thềm",
+    "Nhóm ngồi bàn" to "Nhóm bàn"
+)
 
 /**
- * Visual-first 64.dp square chamfered thumbnail tile for filter previews and pose silhouettes.
+ * Formats pose and film filter names into crisp, natural `<= 12`-char card titles so 3:4 portrait
+ * studio cards never suffer mid-word `"..."` truncation (e.g. `"Chống cằm"`, `"Góc nghiêng"`,
+ * `"Vuốt tóc"`, `"Saigon Dusk"`, `"Tiger Gold"`, `"Portra"`, `"CineStill"`, `"Fuji Jade"`,
+ * `"Obsidian"`).
+ */
+internal fun formatCompactCardLabel(rawLabel: String): String {
+    var text = rawLabel.trim()
+    if (text.isEmpty()) return text
+
+    EXACT_VIETNAMESE_OVERRIDES[text]?.let { return it }
+
+    // Film stock middle & trailing token cleanups
+    if (text.contains(" Classic ", ignoreCase = true)) {
+        text = text.replace(Regex("(?i)\\s+Classic\\s+"), " ")
+    }
+    for (suffix in FILM_SUFFIXES) {
+        if (text.endsWith(suffix, ignoreCase = true) && text.length > suffix.length) {
+            text = text.dropLast(suffix.length).trim()
+            break
+        }
+    }
+
+    // Concise Vietnamese pose cleanups
+    if (text.startsWith("Chân dung ", ignoreCase = true) && text.length > "Chân dung ".length) {
+        text = text.drop("Chân dung ".length).trim().capitalizeFirstVietnamese()
+    }
+    if (text.endsWith(" bàn cafe", ignoreCase = true) && text.length > " bàn cafe".length) {
+        text = text.dropLast(" bàn cafe".length).trim()
+    }
+    if (text.length > MAX_COMPACT_LABEL_LENGTH &&
+        text.startsWith("Tựa lan can ", ignoreCase = true)
+    ) {
+        text = text.drop("Tựa lan can ".length).trim().capitalizeFirstVietnamese()
+    }
+    if (text.length > MAX_COMPACT_LABEL_LENGTH && text.startsWith("Cặp ", ignoreCase = true)) {
+        text = text.drop("Cặp ".length).trim().capitalizeFirstVietnamese()
+    }
+
+    // Word-boundary fallback for any future long OTA filter/pose name
+    if (text.length > MAX_COMPACT_LABEL_LENGTH && text.contains(' ')) {
+        val words = text.split(Regex("\\s+"))
+        val compact = StringBuilder()
+        for (word in words) {
+            val candidateLength = if (compact.isEmpty()) {
+                word.length
+            } else {
+                compact.length + 1 +
+                    word.length
+            }
+            if (candidateLength <= MAX_COMPACT_LABEL_LENGTH) {
+                if (compact.isNotEmpty()) compact.append(' ')
+                compact.append(word)
+            } else {
+                break
+            }
+        }
+        if (compact.isNotEmpty()) {
+            text = compact.toString()
+        }
+    }
+
+    return text
+}
+
+private fun String.capitalizeFirstVietnamese(): String = replaceFirstChar { ch ->
+    if (ch.isLowerCase()) ch.titlecase(Locale.forLanguageTag("vi")) else ch.toString()
+}
+
+/**
+ * Xingtu / Dazz Cam inspired `56.dp × 70.dp` 3:4 portrait preview card (`72.dp` column width)
+ * for pose silhouettes and film LUT previews.
  */
 @Composable
 fun ThumbnailTile(
@@ -63,14 +163,26 @@ fun ThumbnailTile(
     val hapticsEnabled = AtelierTheme.config.hapticsEnabled
     val hapticFeedback = LocalHapticFeedback.current
 
-    val boxBackground = if (darkBackdrop) palette.obsidian else palette.metallicSurface
+    val cardScale by animateFloatAsState(
+        targetValue = if (selected) SELECTED_CARD_SCALE else 1f,
+        animationSpec = spring(stiffness = 620f),
+        label = "thumbnail_card_scale"
+    )
+
     val borderColor = if (selected) {
         palette.accentPrimary
     } else {
-        palette.hairlineBorder.copy(alpha = 0.55f)
+        Color.White.copy(alpha = 0.14f)
     }
     val borderWidth = if (selected) TILE_SELECTED_BORDER_WIDTH else TILE_UNSELECTED_BORDER_WIDTH
     val labelColor = if (selected) palette.accentPrimary else palette.warmAsh
+    val compactLabel = formatCompactCardLabel(label)
+
+    val backdropBrush = if (darkBackdrop) {
+        Brush.verticalGradient(colors = listOf(TILE_CARD_SURFACE, TILE_DARK_BOTTOM))
+    } else {
+        Brush.verticalGradient(colors = listOf(TILE_CARD_SURFACE, TILE_CARD_SURFACE))
+    }
 
     Column(
         modifier = modifier
@@ -85,10 +197,14 @@ fun ThumbnailTile(
     ) {
         Box(
             modifier = Modifier
-                .size(TILE_IMAGE_SIZE)
-                .clip(ChamferedShape)
-                .background(boxBackground)
-                .border(borderWidth, borderColor, ChamferedShape),
+                .size(width = TILE_CARD_WIDTH, height = TILE_CARD_HEIGHT)
+                .graphicsLayer {
+                    scaleX = cardScale
+                    scaleY = cardScale
+                }
+                .clip(TILE_SHAPE)
+                .background(backdropBrush)
+                .border(borderWidth, borderColor, TILE_SHAPE),
             contentAlignment = Alignment.Center
         ) {
             when {
@@ -101,7 +217,7 @@ fun ThumbnailTile(
                         modifier = if (darkBackdrop) {
                             Modifier
                                 .fillMaxSize()
-                                .padding(4.dp)
+                                .padding(horizontal = 6.dp, vertical = 6.dp)
                         } else {
                             Modifier.fillMaxSize()
                         }
@@ -112,8 +228,12 @@ fun ThumbnailTile(
                     Icon(
                         painter = painterResource(id = placeholderIconRes),
                         contentDescription = label,
-                        tint =
-                            imageTint ?: if (selected) palette.accentPrimary else palette.ivoryInk,
+                        tint = imageTint
+                            ?: if (selected) {
+                                palette.accentPrimary
+                            } else {
+                                palette.ivoryInk.copy(alpha = 0.78f)
+                            },
                         modifier = Modifier.size(TILE_PLACEHOLDER_ICON_SIZE)
                     )
                 }
@@ -123,21 +243,32 @@ fun ThumbnailTile(
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(
-                            top = TILE_AI_RECOMMENDED_DOT_PADDING,
-                            end = TILE_AI_RECOMMENDED_DOT_PADDING
-                        )
-                        .size(TILE_AI_RECOMMENDED_DOT_SIZE)
-                        .background(color = palette.accentPrimary, shape = CircleShape)
-                )
+                        .padding(top = TILE_AI_BADGE_PADDING, end = TILE_AI_BADGE_PADDING)
+                        .size(TILE_AI_BADGE_SIZE)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.62f))
+                        .border(0.5.dp, Color.White.copy(alpha = 0.16f), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(TILE_AI_DOT_SIZE)
+                            .background(color = palette.accentPrimary, shape = CircleShape)
+                    )
+                }
             }
         }
 
-        Spacer(modifier = Modifier.height(5.dp))
+        Spacer(modifier = Modifier.height(6.dp))
 
         Text(
-            text = label,
-            style = textStyles.vietnameseDirection.copy(fontSize = 11.sp, lineHeight = 14.sp),
+            text = compactLabel,
+            style = textStyles.vietnameseDirection.copy(
+                fontSize = 11.sp,
+                lineHeight = 14.sp,
+                letterSpacing = 0.sp,
+                fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal
+            ),
             color = labelColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

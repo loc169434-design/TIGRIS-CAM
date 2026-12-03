@@ -10,15 +10,15 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.unit.dp
 import com.loctandev.tigriscam.ui.theme.AtelierTheme
 
-private const val LEVEL_WIDTH_FRACTION = 0.40f
-private const val LEVEL_DEFAULT_ALPHA = 0.50f
-private const val LEVEL_TICK_ALPHA = 0.42f
+private const val LEVEL_WIDTH_FRACTION = 0.26f
+private const val LEVEL_DEFAULT_ALPHA = 0.28f
+private const val LEVEL_TICK_ALPHA = 0.24f
 
 /**
- * Pure visual horizon level line centered in the viewfinder.
+ * Slim `26%`-width optical center horizon indicator inspired by iOS Camera & Leica LUX.
  *
- * Rotates opposite [rollDegrees] and turns gold with slightly heavier weight when [isLevel].
- * Displays no numbers.
+ * Rotates opposite [rollDegrees] (`1.dp`, `28%` white) and locks warm `#F5C451` gold (`1.75.dp`)
+ * when [isLevel]. Displays no numbers.
  */
 @Composable
 fun LevelIndicator(rollDegrees: Float, isLevel: Boolean, modifier: Modifier = Modifier) {
@@ -26,27 +26,23 @@ fun LevelIndicator(rollDegrees: Float, isLevel: Boolean, modifier: Modifier = Mo
     val lineColor = if (isLevel) {
         palette.accentPrimary
     } else {
-        Color.White.copy(
-            alpha = LEVEL_DEFAULT_ALPHA
-        )
+        Color.White.copy(alpha = LEVEL_DEFAULT_ALPHA)
     }
     val tickColor = if (isLevel) {
         palette.accentPrimary
     } else {
-        Color.White.copy(
-            alpha = LEVEL_TICK_ALPHA
-        )
+        Color.White.copy(alpha = LEVEL_TICK_ALPHA)
     }
 
     Canvas(modifier = modifier) {
         val center = Offset(x = size.width / 2f, y = size.height / 2f)
         val halfSpan = (size.width * LEVEL_WIDTH_FRACTION) / 2f
-        val gapHalf = 10.dp.toPx().coerceAtMost(halfSpan * 0.4f)
-        val tickHalfHeight = 3.5.dp.toPx()
-        val lineStroke = if (isLevel) 2.25.dp.toPx() else 1.25.dp.toPx()
-        val tickStroke = if (isLevel) 1.75.dp.toPx() else 1.dp.toPx()
+        val gapHalf = 8.dp.toPx().coerceAtMost(halfSpan * 0.35f)
+        val tickHalfHeight = 2.5.dp.toPx()
+        val lineStroke = if (isLevel) 1.75.dp.toPx() else 1.dp.toPx()
+        val tickStroke = if (isLevel) 1.5.dp.toPx() else 0.75.dp.toPx()
 
-        // Stationary center gap reference ticks so horizon alignment is obvious at a glance
+        // Stationary center gap reference ticks
         drawLine(
             color = tickColor,
             start = Offset(center.x - gapHalf, center.y - tickHalfHeight),
@@ -62,7 +58,7 @@ fun LevelIndicator(rollDegrees: Float, isLevel: Boolean, modifier: Modifier = Mo
             cap = StrokeCap.Round
         )
 
-        // Rotating horizon wings
+        // Rotating horizon hairlines
         rotate(degrees = -rollDegrees, pivot = center) {
             drawLine(
                 color = lineColor,

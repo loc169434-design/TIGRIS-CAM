@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.loctandev.tigriscam.ui.theme.AtelierTheme
 import com.loctandev.tigriscam.ui.theme.GridOverlayStyle
@@ -13,23 +14,26 @@ private const val GOLDEN_RATIO_MINOR = 0.381966f
 private const val GOLDEN_RATIO_MAJOR = 0.618034f
 private const val ONE_THIRD = 1f / 3f
 private const val TWO_THIRDS = 2f / 3f
+private const val DEFAULT_GRID_ALPHA = 0.18f
 
 /**
- * Precision optical viewfinder grid overlay supporting [GridOverlayStyle] modes.
+ * Ultra-delicate optical viewfinder grid overlay (`0.5.dp`, `18%` white by default) supporting
+ * [GridOverlayStyle] modes.
  */
 @Composable
 fun CompositionGridOverlay(
     style: GridOverlayStyle,
     modifier: Modifier = Modifier,
-    lineColor: Color = AtelierTheme.palette.ivoryInk.copy(alpha = 0.28f),
-    accentColor: Color = AtelierTheme.palette.accentPrimary.copy(alpha = 0.72f)
+    lineColor: Color = Color.White.copy(alpha = DEFAULT_GRID_ALPHA),
+    accentColor: Color = AtelierTheme.palette.accentPrimary.copy(alpha = 0.72f),
+    strokeWidthDp: Dp = 0.5.dp
 ) {
     if (style == GridOverlayStyle.NONE) return
 
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
-        val hairline = 1.dp.toPx()
+        val hairline = strokeWidthDp.toPx()
 
         when (style) {
             GridOverlayStyle.NONE -> Unit
@@ -59,15 +63,15 @@ fun CompositionGridOverlay(
             GridOverlayStyle.CROSSHAIR -> {
                 val centerX = w / 2f
                 val centerY = h / 2f
-                val arm = 18.dp.toPx()
-                val gap = 6.dp.toPx()
-                val tick = 1.5.dp.toPx()
+                val arm = 16.dp.toPx()
+                val gap = 5.dp.toPx()
+                val tick = 1.dp.toPx()
 
-                // Subtle full-span axis hairlines
+                // Ultra-delicate full-span axis hairlines
                 drawLine(lineColor, Offset(centerX, 0f), Offset(centerX, h), hairline)
                 drawLine(lineColor, Offset(0f, centerY), Offset(w, centerY), hairline)
 
-                // Precision central reticle in accent metal
+                // Precision central reticle in warm accent amber
                 drawLine(
                     accentColor,
                     Offset(centerX - arm, centerY),

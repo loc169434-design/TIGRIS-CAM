@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -30,13 +31,13 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.loctandev.tigriscam.R
 import com.loctandev.tigriscam.ui.theme.AtelierTheme
-import com.loctandev.tigriscam.ui.theme.ChamferedShape
 import kotlin.math.roundToInt
 
-private val FOCUS_RETICLE_SIZE = 72.dp
-private val FOCUS_RETICLE_BORDER_WIDTH = 1.5.dp
+private val FOCUS_RETICLE_SIZE = 68.dp
+private val FOCUS_RETICLE_SHAPE = RoundedCornerShape(10.dp)
+private val FOCUS_RETICLE_BORDER_WIDTH = 1.25.dp
 private val SLIDER_TOUCH_WIDTH = 36.dp
-private val SLIDER_HEIGHT = 108.dp
+private val SLIDER_HEIGHT = 104.dp
 private val SLIDER_GAP = 8.dp
 private val SLIDER_EDGE_MARGIN = 12.dp
 private val SUN_ICON_SIZE = 18.dp
@@ -66,8 +67,8 @@ internal fun evToSliderTopFraction(ev: Float): Float {
 }
 
 /**
- * Tap-to-focus gold chamfer square (`72.dp`) paired with a vertical sun brightness slider
- * (`-2f..+2f`). Dragging upward brightens the exposure. Displays no numbers.
+ * Tap-to-focus optical rounded reticle (`68.dp`) paired with an iOS-inspired vertical sun
+ * brightness slider (`-2f..+2f`). Dragging upward brightens the exposure. Displays no numbers.
  */
 @Composable
 fun FocusExposureMarker(
@@ -109,16 +110,16 @@ fun FocusExposureMarker(
         val sliderTop = (squareTop + (boxSizePx - sliderHeightPx) / 2f)
             .coerceIn(marginPx, (maxHeightPx - sliderHeightPx - marginPx).coerceAtLeast(marginPx))
 
-        // 72.dp gold chamfer focus square
+        // Optical rounded focus reticle
         Box(
             modifier = Modifier
                 .offset { IntOffset(squareLeft.roundToInt(), squareTop.roundToInt()) }
                 .size(FOCUS_RETICLE_SIZE)
-                .border(FOCUS_RETICLE_BORDER_WIDTH, palette.accentPrimary, ChamferedShape)
+                .border(FOCUS_RETICLE_BORDER_WIDTH, palette.accentPrimary, FOCUS_RETICLE_SHAPE)
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
-                val stroke = 1.5.dp.toPx()
-                val tick = 6.dp.toPx()
+                val stroke = 1.25.dp.toPx()
+                val tick = 5.dp.toPx()
                 val cx = size.width / 2f
                 val cy = size.height / 2f
                 drawLine(palette.accentPrimary, Offset(cx, 0f), Offset(cx, tick), stroke)
@@ -188,17 +189,17 @@ fun FocusExposureMarker(
                 val sunCenterY = trackTop + sunTopFraction * (trackBottom - trackTop)
 
                 drawLine(
-                    color = Color.White.copy(alpha = 0.40f),
+                    color = Color.White.copy(alpha = 0.28f),
                     start = Offset(centerX, trackTop),
                     end = Offset(centerX, trackBottom),
-                    strokeWidth = 1.5.dp.toPx(),
+                    strokeWidth = 1.dp.toPx(),
                     cap = StrokeCap.Round
                 )
                 drawLine(
                     color = palette.accentPrimary,
                     start = Offset(centerX, trackCenter),
                     end = Offset(centerX, sunCenterY),
-                    strokeWidth = 2.dp.toPx(),
+                    strokeWidth = 1.75.dp.toPx(),
                     cap = StrokeCap.Round
                 )
             }

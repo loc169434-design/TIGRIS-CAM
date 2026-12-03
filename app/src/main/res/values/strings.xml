@@ -11,10 +11,17 @@
     <string name="camera_mode_filter">MÀU</string>
     <string name="camera_pose_none">Không</string>
 
+    <!-- Pose Quick Category Filters -->
+    <string name="pose_category_all">Tất cả</string>
+    <string name="pose_category_her">Nữ</string>
+    <string name="pose_category_him">Nam</string>
+    <string name="pose_category_duo">Đôi</string>
+    <string name="pose_category_crew">Nhóm</string>
+
     <!-- Camera Zoom Presets -->
     <string name="camera_zoom_ultra_wide">0.5</string>
     <string name="camera_zoom_wide">1×</string>
-    <string name="camera_zoom_telephoto">2</string>
+    <string name="camera_zoom_telephoto">2×</string>
 
     <!-- Accessibility Descriptions -->
     <string name="accessibility_flash_off">Đèn flash đang tắt</string>

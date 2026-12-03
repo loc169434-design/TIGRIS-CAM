@@ -5,53 +5,52 @@ import kotlin.math.abs
 import kotlin.math.pow
 
 /**
- * Core "Hắc Hổ Kim Thủy" color tokens.
- *
- * Strictly forbids purple-blue AI gradients, pastel bubbles, or translucent glass cards.
+ * Core optical flagship camera color tokens inspired by iPhone 16 Pro Camera, Leica LUX,
+ * Dazz Cam, and Xingtu.
  */
 object TigrisColors {
-    // Thủy (Water — Primary obsidian & slate surfaces)
-    val OBSIDIAN = Color(0xFF08090C)
-    val DEEP_SLATE = Color(0xFF11141B)
-    val METALLIC_SURFACE = Color(0xFF191C24)
-    val ELEVATED_SLATE = Color(0xFF212530)
-    val HAIRLINE_BORDER = Color(0xFF2A2E39)
+    // Primary OLED & smoked dark glass surfaces
+    val OBSIDIAN = Color(0xFF050507)
+    val DEEP_SLATE = Color(0xFF121317)
+    val METALLIC_SURFACE = Color(0xFF1C1E24)
+    val ELEVATED_SLATE = Color(0xFF262932)
+    val HAIRLINE_BORDER = Color(0x22FFFFFF)
 
     // Surface finish variants
-    val TITANIUM_OBSIDIAN = Color(0xFF0A0C10)
-    val TITANIUM_DEEP_SLATE = Color(0xFF131720)
-    val TITANIUM_METALLIC = Color(0xFF1C212C)
-    val TITANIUM_ELEVATED = Color(0xFF252B38)
-    val TITANIUM_BORDER = Color(0xFF303746)
+    val TITANIUM_OBSIDIAN = Color(0xFF07080C)
+    val TITANIUM_DEEP_SLATE = Color(0xFF141720)
+    val TITANIUM_METALLIC = Color(0xFF1E222E)
+    val TITANIUM_ELEVATED = Color(0xFF282E3C)
+    val TITANIUM_BORDER = Color(0x26FFFFFF)
 
-    val CARBON_OBSIDIAN = Color(0xFF0B0B0D)
-    val CARBON_DEEP_SLATE = Color(0xFF141518)
-    val CARBON_METALLIC = Color(0xFF1D1F24)
-    val CARBON_ELEVATED = Color(0xFF272A30)
-    val CARBON_BORDER = Color(0xFF2E3138)
+    val CARBON_OBSIDIAN = Color(0xFF08080A)
+    val CARBON_DEEP_SLATE = Color(0xFF15161A)
+    val CARBON_METALLIC = Color(0xFF1F2127)
+    val CARBON_ELEVATED = Color(0xFF2A2C34)
+    val CARBON_BORDER = Color(0x24FFFFFF)
 
-    // Thổ (Earth — Default Black Tiger brushed gold accents)
-    val BRUSHED_GOLD = Color(0xFFD4AF37)
-    val BURNED_AMBER = Color(0xFFE5A93C)
-    val MUTED_SAND = Color(0xFF9E8C6C)
+    // Default Leica Champagne / iOS Camera Pro Amber accents
+    val BRUSHED_GOLD = Color(0xFFF5C451)
+    val BURNED_AMBER = Color(0xFFFFD670)
+    val MUTED_SAND = Color(0xFFA6905E)
 
     // Preset Metal Accents
-    val WHITE_TIGER_SILVER = Color(0xFFD6DCE5)
-    val WHITE_TIGER_STEEL = Color(0xFFA8B4C4)
-    val WHITE_TIGER_MUTED = Color(0xFF7D8899)
+    val WHITE_TIGER_SILVER = Color(0xFFE5E5EA)
+    val WHITE_TIGER_STEEL = Color(0xFFAEAEB2)
+    val WHITE_TIGER_MUTED = Color(0xFF7C7C82)
 
-    val CINNABAR_RED = Color(0xFFD94E34)
-    val CINNABAR_EMBER = Color(0xFFF06A4E)
-    val CINNABAR_MUTED = Color(0xFFA85A4B)
+    val CINNABAR_RED = Color(0xFFFF453A)
+    val CINNABAR_EMBER = Color(0xFFFF6961)
+    val CINNABAR_MUTED = Color(0xFFA84C46)
 
-    val JADE_EMERALD = Color(0xFF3FA882)
-    val JADE_HIGHLIGHT = Color(0xFF5CC49E)
-    val JADE_MUTED = Color(0xFF6B8E82)
+    val JADE_EMERALD = Color(0xFF34C78A)
+    val JADE_HIGHLIGHT = Color(0xFF5CE0A8)
+    val JADE_MUTED = Color(0xFF639480)
 
-    // Ink & Neutral Readouts
-    val IVORY_INK = Color(0xFFF3EFE6)
-    val WARM_ASH = Color(0xFFB4B0A8)
-    val MUTED_STEEL = Color(0xFF6E7382)
+    // Optical Ink & Neutral Readouts
+    val IVORY_INK = Color(0xFFF5F5F7)
+    val WARM_ASH = Color(0xFF98989F)
+    val MUTED_STEEL = Color(0xFF686B75)
 }
 
 /**
@@ -66,17 +65,17 @@ data class AtelierAccentColors(
 
 private const val FULL_HUE_DEGREES = 360f
 private const val HUE_SECTOR_DEGREES = 60f
-private const val CUSTOM_PRIMARY_SATURATION = 0.62f
-private const val CUSTOM_PRIMARY_LIGHTNESS = 0.56f
-private const val CUSTOM_SECONDARY_SATURATION = 0.72f
-private const val CUSTOM_SECONDARY_LIGHTNESS = 0.64f
-private const val CUSTOM_MUTED_SATURATION = 0.28f
+private const val CUSTOM_PRIMARY_SATURATION = 0.68f
+private const val CUSTOM_PRIMARY_LIGHTNESS = 0.58f
+private const val CUSTOM_SECONDARY_SATURATION = 0.76f
+private const val CUSTOM_SECONDARY_LIGHTNESS = 0.66f
+private const val CUSTOM_MUTED_SATURATION = 0.30f
 private const val CUSTOM_MUTED_LIGHTNESS = 0.48f
 private const val HUE_SECONDARY_SHIFT = 8f
 private const val ON_ACCENT_LUMINANCE_THRESHOLD = 0.32
 
 /**
- * Derives metallic primary, secondary, muted, and contrast ink colors for [accent].
+ * Derives primary, secondary, muted, and contrast ink colors for [accent].
  *
  * Uses pure Kotlin HSL math so accent derivation can be verified deterministically on JVM tests.
  */

@@ -6,9 +6,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -21,17 +21,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.loctandev.tigriscam.ui.theme.AtelierTheme
-import com.loctandev.tigriscam.ui.theme.ChamferedShape
 import com.loctandev.tigriscam.ui.theme.HAIRLINE_BORDER_WIDTH
 
-private val CHIP_MIN_HEIGHT = 40.dp
-private val INDICATOR_WIDTH = 3.dp
-private val INDICATOR_HEIGHT = 16.dp
+private val CHIP_MIN_HEIGHT = 36.dp
+private val INDICATOR_DOT_SIZE = 6.dp
 
 /**
- * Chamfered 45° filter & mode selector chip (`CutCornerShape(5.dp)`).
- *
- * Replaces generic rounded bubble pills with a brushed-metal mechanical selector.
+ * Smooth capsule filter & category selector chip (`CircleShape`) with subtle `0.75.dp` hairline.
+ * Retains [ChamferedFilterChip] identifier for API compatibility.
  */
 @Composable
 fun ChamferedFilterChip(
@@ -62,23 +59,24 @@ fun ChamferedFilterChip(
             .defaultMinSize(minHeight = CHIP_MIN_HEIGHT)
             .semantics { this.selected = selected },
         enabled = enabled,
-        shape = ChamferedShape,
+        shape = CircleShape,
         color = containerColor,
         border = BorderStroke(width = HAIRLINE_BORDER_WIDTH, color = borderColor),
         shadowElevation = 0.dp,
         tonalElevation = 0.dp
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                modifier = Modifier
-                    .width(INDICATOR_WIDTH)
-                    .height(INDICATOR_HEIGHT)
-                    .background(if (selected) palette.accentPrimary else palette.hairlineBorder)
-            )
+            if (selected) {
+                Box(
+                    modifier = Modifier
+                        .size(INDICATOR_DOT_SIZE)
+                        .background(color = palette.accentPrimary, shape = CircleShape)
+                )
+            }
             if (!codeBadge.isNullOrBlank()) {
                 Text(
                     text = codeBadge.uppercase(),
@@ -88,7 +86,7 @@ fun ChamferedFilterChip(
                 )
             }
             Text(
-                text = label.uppercase(),
+                text = label,
                 style = textStyles.filterTitle,
                 color = labelColor,
                 maxLines = 1,

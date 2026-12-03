@@ -14,10 +14,11 @@ import androidx.compose.ui.unit.sp
 import com.loctandev.tigriscam.R
 
 private const val TABULAR_NUMBERS_FEATURE = "tnum"
-private val HEADER_LETTER_SPACING = 0.08.em
+private val HEADER_LETTER_SPACING = 0.04.em
+private val SUBTLE_TRACKING = 0.02.em
 
 /**
- * Space Grotesk — geometric display font for camera modes, filter names, and uppercase controls.
+ * Space Grotesk — geometric display font for camera modes, studio headers, and optical labels.
  */
 val SpaceGroteskFontFamily = FontFamily(
     Font(
@@ -68,7 +69,7 @@ val JetBrainsMonoFontFamily = FontFamily(
 )
 
 /**
- * Be Vietnam Pro — Vietnamese-native body font for concise AI director angle guidance.
+ * Be Vietnam Pro — Vietnamese-native optical UI font for camera labels, poses, and guidance.
  */
 val BeVietnamProFontFamily = FontFamily(
     Font(resId = R.font.be_vietnam_pro_regular, weight = FontWeight.Normal),
@@ -78,36 +79,36 @@ val BeVietnamProFontFamily = FontFamily(
 )
 
 /**
- * Dedicated mechanical instrument typography tokens for TIGRIS CAM screens and HUD overlays.
+ * Dedicated flagship camera typography tokens for TIGRIS CAM screens and HUD overlays.
  */
 data class TigrisTextStyles(
     val modeHeader: TextStyle = TextStyle(
-        fontFamily = SpaceGroteskFontFamily,
-        fontWeight = FontWeight.Bold,
+        fontFamily = BeVietnamProFontFamily,
+        fontWeight = FontWeight.SemiBold,
         fontSize = 15.sp,
         lineHeight = 20.sp,
-        letterSpacing = HEADER_LETTER_SPACING
+        letterSpacing = SUBTLE_TRACKING
     ),
     val sectionLabel: TextStyle = TextStyle(
-        fontFamily = SpaceGroteskFontFamily,
+        fontFamily = BeVietnamProFontFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 11.sp,
-        lineHeight = 14.sp,
+        lineHeight = 15.sp,
         letterSpacing = HEADER_LETTER_SPACING
     ),
     val filterTitle: TextStyle = TextStyle(
-        fontFamily = SpaceGroteskFontFamily,
+        fontFamily = BeVietnamProFontFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 12.sp,
         lineHeight = 16.sp,
-        letterSpacing = HEADER_LETTER_SPACING
+        letterSpacing = SUBTLE_TRACKING
     ),
     val hudTelemetryLarge: TextStyle = TextStyle(
         fontFamily = JetBrainsMonoFontFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 16.sp,
         lineHeight = 20.sp,
-        letterSpacing = 0.02.em,
+        letterSpacing = SUBTLE_TRACKING,
         fontFeatureSettings = TABULAR_NUMBERS_FEATURE
     ),
     val hudTelemetry: TextStyle = TextStyle(
@@ -115,7 +116,7 @@ data class TigrisTextStyles(
         fontWeight = FontWeight.Medium,
         fontSize = 12.sp,
         lineHeight = 16.sp,
-        letterSpacing = 0.02.em,
+        letterSpacing = SUBTLE_TRACKING,
         fontFeatureSettings = TABULAR_NUMBERS_FEATURE
     ),
     val hudTelemetrySmall: TextStyle = TextStyle(
@@ -123,7 +124,7 @@ data class TigrisTextStyles(
         fontWeight = FontWeight.Medium,
         fontSize = 10.sp,
         lineHeight = 14.sp,
-        letterSpacing = 0.02.em,
+        letterSpacing = SUBTLE_TRACKING,
         fontFeatureSettings = TABULAR_NUMBERS_FEATURE
     ),
     val vietnameseDirection: TextStyle = TextStyle(
@@ -131,14 +132,14 @@ data class TigrisTextStyles(
         fontWeight = FontWeight.Medium,
         fontSize = 13.sp,
         lineHeight = 18.sp,
-        letterSpacing = 0.01.em
+        letterSpacing = 0.005.em
     )
 )
 
 val DefaultTigrisTextStyles = TigrisTextStyles()
 
 /**
- * Material 3 typography mapped to Space Grotesk headers and Be Vietnam Pro body copy.
+ * Material 3 typography mapped to Space Grotesk display headers and Be Vietnam Pro UI copy.
  */
 val Typography = Typography(
     displaySmall = TextStyle(
@@ -188,42 +189,42 @@ val Typography = Typography(
         fontWeight = FontWeight.Normal,
         fontSize = 15.sp,
         lineHeight = 22.sp,
-        letterSpacing = 0.01.em
+        letterSpacing = 0.005.em
     ),
     bodyMedium = TextStyle(
         fontFamily = BeVietnamProFontFamily,
         fontWeight = FontWeight.Normal,
         fontSize = 13.sp,
         lineHeight = 18.sp,
-        letterSpacing = 0.01.em
+        letterSpacing = 0.005.em
     ),
     bodySmall = TextStyle(
         fontFamily = BeVietnamProFontFamily,
         fontWeight = FontWeight.Normal,
         fontSize = 11.sp,
         lineHeight = 16.sp,
-        letterSpacing = 0.01.em
+        letterSpacing = 0.005.em
     ),
     labelLarge = TextStyle(
-        fontFamily = SpaceGroteskFontFamily,
-        fontWeight = FontWeight.Bold,
+        fontFamily = BeVietnamProFontFamily,
+        fontWeight = FontWeight.SemiBold,
         fontSize = 13.sp,
         lineHeight = 18.sp,
-        letterSpacing = HEADER_LETTER_SPACING
+        letterSpacing = SUBTLE_TRACKING
     ),
     labelMedium = TextStyle(
-        fontFamily = SpaceGroteskFontFamily,
+        fontFamily = BeVietnamProFontFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 11.sp,
         lineHeight = 14.sp,
-        letterSpacing = HEADER_LETTER_SPACING
+        letterSpacing = SUBTLE_TRACKING
     ),
     labelSmall = TextStyle(
         fontFamily = JetBrainsMonoFontFamily,
         fontWeight = FontWeight.Medium,
         fontSize = 10.sp,
         lineHeight = 14.sp,
-        letterSpacing = 0.02.em,
+        letterSpacing = SUBTLE_TRACKING,
         fontFeatureSettings = TABULAR_NUMBERS_FEATURE
     )
 )

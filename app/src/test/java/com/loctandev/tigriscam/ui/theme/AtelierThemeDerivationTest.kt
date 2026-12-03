@@ -1,6 +1,8 @@
 package com.loctandev.tigriscam.ui.theme
 
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -9,15 +11,15 @@ import org.junit.Test
 class AtelierThemeDerivationTest {
 
     @Test
-    fun deriveAccentColors_blackTigerGold_returnsBrushedGoldPalette() {
+    fun deriveAccentColors_blackTigerGold_returnsLeicaChampagneAmberPalette() {
         val result = deriveAccentColors(
             accent = AtelierAccent.BLACK_TIGER_GOLD,
             customHue = 180f
         )
 
-        assertEquals(Color(0xFFD4AF37), result.primary)
-        assertEquals(Color(0xFFE5A93C), result.secondary)
-        assertEquals(Color(0xFF9E8C6C), result.muted)
+        assertEquals(Color(0xFFF5C451), result.primary)
+        assertEquals(Color(0xFFFFD670), result.secondary)
+        assertEquals(Color(0xFFA6905E), result.muted)
         assertEquals(TigrisColors.OBSIDIAN, result.onAccent)
     }
 
@@ -35,13 +37,13 @@ class AtelierThemeDerivationTest {
     }
 
     @Test
-    fun deriveAccentColors_cinnabarRed_returnsCinnabarWithIvoryInk() {
+    fun deriveAccentColors_cinnabarRed_returnsCoralRedWithIvoryInk() {
         val result = deriveAccentColors(
             accent = AtelierAccent.CINNABAR_RED,
             customHue = 0f
         )
 
-        assertEquals(Color(0xFFD94E34), result.primary)
+        assertEquals(Color(0xFFFF453A), result.primary)
         assertEquals(TigrisColors.CINNABAR_EMBER, result.secondary)
         assertEquals(TigrisColors.IVORY_INK, result.onAccent)
     }
@@ -81,17 +83,22 @@ class AtelierThemeDerivationTest {
     }
 
     @Test
-    fun resolveAtelierPalette_obsidianInkDefault_matchesHacHoKimThuyHexTokens() {
+    fun resolveAtelierPalette_obsidianInkDefault_matchesFlagshipOpticalTokens() {
         val palette = resolveAtelierPalette(AtelierThemeConfig())
 
-        assertEquals(Color(0xFF08090C), palette.obsidian)
-        assertEquals(Color(0xFF11141B), palette.deepSlate)
-        assertEquals(Color(0xFF191C24), palette.metallicSurface)
-        assertEquals(Color(0xFF2A2E39), palette.hairlineBorder)
-        assertEquals(Color(0xFFD4AF37), palette.accentPrimary)
-        assertEquals(Color(0xFFE5A93C), palette.accentSecondary)
-        assertEquals(Color(0xFF9E8C6C), palette.accentMuted)
-        assertEquals(Color(0xFFD94E34), palette.cinnabarAlert)
+        assertEquals(Color(0xFF050507), palette.obsidian)
+        assertEquals(Color(0xFF121317), palette.deepSlate)
+        assertEquals(Color(0xFF1C1E24), palette.metallicSurface)
+        assertEquals(Color(0xFF262932), palette.elevatedSurface)
+        assertEquals(Color(0x22FFFFFF), palette.hairlineBorder)
+        assertEquals(Color(0xFFF5C451), palette.accentPrimary)
+        assertEquals(Color(0xFFFFD670), palette.accentSecondary)
+        assertEquals(Color(0xFFA6905E), palette.accentMuted)
+        assertEquals(Color(0xFFFF453A), palette.cinnabarAlert)
+        assertEquals(Color(0xFFF5F5F7), palette.ivoryInk)
+        assertEquals(Color(0xFF98989F), palette.warmAsh)
+        assertEquals(RoundedCornerShape(14.dp), ChamferedShape)
+        assertEquals(0.75.dp, HAIRLINE_BORDER_WIDTH)
     }
 
     @Test
