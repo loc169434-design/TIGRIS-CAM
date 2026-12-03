@@ -25,3 +25,9 @@ ml-training/**/__pycache__/
 *.onnx
 !ml-training/export/out/
 !ml-training/export/out/**
+
+# Backend virtual environment, caches & eval outputs
+backend/.venv/
+backend/.pytest_cache/
+backend/.ruff_cache/
+backend/evals/out/

@@ -1,0 +1,23 @@
+{
+  "id": "saigon_dusk_400",
+  "display_name": "Saigon Dusk 400",
+  "version": 1,
+  "description": "Warm golden-magenta Saigon twilight highlights balanced with deep Mekong teal shadows.",
+  "scene_tags": [
+    "sunset",
+    "golden_hour",
+    "street",
+    "rooftop",
+    "urban"
+  ],
+  "default_params": {
+    "lut_intensity": 0.88,
+    "skin_protect": 0.8,
+    "halation": 0.38,
+    "grain": 0.26,
+    "vignette": 0.28
+  },
+  "lut_file": "lut_hald8.png",
+  "preview_file": "preview.webp",
+  "sha256": "3f1b621cef2ac607fb5af1f52cbf35adabe924c8c640ca1982fa7e8d08667cb5"
+}

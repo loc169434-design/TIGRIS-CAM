@@ -23,6 +23,8 @@
 
 ## 1. Chặng 1 (Ưu tiên #1) — Đấu Nối On-Device AI vào App Android (`app/`)
 
+- [x] **Hoàn thành Chặng 1** (`1d92857`): `18` khung dáng, `tigris_director_fp16.tflite` + `MediaPipe`, khung dáng động + `Smart Auto-Shutter`, và màn hình `AI Telemetry Debug`.
+
 > **Ước tính thời gian qua `/swarm`:** ~`25 – 40 phút` (có thể tách làm 2 nhịp: nhịp A gắn AI gợi ý dáng + khung dáng động ~20 phút, nhịp B gắn `Smart Auto-Shutter` ~15 phút).
 
 ### Bước 1.1 — Mở rộng đủ `18` khung dáng khớp `taxonomy_v1.json`
@@ -68,6 +70,8 @@
 ---
 
 ## 2. Chặng 2 — Backend `FastAPI` + Hạ Tầng Miễn Phí `$0/tháng` (`backend/`)
+
+- [x] **Hoàn thành Chặng 2**: `backend/` FastAPI (`Python 3.12` + `uv`), gói OTA thứ 7 `saigon_dusk_400`, Perceptual `64-bit dHash` Cache, Token Bucket Rate Limiter, 3-state Circuit Breaker, `Dockerfile` (`$0/tháng`), `pytest`, và `backend/evals/`.
 
 > **Ước tính thời gian qua `/swarm`:** ~`20 – 30 phút`.
 
