@@ -21,17 +21,22 @@ from PIL import Image
 DEFAULT_RAW_DIR = Path(
     "/Users/loc.nguyen2/.gemini/antigravity/brain/9c6b3e60-dc56-4619-8e16-2458ab680afb/scratch/pose_raw"
 )
+DEFAULT_RAW_V2_DIR = Path(
+    "/Users/loc.nguyen2/.gemini/antigravity/brain/9c6b3e60-dc56-4619-8e16-2458ab680afb/scratch/pose_raw_v2"
+)
 ALPHA_NOISE_THRESHOLD = 40
 BBOX_PADDING_RATIO = 0.04
 TARGET_POSE_HEIGHT = 1280
 SAMPLE_SIZE = 256
 SAMPLE_JPEG_QUALITY = 90
+ALLOWED_SHOT_SCALES = frozenset({"FULL_BODY", "HALF_BODY", "PORTRAIT_CLOSEUP"})
 
 
 @dataclass(frozen=True)
 class PoseSpec:
     pose_id: str
     category: str
+    shot_scale: str
     display_name_vi: str
 
     @property
@@ -44,14 +49,24 @@ class PoseSpec:
 
 
 POSE_SPECS: tuple[PoseSpec, ...] = (
-    PoseSpec("her_standing_hip", "HER", "Đứng nghiêng"),
-    PoseSpec("her_sitting_ledge", "HER", "Ngồi thả chân"),
-    PoseSpec("her_look_back", "HER", "Ngoái lại"),
-    PoseSpec("him_hands_pocket", "HIM", "Tay túi quần"),
-    PoseSpec("him_sitting_steps", "HIM", "Ngồi bậc thềm"),
-    PoseSpec("duo_holding_hands", "DUO", "Nắm tay"),
-    PoseSpec("duo_lean_shoulder", "DUO", "Tựa vai"),
-    PoseSpec("crew_three_standing", "CREW", "Nhóm 3 người"),
+    PoseSpec("her_standing_hip", "HER", "FULL_BODY", "Đứng nghiêng"),
+    PoseSpec("her_sitting_ledge", "HER", "FULL_BODY", "Ngồi thả chân"),
+    PoseSpec("her_look_back", "HER", "FULL_BODY", "Ngoái lại"),
+    PoseSpec("him_hands_pocket", "HIM", "FULL_BODY", "Tay túi quần"),
+    PoseSpec("him_sitting_steps", "HIM", "FULL_BODY", "Ngồi bậc thềm"),
+    PoseSpec("duo_holding_hands", "DUO", "FULL_BODY", "Nắm tay"),
+    PoseSpec("duo_lean_shoulder", "DUO", "FULL_BODY", "Tựa vai"),
+    PoseSpec("crew_three_standing", "CREW", "FULL_BODY", "Nhóm 3 người"),
+    PoseSpec("her_cafe_chin_rest", "HER", "HALF_BODY", "Chống cằm bàn cafe"),
+    PoseSpec("her_balcony_lean", "HER", "HALF_BODY", "Tựa lan can"),
+    PoseSpec("her_portrait_side_glow", "HER", "PORTRAIT_CLOSEUP", "Chân dung góc nghiêng"),
+    PoseSpec("her_portrait_hand_hair", "HER", "PORTRAIT_CLOSEUP", "Chân dung vuốt tóc"),
+    PoseSpec("him_cafe_lean_forward", "HIM", "HALF_BODY", "Ngồi tựa bàn"),
+    PoseSpec("him_railing_look_away", "HIM", "HALF_BODY", "Tựa lan can nhìn xa"),
+    PoseSpec("him_portrait_three_quarter", "HIM", "PORTRAIT_CLOSEUP", "Chân dung nam 3/4"),
+    PoseSpec("duo_halfbody_embrace", "DUO", "HALF_BODY", "Cặp đôi bán thân"),
+    PoseSpec("duo_portrait_cheek", "DUO", "PORTRAIT_CLOSEUP", "Chân dung đôi cận mặt"),
+    PoseSpec("crew_table_toast", "CREW", "HALF_BODY", "Nhóm ngồi bàn"),
 )
 
 
@@ -117,20 +132,65 @@ def process_filter_sample(raw_path: Path, dst_path: Path) -> tuple[int, int]:
         return resized.size
 
 
-def run(raw_dir: Path, repo_root: Path) -> None:
+def find_raw_pose_path(raw_dirs: tuple[Path, ...], raw_filename: str) -> Path:
+    """Resolve a raw pose JPG across the configured raw input directories."""
+    for directory in raw_dirs:
+        candidate = directory / raw_filename
+        if candidate.is_file():
+            return candidate
+    searched = ", ".join(str(d / raw_filename) for d in raw_dirs)
+    raise FileNotFoundError(f"Missing raw pose input (checked: {searched})")
+
+
+def validate_specs_against_taxonomy(taxonomy_path: Path) -> None:
+    """Verify POSE_SPECS matches shared-spec/poses/taxonomy_v1.json order and metadata."""
+    if not taxonomy_path.is_file():
+        return
+    taxonomy = json.loads(taxonomy_path.read_text(encoding="utf-8"))
+    taxonomy_poses = taxonomy.get("poses", [])
+    if len(taxonomy_poses) != len(POSE_SPECS):
+        raise ValueError(
+            f"POSE_SPECS length ({len(POSE_SPECS)}) != taxonomy poses length ({len(taxonomy_poses)})"
+        )
+    for expected_index, (spec, tax_entry) in enumerate(zip(POSE_SPECS, taxonomy_poses)):
+        if tax_entry.get("index") != expected_index:
+            raise ValueError(
+                f"Taxonomy index mismatch for {spec.pose_id}: expected {expected_index}, got {tax_entry.get('index')}"
+            )
+        if tax_entry.get("id") != spec.pose_id:
+            raise ValueError(
+                f"Pose order mismatch at index {expected_index}: spec={spec.pose_id}, taxonomy={tax_entry.get('id')}"
+            )
+        if tax_entry.get("category") != spec.category:
+            raise ValueError(
+                f"Category mismatch for {spec.pose_id}: spec={spec.category}, taxonomy={tax_entry.get('category')}"
+            )
+        if tax_entry.get("shot_scale") != spec.shot_scale:
+            raise ValueError(
+                f"Shot scale mismatch for {spec.pose_id}: spec={spec.shot_scale}, taxonomy={tax_entry.get('shot_scale')}"
+            )
+        if spec.shot_scale not in ALLOWED_SHOT_SCALES:
+            raise ValueError(f"Unsupported shot_scale '{spec.shot_scale}' for {spec.pose_id}")
+        if tax_entry.get("display_name_vi") != spec.display_name_vi:
+            raise ValueError(
+                f"Display name mismatch for {spec.pose_id}: spec={spec.display_name_vi}, taxonomy={tax_entry.get('display_name_vi')}"
+            )
+
+
+def run(raw_dir: Path, raw_v2_dir: Path, repo_root: Path) -> None:
     shared_poses_dir = repo_root / "shared-spec" / "poses"
     assets_poses_dir = repo_root / "app" / "src" / "main" / "assets" / "poses"
     assets_samples_dir = repo_root / "app" / "src" / "main" / "assets" / "samples"
 
+    validate_specs_against_taxonomy(shared_poses_dir / "taxonomy_v1.json")
+
     shared_poses_dir.mkdir(parents=True, exist_ok=True)
     assets_poses_dir.mkdir(parents=True, exist_ok=True)
-    assets_samples_dir.mkdir(parents=True, exist_ok=True)
 
+    raw_dirs = (raw_dir, raw_v2_dir)
     manifest_entries: list[dict[str, str]] = []
     for spec in POSE_SPECS:
-        raw_path = raw_dir / spec.raw_filename
-        if not raw_path.is_file():
-            raise FileNotFoundError(f"Missing raw pose input: {raw_path}")
+        raw_path = find_raw_pose_path(raw_dirs, spec.raw_filename)
 
         processed = convert_pose_to_rgba(raw_path)
         shared_png = shared_poses_dir / spec.asset_filename
@@ -142,6 +202,7 @@ def run(raw_dir: Path, repo_root: Path) -> None:
             {
                 "id": spec.pose_id,
                 "category": spec.category,
+                "shot_scale": spec.shot_scale,
                 "display_name_vi": spec.display_name_vi,
                 "asset": spec.asset_filename,
             }
@@ -156,20 +217,22 @@ def run(raw_dir: Path, repo_root: Path) -> None:
     print(f"manifest: {len(manifest_entries)} poses -> {shared_json}")
 
     raw_sample = raw_dir / "filter_sample.jpg"
-    if not raw_sample.is_file():
-        raise FileNotFoundError(f"Missing raw filter sample: {raw_sample}")
     dst_sample = assets_samples_dir / "filter_sample.jpg"
-    sample_size = process_filter_sample(raw_sample, dst_sample)
-    print(f"filter_sample: {sample_size[0]}x{sample_size[1]} -> {dst_sample}")
+    if not dst_sample.is_file():
+        if not raw_sample.is_file():
+            raise FileNotFoundError(f"Missing raw filter sample: {raw_sample}")
+        sample_size = process_filter_sample(raw_sample, dst_sample)
+        print(f"filter_sample: {sample_size[0]}x{sample_size[1]} -> {dst_sample}")
 
 
 def main() -> None:
     repo_root = Path(__file__).resolve().parents[3]
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--raw-dir", type=Path, default=DEFAULT_RAW_DIR)
+    parser.add_argument("--raw-v2-dir", type=Path, default=DEFAULT_RAW_V2_DIR)
     parser.add_argument("--repo-root", type=Path, default=repo_root)
     args = parser.parse_args()
-    run(raw_dir=args.raw_dir, repo_root=args.repo_root)
+    run(raw_dir=args.raw_dir, raw_v2_dir=args.raw_v2_dir, repo_root=args.repo_root)
 
 
 if __name__ == "__main__":

@@ -2,49 +2,127 @@
   {
     "id": "her_standing_hip",
     "category": "HER",
+    "shot_scale": "FULL_BODY",
     "display_name_vi": "Đứng nghiêng",
     "asset": "her_standing_hip.png"
   },
   {
     "id": "her_sitting_ledge",
     "category": "HER",
+    "shot_scale": "FULL_BODY",
     "display_name_vi": "Ngồi thả chân",
     "asset": "her_sitting_ledge.png"
   },
   {
     "id": "her_look_back",
     "category": "HER",
+    "shot_scale": "FULL_BODY",
     "display_name_vi": "Ngoái lại",
     "asset": "her_look_back.png"
   },
   {
     "id": "him_hands_pocket",
     "category": "HIM",
+    "shot_scale": "FULL_BODY",
     "display_name_vi": "Tay túi quần",
     "asset": "him_hands_pocket.png"
   },
   {
     "id": "him_sitting_steps",
     "category": "HIM",
+    "shot_scale": "FULL_BODY",
     "display_name_vi": "Ngồi bậc thềm",
     "asset": "him_sitting_steps.png"
   },
   {
     "id": "duo_holding_hands",
     "category": "DUO",
+    "shot_scale": "FULL_BODY",
     "display_name_vi": "Nắm tay",
     "asset": "duo_holding_hands.png"
   },
   {
     "id": "duo_lean_shoulder",
     "category": "DUO",
+    "shot_scale": "FULL_BODY",
     "display_name_vi": "Tựa vai",
     "asset": "duo_lean_shoulder.png"
   },
   {
     "id": "crew_three_standing",
     "category": "CREW",
+    "shot_scale": "FULL_BODY",
     "display_name_vi": "Nhóm 3 người",
     "asset": "crew_three_standing.png"
+  },
+  {
+    "id": "her_cafe_chin_rest",
+    "category": "HER",
+    "shot_scale": "HALF_BODY",
+    "display_name_vi": "Chống cằm bàn cafe",
+    "asset": "her_cafe_chin_rest.png"
+  },
+  {
+    "id": "her_balcony_lean",
+    "category": "HER",
+    "shot_scale": "HALF_BODY",
+    "display_name_vi": "Tựa lan can",
+    "asset": "her_balcony_lean.png"
+  },
+  {
+    "id": "her_portrait_side_glow",
+    "category": "HER",
+    "shot_scale": "PORTRAIT_CLOSEUP",
+    "display_name_vi": "Chân dung góc nghiêng",
+    "asset": "her_portrait_side_glow.png"
+  },
+  {
+    "id": "her_portrait_hand_hair",
+    "category": "HER",
+    "shot_scale": "PORTRAIT_CLOSEUP",
+    "display_name_vi": "Chân dung vuốt tóc",
+    "asset": "her_portrait_hand_hair.png"
+  },
+  {
+    "id": "him_cafe_lean_forward",
+    "category": "HIM",
+    "shot_scale": "HALF_BODY",
+    "display_name_vi": "Ngồi tựa bàn",
+    "asset": "him_cafe_lean_forward.png"
+  },
+  {
+    "id": "him_railing_look_away",
+    "category": "HIM",
+    "shot_scale": "HALF_BODY",
+    "display_name_vi": "Tựa lan can nhìn xa",
+    "asset": "him_railing_look_away.png"
+  },
+  {
+    "id": "him_portrait_three_quarter",
+    "category": "HIM",
+    "shot_scale": "PORTRAIT_CLOSEUP",
+    "display_name_vi": "Chân dung nam 3/4",
+    "asset": "him_portrait_three_quarter.png"
+  },
+  {
+    "id": "duo_halfbody_embrace",
+    "category": "DUO",
+    "shot_scale": "HALF_BODY",
+    "display_name_vi": "Cặp đôi bán thân",
+    "asset": "duo_halfbody_embrace.png"
+  },
+  {
+    "id": "duo_portrait_cheek",
+    "category": "DUO",
+    "shot_scale": "PORTRAIT_CLOSEUP",
+    "display_name_vi": "Chân dung đôi cận mặt",
+    "asset": "duo_portrait_cheek.png"
+  },
+  {
+    "id": "crew_table_toast",
+    "category": "CREW",
+    "shot_scale": "HALF_BODY",
+    "display_name_vi": "Nhóm ngồi bàn",
+    "asset": "crew_table_toast.png"
   }
 ]

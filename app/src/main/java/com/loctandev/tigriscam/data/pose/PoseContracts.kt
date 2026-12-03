@@ -20,7 +20,8 @@ data class PoseTemplate(
     val id: String,
     val category: PoseCategory,
     val displayName: String,
-    val assetPath: String
+    val assetPath: String,
+    val shotScale: String = "FULL_BODY"
 )
 
 /**

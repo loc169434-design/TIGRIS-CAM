@@ -22,6 +22,8 @@ class DefaultPoseTemplateRepositoryTest {
         assertEquals("her_standing_hip", repository.templates.value[0].id)
         assertEquals(PoseCategory.HER, repository.templates.value[0].category)
         assertEquals("Đứng nghiêng", repository.templates.value[0].displayName)
+        assertEquals("FULL_BODY", repository.templates.value[0].shotScale)
+        assertEquals("HALF_BODY", repository.templates.value[1].shotScale)
     }
 
     @Test
@@ -67,6 +69,7 @@ class DefaultPoseTemplateRepositoryTest {
               {
                 "id": "duo_holding_hands",
                 "category": "DUO",
+                "shot_scale": "HALF_BODY",
                 "display_name_vi": "Nắm tay",
                 "asset": "duo_holding_hands.png"
               }

@@ -12,6 +12,8 @@ import kotlinx.serialization.json.Json
 internal data class PoseManifestEntry(
     val id: String,
     val category: String,
+    @SerialName("shot_scale")
+    val shotScale: String = PoseManifestParser.DEFAULT_SHOT_SCALE,
     @SerialName("display_name_vi")
     val displayNameVi: String,
     val asset: String
@@ -31,7 +33,8 @@ class PoseManifestParser(private val json: Json = DEFAULT_JSON) {
                 id = entry.id,
                 category = parseCategory(entry.category),
                 displayName = entry.displayNameVi.trim(),
-                assetPath = "$POSES_ASSET_DIR/${entry.asset}"
+                assetPath = "$POSES_ASSET_DIR/${entry.asset}",
+                shotScale = validateShotScale(entry.shotScale)
             )
         }
     }
@@ -46,12 +49,20 @@ class PoseManifestParser(private val json: Json = DEFAULT_JSON) {
         require(entry.displayNameVi.isNotBlank()) {
             "display_name_vi must not be blank for pose '${entry.id}'"
         }
+        validateShotScale(entry.shotScale)
         validateSafeRelativeFileName(entry.asset)
     }
 
     private fun parseCategory(rawCategory: String): PoseCategory =
         PoseCategory.entries.firstOrNull { it.name == rawCategory }
             ?: throw IllegalArgumentException("Unknown pose category: '$rawCategory'")
+
+    private fun validateShotScale(rawShotScale: String): String {
+        require(rawShotScale in ALLOWED_SHOT_SCALES) {
+            "Unknown shot_scale: '$rawShotScale'"
+        }
+        return rawShotScale
+    }
 
     private fun validateSafeRelativeFileName(fileName: String) {
         require(fileName.isNotBlank()) { "Asset filename must not be blank" }
@@ -62,6 +73,8 @@ class PoseManifestParser(private val json: Json = DEFAULT_JSON) {
 
     companion object {
         const val POSES_ASSET_DIR = "poses"
+        const val DEFAULT_SHOT_SCALE = "FULL_BODY"
+        val ALLOWED_SHOT_SCALES = setOf("FULL_BODY", "HALF_BODY", "PORTRAIT_CLOSEUP")
         val POSE_ID_REGEX = Regex("^[a-z0-9_]{1,64}$")
 
         val DEFAULT_JSON: Json =
