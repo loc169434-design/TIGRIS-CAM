@@ -1,7 +1,7 @@
 {
   "id": "tigris_director_fp16",
-  "version": 4,
-  "sha256": "500ecf27567def8268a097a36661a478eac546f0e952311cfaa3540bed7a0fb1",
+  "version": 5,
+  "sha256": "73478e1607a274b5570d5e6e21a2cbb4da5fd4becd9ccdeee856ac853fe1209f",
   "backbone": "mobilenetv4_conv_small.e2400_r224_in1k",
   "output_dir": "export/out",
   "tflite_path": "export/out/tigris_director_fp16.tflite",

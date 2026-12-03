@@ -276,3 +276,30 @@ def test_verify_youtube_info_license_deletes_non_cc(tmp_path: Path) -> None:
     assert attr["source"] == "youtube"
     assert attr["id"] == "good456"
     assert good_vid.exists()
+
+
+def test_expanded_queries_and_ytdlp_format_and_resilience(tmp_path: Path, monkeypatch: Any) -> None:
+    taxonomy = load_taxonomy()
+    assert set(mod06.PEOPLE_SCENE_QUERIES.keys()) == set(taxonomy.scene_classes)
+    for sc, queries in mod06.PEOPLE_SCENE_QUERIES.items():
+        assert len(queries) >= 10, f"Scene {sc} should have >= 10 queries"
+
+    seen_cmds: list[list[str]] = []
+
+    def _fake_run(cmd: list[str], **kwargs: Any) -> SimpleNamespace:
+        seen_cmds.append(cmd)
+        # First query exits 1 (e.g. one missing format item), should still continue to remaining queries.
+        rc = 1 if len(seen_cmds) == 1 else 101
+        return SimpleNamespace(returncode=rc, stdout="", stderr="")
+
+    monkeypatch.setattr(mod06.subprocess, "run", _fake_run)
+    monkeypatch.setattr(mod06, "YOUTUBE_CC_QUERIES", ("q1", "q2"))
+
+    attrs, status = mod06.fetch_youtube_cc_videos(tmp_path, max_per_query=2, max_duration=300)
+    assert attrs == []
+    assert status["bot_blocked"] is False
+    assert len(seen_cmds) == 2
+    for cmd in seen_cmds:
+        f_idx = cmd.index("-f")
+        assert cmd[f_idx + 1] == "bv*[height<=720][ext=mp4]/b[height<=720]/bv*/b"
+

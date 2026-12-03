@@ -102,21 +102,30 @@ uv run python -m eval.evaluate_models --n-bootstrap 1000 --device auto
 uv run python -m export.export_models --version 4
 ```
 
-**Windows (PowerShell — CUDA hoặc CPU tự động qua `--device auto`):**
+**Windows (PowerShell — Pipeline dữ liệu lớn `v5` trên `--data-dir data\v5`, CUDA/CPU qua `--device auto`):**
 ```powershell
 cd ml-training
-# (Khuyên dùng khi chạy từ data/ trống) Tải ảnh nền Việt Nam CC (tự tạo scaffold nếu chưa có):
-uv run --no-sync python -m data_synth.04_fetch_vietnam_openverse_geo --per-scene-target 60 --artifacts-dir artifacts\v4_windows
+# 1. Tải dữ liệu nền lớn SUN397 + COCO và dựng splits/views vào data\v5:
+uv run --no-sync python -m data_synth.01_fetch_open_scenes --data-dir data\v5 --sun-target 6000 --coco-target 4000
+uv run --no-sync python -m data_synth.02_build_training_set --data-dir data\v5 --artifacts-dir artifacts\v5_windows
 
-# Tải ảnh chân dung/tạo dáng giấy phép CC mở từ Openverse (kèm lọc MediaPipe "4 NÊN - 4 TRÁNH") & YouTube CC:
-uv run --no-sync python -m data_synth.06_fetch_open_license_media --per-scene-target 40
+# 2. Bổ sung cảnh VN/Asia và ảnh Việt Nam xác thực:
+uv run --no-sync python -m data_synth.03_fetch_vn_asia_scenes --data-dir data\v5 --artifacts-dir artifacts\v5_windows --per-scene-target 80
+uv run --no-sync python -m data_synth.04_fetch_vietnam_openverse_geo --data-dir data\v5 --artifacts-dir artifacts\v5_windows --per-scene-target 120 --max-openverse-searches 300
 
-# Nạp ảnh/video vào dataset bằng Curated Aesthetic Inverse-Warping:
-uv run --no-sync python -m data_synth.05_ingest_local_tiktok_or_photos --input-dir data\open_media\photos --require-person --views-per-frame 3 --device auto
+# 3. Tải ảnh chân dung/tạo dáng giấy phép CC mở từ Openverse (kèm lọc MediaPipe "4 NÊN - 4 TRÁNH") & video hướng dẫn YouTube CC:
+uv run --no-sync python -m data_synth.06_fetch_open_license_media --per-scene-target 120 --max-openverse-searches 400 --artifacts-dir artifacts\v5_windows
 
-# Fine-tune (dùng --user-local-weight 3.0 cho ảnh CC web, hoặc 5.0 cho ảnh tự tuyển):
-uv run --no-sync python -m train.train_mps --resume-from export\out\tigris_director_v3_fp16.npz --epochs 10 --batch-size 32 --lr 1.5e-4 --user-local-weight 3.0 --vietnam-open-weight 1.0 --device auto
-uv run --no-sync python -m export.export_models --checkpoint checkpoints\best_director.pt --version 4
+# 4. Nạp ảnh/video CC (và clip người dùng tự lưu trong data\user_media\<tên_bối_cảnh>\) vào data\v5:
+uv run --no-sync python -m data_synth.05_ingest_local_tiktok_or_photos --data-dir data\v5 --input-dir data\open_media\photos --require-person --views-per-frame 3 --device auto
+uv run --no-sync python -m data_synth.05_ingest_local_tiktok_or_photos --data-dir data\v5 --input-dir data\open_media\videos --require-person --views-per-frame 3 --interval-sec 2.0 --max-frames-per-video 24 --device auto
+# Nếu bạn tự lưu clip TikTok (bấm nút "Lưu video" trong app/trình duyệt rồi thả vào data\user_media\<tên_bối_cảnh>\):
+# uv run --no-sync python -m data_synth.05_ingest_local_tiktok_or_photos --data-dir data\v5 --input-dir data\user_media --require-person --views-per-frame 3 --interval-sec 1.0 --max-frames-per-video 24 --device auto
+
+# 5. Train v5, đánh giá đối chiếu v3/v4/v5 và xuất TFLite v5:
+uv run --no-sync python -m train.train_mps --data-dir data\v5 --checkpoint-dir checkpoints\v5 --resume-from export\out\tigris_director_v4_fp16.npz --epochs 15 --batch-size 32 --lr 3e-4 --patience 5 --user-local-weight 3.0 --vietnam-open-weight 2.0 --vnasia-weight 1.5 --device auto
+uv run --no-sync python -m eval.evaluate_models --data-dir data\v5 --checkpoint checkpoints\v5\best_director.pt --checkpoint-v1 checkpoints\v3_from_npz.pt --checkpoint-v2 checkpoints\v4_from_npz.pt --artifacts-dir artifacts\v5_windows --n-bootstrap 1000 --device auto
+uv run --no-sync python -m export.export_models --checkpoint checkpoints\v5\best_director.pt --version 5 --data-dir data\v5 --save-portable-npz export\out\tigris_director_v5_fp16.npz
 ```
 
 ---

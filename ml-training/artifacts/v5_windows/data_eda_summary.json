@@ -1,0 +1,220 @@
+{
+  "total_source_images": 12081,
+  "total_samples": 36243,
+  "split_source_counts": {
+    "train": 9662,
+    "val": 1210,
+    "test": 1209
+  },
+  "split_sample_counts": {
+    "train": 28986,
+    "val": 3630,
+    "test": 3627
+  },
+  "source_dataset_counts": {
+    "sun397": 18000,
+    "coco": 12000,
+    "vnasia_commons": 1923,
+    "vietnam_open": 4320
+  },
+  "vietnam_open_source_count": 1440,
+  "vietnam_open_split_source_counts": {
+    "train": 1152,
+    "val": 144,
+    "test": 144
+  },
+  "vietnam_open_scene_source_counts": {
+    "cafe_table": 120,
+    "stairs_steps": 120,
+    "ledge_bench": 120,
+    "railing_balcony": 120,
+    "street_walkway": 120,
+    "wall_facade": 120,
+    "park_foliage": 120,
+    "waterfront_beach": 120,
+    "indoor_window": 120,
+    "corridor_arch": 120,
+    "night_city": 120,
+    "open_plaza": 120
+  },
+  "vietnam_open_origin_counts": {
+    "commons_vn": 1248,
+    "commons_geo": 192
+  },
+  "vnasia_source_count": 641,
+  "vnasia_vietnam_verified_source_count": 336,
+  "vnasia_purge_audit": {
+    "purged_source_count": 319,
+    "purged_sample_count": 957,
+    "kept_vnasia_count": 641,
+    "kept_vnasia_vietnam_count": 336,
+    "purged_examples": [
+      [
+        "vnasia_cafe_table_000",
+        "File:Cafe Decor (Unsplash).jpg"
+      ],
+      [
+        "vnasia_cafe_table_026",
+        "File:Light over linear bokeh. (Unsplash).jpg"
+      ],
+      [
+        "vnasia_cafe_table_038",
+        "File:Taking notes at a coffee table (Unsplash).jpg"
+      ],
+      [
+        "vnasia_cafe_table_050",
+        "File:Coffee Culture (8471534627).jpg"
+      ],
+      [
+        "vnasia_cafe_table_054",
+        "File:Coffee cups selling.jpg"
+      ],
+      [
+        "vnasia_cafe_table_055",
+        "File:Coffee Culture (8471534765).jpg"
+      ],
+      [
+        "vnasia_cafe_table_056",
+        "File:Coffee Culture 41 Goodramgate York.jpg"
+      ],
+      [
+        "vnasia_cafe_table_057",
+        "File:Coffee Culture Goodramgate York.jpg"
+      ],
+      [
+        "vnasia_cafe_table_058",
+        "File:Coffee Culture Goodramgate York Apr26.jpg"
+      ],
+      [
+        "vnasia_cafe_table_078",
+        "File:Journal Cafe - Melbourne City Library.jpg"
+      ],
+      [
+        "vnasia_cafe_table_079",
+        "File:Lesdeuxmagots.jpg"
+      ],
+      [
+        "vnasia_stairs_steps_002",
+        "File:13th floor looking down - staircase modern high rise.jpg"
+      ],
+      [
+        "vnasia_stairs_steps_003",
+        "File:Museo de la Catedral de Quito, Quito, Ecuador, 2015-07-22, DD 94-96 HDR.JPG"
+      ],
+      [
+        "vnasia_stairs_steps_004",
+        "File:India - Painting a staircase - 0063.jpg"
+      ],
+      [
+        "vnasia_stairs_steps_005",
+        "File:Flight of stairs Alberta.jpg"
+      ],
+      [
+        "vnasia_stairs_steps_007",
+        "File:Staircase of the BGK Building (26620981474).jpg"
+      ],
+      [
+        "vnasia_stairs_steps_008",
+        "File:Moscow Hotel National stairway asv2018-09.jpg"
+      ],
+      [
+        "vnasia_stairs_steps_009",
+        "File:Church Steps, Lancaster.jpg"
+      ],
+      [
+        "vnasia_stairs_steps_010",
+        "File:Staircase of the National Museum of Slovenia.jpg"
+      ],
+      [
+        "vnasia_stairs_steps_011",
+        "File:Muzeum Sztuki Nowoczesnej, wn\u0119trza, hol ze schodami 017, KsP listopad 2024.jpg"
+      ]
+    ]
+  },
+  "vietnam_real_test_sample_count": 531,
+  "inpainted_counts": {
+    "true": 12753,
+    "false": 23490
+  },
+  "scene_class_counts": {
+    "railing_balcony": 2049,
+    "night_city": 2652,
+    "wall_facade": 2079,
+    "open_plaza": 5322,
+    "cafe_table": 3447,
+    "waterfront_beach": 3150,
+    "corridor_arch": 2163,
+    "ledge_bench": 2559,
+    "stairs_steps": 1608,
+    "indoor_window": 3330,
+    "street_walkway": 3558,
+    "park_foliage": 4326
+  },
+  "shot_scale_counts": {
+    "FULL_BODY": 13872,
+    "HALF_BODY": 12081,
+    "PORTRAIT_CLOSEUP": 10290
+  },
+  "subject_group_counts": {
+    "DUO": 9357,
+    "HIM": 10332,
+    "HER": 11181,
+    "CREW": 5373
+  },
+  "filter_counts": {
+    "fuji_classic_jade": 8510,
+    "portra_velvet": 4411,
+    "original": 7071,
+    "tiger_gold_200": 8112,
+    "cinestill_800t": 3294,
+    "obsidian_noir": 4845
+  },
+  "primary_pose_counts": {
+    "duo_lean_shoulder": 1437,
+    "duo_halfbody_embrace": 3119,
+    "duo_portrait_cheek": 3119,
+    "him_hands_pocket": 1782,
+    "him_railing_look_away": 1812,
+    "him_portrait_three_quarter": 3444,
+    "her_standing_hip": 1356,
+    "her_balcony_lean": 2047,
+    "her_portrait_side_glow": 1841,
+    "her_look_back": 1007,
+    "her_cafe_chin_rest": 1680,
+    "her_portrait_hand_hair": 1886,
+    "her_sitting_ledge": 1364,
+    "crew_three_standing": 3582,
+    "crew_table_toast": 1791,
+    "him_cafe_lean_forward": 1632,
+    "him_sitting_steps": 1662,
+    "duo_holding_hands": 1682
+  },
+  "anchor_bounds": {
+    "cx_min": 0.28,
+    "cx_max": 0.72,
+    "cy_min": 0.42,
+    "cy_max": 0.6,
+    "h_min": 0.36,
+    "h_max": 0.64
+  },
+  "tilt_and_zoom_stats": {
+    "level_roll_le_5_count": 16134,
+    "tilted_roll_gt_8_count": 20109,
+    "pitch_min_deg": -22.0,
+    "pitch_max_deg": 22.0,
+    "roll_min_deg": -18.0,
+    "roll_max_deg": 18.0,
+    "zoom_min": 0.5,
+    "zoom_max": 2.4
+  },
+  "missing_value_audit": {
+    "nan_count": 0,
+    "null_count": 0,
+    "missing_raw_files": 0
+  },
+  "zero_group_leakage": true,
+  "disk_size_mb": 733.93,
+  "contact_sheet_path": "artifacts/data_contact_sheet.jpg",
+  "vnasia_contact_sheet_path": "artifacts/vnasia_contact_sheet.jpg",
+  "vietnam_checkin_contact_sheet_path": "v5_windows\\vietnam_checkin_contact_sheet.jpg"
+}

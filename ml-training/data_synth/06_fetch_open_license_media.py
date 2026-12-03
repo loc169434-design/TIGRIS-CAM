@@ -61,7 +61,7 @@ _MP_SHOULDER_INDICES: tuple[int, int] = (11, 12)
 _MP_HIP_INDICES: tuple[int, int] = (23, 24)
 _MP_BODY_INDICES: tuple[int, ...] = (0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28)
 
-# 12 TIGRIS scene classes -> targeted Openverse queries combining Vietnam/Asia settings + person/portrait cues.
+# 12 TIGRIS scene classes -> expanded Openverse queries (~10/scene) prioritizing scarce pose scenes.
 PEOPLE_SCENE_QUERIES: dict[str, tuple[str, ...]] = {
     "cafe_table": (
         "portrait woman cafe vietnam",
@@ -69,6 +69,11 @@ PEOPLE_SCENE_QUERIES: dict[str, tuple[str, ...]] = {
         "couple coffee shop vietnam",
         "portrait cafe saigon hanoi",
         "person sitting cafe table coffee",
+        "asian woman portrait cafe table",
+        "man portrait coffee shop",
+        "friends group cafe table",
+        "woman sitting coffee shop portrait",
+        "cafe portrait vietnam coffee",
     ),
     "stairs_steps": (
         "woman sitting stairs portrait",
@@ -76,6 +81,11 @@ PEOPLE_SCENE_QUERIES: dict[str, tuple[str, ...]] = {
         "person walking steps temple asia",
         "girl sitting steps outdoor portrait",
         "couple stairs portrait outdoor",
+        "asian woman portrait stairs",
+        "man portrait sitting stairs",
+        "friends group stairs steps",
+        "woman standing staircase portrait",
+        "portrait steps architecture outdoor",
     ),
     "ledge_bench": (
         "woman sitting bench park vietnam",
@@ -83,6 +93,11 @@ PEOPLE_SCENE_QUERIES: dict[str, tuple[str, ...]] = {
         "couple sitting bench garden",
         "man sitting wooden bench outdoor",
         "portrait sitting bench asia",
+        "asian woman portrait park bench",
+        "couple photo park bench",
+        "friends group sitting bench",
+        "woman sitting stone bench outdoor",
+        "man portrait park bench",
     ),
     "railing_balcony": (
         "woman leaning railing balcony portrait",
@@ -90,6 +105,11 @@ PEOPLE_SCENE_QUERIES: dict[str, tuple[str, ...]] = {
         "person bridge railing view asia",
         "woman balcony view portrait",
         "couple leaning railing bridge",
+        "asian woman portrait balcony railing",
+        "man portrait leaning railing",
+        "couple photo balcony terrace",
+        "woman leaning handrail bridge",
+        "friends group balcony overlook",
     ),
     "street_walkway": (
         "street portrait hanoi vietnam",
@@ -97,6 +117,11 @@ PEOPLE_SCENE_QUERIES: dict[str, tuple[str, ...]] = {
         "woman walking street saigon",
         "street portrait woman asia",
         "man walking city street portrait",
+        "asian woman portrait street",
+        "couple photo street walk",
+        "friends group walking street",
+        "man portrait urban street",
+        "street fashion portrait asia",
     ),
     "wall_facade": (
         "portrait yellow wall hoi an",
@@ -104,6 +129,11 @@ PEOPLE_SCENE_QUERIES: dict[str, tuple[str, ...]] = {
         "ao dai wall hoi an",
         "street style portrait wall",
         "man standing building facade",
+        "asian woman portrait wall facade",
+        "couple photo brick wall",
+        "man portrait building wall",
+        "friends group street wall",
+        "woman standing wooden door wall",
     ),
     "park_foliage": (
         "portrait woman park trees vietnam",
@@ -111,6 +141,11 @@ PEOPLE_SCENE_QUERIES: dict[str, tuple[str, ...]] = {
         "couple park trees outdoor",
         "portrait forest dalat pine",
         "person standing green park",
+        "asian woman portrait park garden",
+        "man portrait park trees",
+        "friends group park outdoor",
+        "couple photo garden trees",
+        "woman portrait botanical garden",
     ),
     "waterfront_beach": (
         "portrait woman beach vietnam",
@@ -118,6 +153,11 @@ PEOPLE_SCENE_QUERIES: dict[str, tuple[str, ...]] = {
         "couple beach sunset portrait",
         "person walking riverfront asia",
         "woman standing lake bridge vietnam",
+        "asian woman portrait beach",
+        "man portrait ocean beach",
+        "friends group beach sea",
+        "couple photo riverfront pier",
+        "woman portrait sea coast",
     ),
     "indoor_window": (
         "window light portrait woman",
@@ -125,6 +165,11 @@ PEOPLE_SCENE_QUERIES: dict[str, tuple[str, ...]] = {
         "indoor window portrait vietnam",
         "man standing by window portrait",
         "girl cafe window natural light",
+        "asian woman portrait window light",
+        "couple photo indoor window",
+        "man portrait natural light window",
+        "woman sitting by window indoor",
+        "natural light portrait glass window",
     ),
     "corridor_arch": (
         "portrait woman corridor arch",
@@ -132,6 +177,11 @@ PEOPLE_SCENE_QUERIES: dict[str, tuple[str, ...]] = {
         "person standing archway corridor",
         "ao dai pagoda gate vietnam",
         "portrait hallway architecture",
+        "asian woman portrait archway corridor",
+        "couple photo archway corridor",
+        "man portrait corridor hallway",
+        "friends group colonnade arch",
+        "woman standing temple archway",
     ),
     "night_city": (
         "night portrait street neon asia",
@@ -139,6 +189,11 @@ PEOPLE_SCENE_QUERIES: dict[str, tuple[str, ...]] = {
         "night street portrait saigon",
         "couple night city lights",
         "portrait evening street lights",
+        "asian woman portrait night street",
+        "man portrait night city",
+        "friends group night street",
+        "woman portrait neon lights night",
+        "couple photo night lantern street",
     ),
     "open_plaza": (
         "portrait walking street saigon hanoi",
@@ -146,6 +201,11 @@ PEOPLE_SCENE_QUERIES: dict[str, tuple[str, ...]] = {
         "woman standing courtyard square vietnam",
         "couple walking city square",
         "friends standing together outdoor",
+        "asian woman portrait city plaza",
+        "man portrait city square",
+        "couple photo public plaza",
+        "friends group city square",
+        "portrait courtyard plaza asia",
     ),
 }
 
@@ -449,7 +509,7 @@ def fetch_openverse_people_photos(
         scene_searches = 0
 
         for query in queries:
-            for page in (1, 2):
+            for page in (1, 2, 3):
                 if (
                     scene_counts[scene_class] >= per_scene_target
                     or search_calls >= max_openverse_searches
@@ -610,7 +670,7 @@ def fetch_youtube_cc_videos(
             "--match-filter",
             f"license~='(?i)creative commons' & duration<={int(max_duration)}",
             "-f",
-            "18/best[ext=mp4][vcodec!=none][acodec!=none][height<=720]",
+            "bv*[height<=720][ext=mp4]/b[height<=720]/bv*/b",
             "--write-info-json",
             "-o",
             str(videos_dir / "yt_%(id)s.%(ext)s"),
@@ -636,15 +696,14 @@ def fetch_youtube_cc_videos(
             status["error"] = "YouTube anti-bot or rate-limit challenge encountered"
             break
 
-        # yt-dlp returns 101 when `--max-downloads` cap is reached cleanly.
+        # yt-dlp returns 101 when `--max-downloads` cap is reached cleanly, or 1 if one playlist item lacked format.
         if proc.returncode not in (0, 101):
             LOGGER.warning(
-                "yt-dlp exited with code %d on query '%s'; stopping YouTube step.",
+                "yt-dlp exited with code %d on query '%s'; continuing with verified downloads.",
                 proc.returncode,
                 query,
             )
             status["error"] = f"yt-dlp exit code {proc.returncode}"
-            break
 
     attributions: list[dict[str, Any]] = []
     for info_path in sorted(videos_dir.glob("*.info.json")):
