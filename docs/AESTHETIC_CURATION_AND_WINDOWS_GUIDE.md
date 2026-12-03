@@ -180,7 +180,7 @@ cd ml-training
 | Chế độ | Khi nào nên dùng? | Thiết lập chuẩn an toàn (đã cấu hình sẵn trong `train_windows.ps1`) |
 | :--- | :--- | :--- |
 | **Chế độ A: Fine-tune nhanh chỉ với `data\user_media\`** *(Khuyên dùng tối nay!)* | Bạn muốn thả ngay `50 – 500` ảnh/video đẹp tự chọn và có model mới trong 3–5 phút mà không cần tải dữ liệu nền. | Giữ tốc độ học êm **`-LearningRate 0.00015`** (`1.5e-4`) và chạy vừa đủ **`-Epochs 6` đến `10`**. Bên trong `train_mps.py`, tốc độ học của tầng thị giác `backbone` tự động giảm còn `0.15x` (`2.25e-5`) và tự khóa thống kê `BatchNorm` khi tập ảnh nhỏ, giữ nguyên khả năng nhận diện 12 cảnh của `v3`! |
-| **Chế độ B: Trộn chung ảnh nền mở Việt Nam + `data\user_media\`** | Khi bạn muốn train sâu `12 – 18` epochs để đóng gói bản phát hành lớn mà muốn có lớp đệm dữ liệu đa dạng đủ 12 bối cảnh. | Chạy thêm 1 lệnh tải tự động vài trăm ảnh Việt Nam làm lớp đệm trước khi chạy `train_windows.ps1`:<br>`uv run python -m data_synth.04_fetch_vietnam_openverse_geo --target-count 360`<br>Khi đó `--user-local-weight 5.0` sẽ giữ ảnh đẹp của bạn có quyền ưu tiên gấp 5 lần ảnh nền! |
+| **Chế độ B: Trộn chung ảnh nền mở Việt Nam + `data\user_media\`** | Khi bạn muốn train sâu `12 – 18` epochs để đóng gói bản phát hành lớn mà muốn có lớp đệm dữ liệu đa dạng đủ 12 bối cảnh. | Chạy thêm 1 lệnh tải tự động `360` ảnh Việt Nam (`30` ảnh/bối cảnh $\times$ `12` bối cảnh) làm lớp đệm trước khi chạy `train_windows.ps1`:<br>`uv run python -m data_synth.04_fetch_vietnam_openverse_geo --per-scene-target 30`<br>Khi đó `--user-local-weight 5.0` sẽ giữ ảnh đẹp của bạn có quyền ưu tiên gấp 5 lần ảnh nền! |
 
 ---
 
