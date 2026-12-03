@@ -21,7 +21,10 @@
     <string name="accessibility_flash_auto">Đèn flash tự động</string>
     <string name="accessibility_flash_on">Đèn flash đang bật</string>
     <string name="accessibility_grid_toggle">Bật tắt lưới căn</string>
+    <string name="accessibility_auto_shutter_off">Tự chụp rảnh tay đang tắt</string>
+    <string name="accessibility_auto_shutter_on">Tự chụp rảnh tay đang bật</string>
     <string name="accessibility_open_style">Mở cài đặt phong cách</string>
+    <string name="accessibility_open_ai_debug">Mở thông số AI</string>
     <string name="accessibility_lens_flip">Đổi camera trước sau</string>
     <string name="accessibility_last_photo">Xem ảnh vừa chụp</string>
     <string name="accessibility_camera_permission_icon">Biểu tượng máy ảnh</string>

@@ -1,7 +1,11 @@
 package com.loctandev.tigriscam.di
 
 import android.content.Context
+import android.graphics.Bitmap
 import com.loctandev.tigriscam.BuildConfig
+import com.loctandev.tigriscam.ai.AutoShutterMode
+import com.loctandev.tigriscam.ai.DirectorFrameOutput
+import com.loctandev.tigriscam.ai.OnDeviceDirectorEngine
 import com.loctandev.tigriscam.camera.DefaultTigrisCameraController
 import com.loctandev.tigriscam.camera.TigrisCameraController
 import com.loctandev.tigriscam.data.filter.DefaultFilterRepository
@@ -9,8 +13,10 @@ import com.loctandev.tigriscam.data.filter.FilterRepository
 import com.loctandev.tigriscam.data.filter.FilterThumbnailRenderer
 import com.loctandev.tigriscam.data.pose.DefaultPoseTemplateRepository
 import com.loctandev.tigriscam.data.pose.PoseTemplateRepository
+import com.loctandev.tigriscam.feature.camera.DirectorCoordinator
 import com.loctandev.tigriscam.ui.theme.AtelierThemeRepository
 import com.loctandev.tigriscam.ui.theme.DefaultAtelierThemeRepository
+import kotlinx.coroutines.flow.StateFlow
 
 /**
  * Dependency container for TIGRIS CAM.
@@ -24,6 +30,43 @@ interface TigrisContainer {
     val filterThumbnailRenderer: FilterThumbnailRenderer
 
     fun createCameraController(): TigrisCameraController
+
+    fun createDirectorCoordinator(): DirectorCoordinator
+}
+
+/**
+ * [DirectorCoordinator] backed by [OnDeviceDirectorEngine] for production runtime execution.
+ */
+class DefaultDirectorCoordinator(private val engine: OnDeviceDirectorEngine) : DirectorCoordinator {
+    override val output: StateFlow<DirectorFrameOutput?> = engine.output
+
+    override fun setAutoShutterMode(mode: AutoShutterMode) {
+        engine.setAutoShutterMode(mode)
+    }
+
+    override fun setSelectedPoseId(poseId: String?) {
+        engine.setSelectedPoseId(poseId)
+    }
+
+    override fun analyzeFrame(
+        bitmap224: Bitmap,
+        pitchDeg: Float,
+        rollDeg: Float,
+        zoomRatio: Float,
+        timestampMs: Long
+    ) {
+        engine.analyzeFrame(
+            bitmap224 = bitmap224,
+            pitchDeg = pitchDeg,
+            rollDeg = rollDeg,
+            zoomRatio = zoomRatio,
+            timestampMs = timestampMs
+        )
+    }
+
+    override fun close() {
+        engine.close()
+    }
 }
 
 /**
@@ -54,4 +97,7 @@ class DefaultTigrisContainer(context: Context) : TigrisContainer {
 
     override fun createCameraController(): TigrisCameraController =
         DefaultTigrisCameraController(applicationContext)
+
+    override fun createDirectorCoordinator(): DirectorCoordinator =
+        DefaultDirectorCoordinator(OnDeviceDirectorEngine(applicationContext))
 }

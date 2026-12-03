@@ -1,7 +1,12 @@
 package com.loctandev.tigriscam.feature.camera
 
+import android.graphics.Bitmap
 import androidx.annotation.DrawableRes
 import androidx.compose.ui.graphics.ImageBitmap
+import com.loctandev.tigriscam.ai.AutoShutterMode
+import com.loctandev.tigriscam.ai.AutoShutterStatus
+import com.loctandev.tigriscam.ai.DirectorFrameOutput
+import com.loctandev.tigriscam.ai.NormalizedAnchor
 import com.loctandev.tigriscam.camera.CameraFlashMode
 import com.loctandev.tigriscam.camera.CameraLensFacing
 import com.loctandev.tigriscam.camera.CameraZoomPreset
@@ -13,6 +18,7 @@ const val DEFAULT_FILTER_PACK_ID = "original"
 const val DEFAULT_ZOOM_RATIO = 1.0f
 const val DEFAULT_EV_VALUE = 0.0f
 const val LEVEL_LOCK_THRESHOLD_DEGREES = 2.0f
+const val POSE_MATCH_THRESHOLD = 0.88f
 
 /**
  * Bottom strip selector modes on the visual-first camera screen.
@@ -45,11 +51,16 @@ data class CameraToast(
 data class CameraUiState(
     val bottomMode: CameraBottomMode = CameraBottomMode.POSE,
     val poseTemplates: List<PoseTemplate> = emptyList(),
+    val orderedPoseTemplates: List<PoseTemplate> = emptyList(),
+    val aiRecommendedPoseIds: Set<String> = emptySet(),
     val selectedPoseId: String? = null,
     val selectedPoseOutline: ImageBitmap? = null,
     val poseThumbnails: Map<String, ImageBitmap> = emptyMap(),
+    val poseAnchor: NormalizedAnchor = NormalizedAnchor(),
+    val isPoseMatched: Boolean = false,
     val packs: List<FilterPack> = emptyList(),
     val selectedPackId: String = DEFAULT_FILTER_PACK_ID,
+    val aiRecommendedFilterId: String? = null,
     val activePackDisplayName: String = "",
     val filterThumbnails: Map<String, ImageBitmap> = emptyMap(),
     val themeConfig: AtelierThemeConfig = AtelierThemeConfig(),
@@ -68,8 +79,13 @@ data class CameraUiState(
     val rollDegrees: Float = 0.0f,
     val isLevel: Boolean = false,
     val isSensorAvailable: Boolean = false,
+    val aiDeltaPitchDeg: Float = 0.0f,
+    val autoShutterMode: AutoShutterMode = AutoShutterMode.OFF,
+    val autoShutterStatus: AutoShutterStatus = AutoShutterStatus(),
     val foldPosture: CameraFoldPosture = CameraFoldPosture.FLAT,
     val isThemeStudioOpen: Boolean = false,
+    val isAiDebugOpen: Boolean = false,
+    val directorOutput: DirectorFrameOutput? = null,
     val lastSavedPhotoName: String? = null,
     val lastSavedPhotoUri: String? = null,
     val toast: CameraToast? = null
@@ -87,6 +103,8 @@ sealed interface CameraIntent {
 
     data object ToggleGrid : CameraIntent
 
+    data object ToggleAutoShutter : CameraIntent
+
     data class SelectZoomPreset(val preset: CameraZoomPreset) : CameraIntent
 
     data class SetEv(val ev: Float) : CameraIntent
@@ -100,6 +118,12 @@ sealed interface CameraIntent {
     data object OpenThemeStudio : CameraIntent
 
     data object CloseThemeStudio : CameraIntent
+
+    data object OpenAiDebug : CameraIntent
+
+    data object CloseAiDebug : CameraIntent
+
+    data class AnalyzeCameraFrame(val bitmap224: Bitmap, val timestampMs: Long) : CameraIntent
 
     data class UpdateSensorAngles(
         val pitchDegrees: Float,
