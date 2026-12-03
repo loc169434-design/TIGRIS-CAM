@@ -14,6 +14,10 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.loctandev.tigriscam.R
+import com.loctandev.tigriscam.ai.AutoShutterMode
+import com.loctandev.tigriscam.ai.AutoShutterStatus
+import com.loctandev.tigriscam.ai.DirectorFrameOutput
+import com.loctandev.tigriscam.ai.NormalizedAnchor
 import com.loctandev.tigriscam.camera.CameraControlState
 import com.loctandev.tigriscam.camera.CameraFlashMode
 import com.loctandev.tigriscam.camera.CameraLensFacing
@@ -53,6 +57,7 @@ class CameraViewModel(
     private val poseTemplateRepository: PoseTemplateRepository,
     private val themeRepository: AtelierThemeRepository,
     val cameraController: TigrisCameraController,
+    private val directorCoordinator: DirectorCoordinator = NoOpDirectorCoordinator(),
     private val filterThumbnailRenderer: FilterThumbnailRenderer = FilterThumbnailRenderer(),
     private val sampleBitmapLoader: suspend () -> Bitmap? = { null },
     private val bitmapToImageBitmap: (Bitmap) -> ImageBitmap = { it.asImageBitmap() },
@@ -81,6 +86,10 @@ class CameraViewModel(
         savedStateHandle.get<String>(KEY_ZOOM_PRESET),
         CameraZoomPreset.WIDE
     )
+    private val initialAutoShutterMode: AutoShutterMode = parseEnumOrDefault(
+        savedStateHandle.get<String>(KEY_AUTO_SHUTTER_MODE),
+        AutoShutterMode.OFF
+    )
     private val initialThemeStudioOpen: Boolean =
         savedStateHandle.get<Boolean>(KEY_IS_THEME_STUDIO_OPEN) ?: false
 
@@ -94,6 +103,8 @@ class CameraViewModel(
             evValue = initialEvValue,
             zoomPreset = initialZoomPreset,
             zoomRatio = initialZoomPreset.ratio,
+            autoShutterMode = initialAutoShutterMode,
+            autoShutterStatus = AutoShutterStatus(mode = initialAutoShutterMode),
             isThemeStudioOpen = initialThemeStudioOpen
         )
     )
@@ -107,6 +118,7 @@ class CameraViewModel(
     private var lastAppliedPackId: String? = null
     private var lastAppliedParams: FilterParams? = null
     private var wasCameraReady: Boolean = false
+    private var wasAutoShutterTriggerFired: Boolean = false
     private var lastObservedControllerError: String? = null
     private var cachedSampleBitmap: Bitmap? = null
     private var hasAttemptedSampleLoad: Boolean = false
@@ -114,10 +126,13 @@ class CameraViewModel(
     init {
         cameraController.setLensFacing(initialLensFacing)
         cameraController.setFlashMode(initialFlashMode)
+        directorCoordinator.setAutoShutterMode(initialAutoShutterMode)
+        directorCoordinator.setSelectedPoseId(initialPoseId)
         observeFilterPacks()
         observePoseTemplates()
         observeThemeConfig()
         observeCameraControlState()
+        observeDirectorOutput()
     }
 
     /**
@@ -133,6 +148,8 @@ class CameraViewModel(
 
             CameraIntent.ToggleGrid -> toggleGrid()
 
+            CameraIntent.ToggleAutoShutter -> toggleAutoShutter()
+
             is CameraIntent.SelectZoomPreset -> selectZoomPreset(intent.preset)
 
             is CameraIntent.SetEv -> setEv(intent.ev)
@@ -146,6 +163,15 @@ class CameraViewModel(
             CameraIntent.OpenThemeStudio -> setThemeStudioOpen(isOpen = true)
 
             CameraIntent.CloseThemeStudio -> setThemeStudioOpen(isOpen = false)
+
+            CameraIntent.OpenAiDebug -> setAiDebugOpen(isOpen = true)
+
+            CameraIntent.CloseAiDebug -> setAiDebugOpen(isOpen = false)
+
+            is CameraIntent.AnalyzeCameraFrame -> analyzeCameraFrame(
+                bitmap224 = intent.bitmap224,
+                timestampMs = intent.timestampMs
+            )
 
             is CameraIntent.UpdateSensorAngles -> {
                 val level = intent.isAvailable &&
@@ -176,6 +202,7 @@ class CameraViewModel(
         posePreloadJob?.cancel()
         thumbnailPreloadJob?.cancel()
         toastDismissJob?.cancel()
+        runCatching { directorCoordinator.close() }
         cameraController.release()
         super.onCleared()
     }
@@ -224,20 +251,25 @@ class CameraViewModel(
                     templates.none { it.id == currentPoseId }
                 ) {
                     savedStateHandle[KEY_SELECTED_POSE_ID] = null
+                    directorCoordinator.setSelectedPoseId(null)
                     null
                 } else {
                     currentPoseId
                 }
 
                 _uiState.update { state ->
+                    val topPoseIds = state.directorOutput?.topPoseIds.orEmpty()
                     state.copy(
                         poseTemplates = templates,
+                        orderedPoseTemplates = orderPoseTemplates(templates, topPoseIds),
                         selectedPoseId = validPoseId,
                         selectedPoseOutline = if (validPoseId == null) {
                             null
                         } else {
                             state.poseThumbnails[validPoseId] ?: state.selectedPoseOutline
-                        }
+                        },
+                        poseAnchor = resolvePoseAnchor(validPoseId, state.directorOutput),
+                        isPoseMatched = resolveIsPoseMatched(validPoseId, state.directorOutput)
                     )
                 }
 
@@ -283,6 +315,62 @@ class CameraViewModel(
 
                 if (becameReady) {
                     syncRestoredHardwareControls()
+                }
+            }
+        }
+    }
+
+    private fun observeDirectorOutput() {
+        viewModelScope.launch {
+            directorCoordinator.output.collect { output ->
+                if (output == null) {
+                    wasAutoShutterTriggerFired = false
+                    _uiState.update { state ->
+                        state.copy(
+                            directorOutput = null,
+                            orderedPoseTemplates = state.poseTemplates,
+                            aiRecommendedPoseIds = emptySet(),
+                            aiRecommendedFilterId = null,
+                            poseAnchor = NormalizedAnchor(),
+                            isPoseMatched = false,
+                            aiDeltaPitchDeg = 0.0f,
+                            autoShutterStatus = AutoShutterStatus(mode = state.autoShutterMode)
+                        )
+                    }
+                    return@collect
+                }
+
+                val isFired = output.autoShutterStatus.isTriggerFired
+                val shouldAutoCapture =
+                    isFired && !wasAutoShutterTriggerFired && !_uiState.value.isCapturing
+                wasAutoShutterTriggerFired = isFired
+
+                _uiState.update { state ->
+                    val effectiveAutoShutterStatus = if (
+                        state.autoShutterMode != AutoShutterMode.OFF &&
+                        output.autoShutterStatus.mode == AutoShutterMode.OFF
+                    ) {
+                        output.autoShutterStatus.copy(mode = state.autoShutterMode)
+                    } else {
+                        output.autoShutterStatus
+                    }
+                    state.copy(
+                        directorOutput = output,
+                        orderedPoseTemplates = orderPoseTemplates(
+                            templates = state.poseTemplates,
+                            topPoseIds = output.topPoseIds
+                        ),
+                        aiRecommendedPoseIds = output.topPoseIds.toSet(),
+                        aiRecommendedFilterId = output.recommendedFilterId,
+                        poseAnchor = resolvePoseAnchor(state.selectedPoseId, output),
+                        isPoseMatched = resolveIsPoseMatched(state.selectedPoseId, output),
+                        aiDeltaPitchDeg = output.deltaPitchDeg,
+                        autoShutterStatus = effectiveAutoShutterStatus
+                    )
+                }
+
+                if (shouldAutoCapture) {
+                    capturePhoto()
                 }
             }
         }
@@ -367,6 +455,30 @@ class CameraViewModel(
         }
     }
 
+    private fun toggleAutoShutter() {
+        val nextMode = if (_uiState.value.autoShutterMode == AutoShutterMode.OFF) {
+            AutoShutterMode.POSE_OR_PALM
+        } else {
+            AutoShutterMode.OFF
+        }
+        savedStateHandle[KEY_AUTO_SHUTTER_MODE] = nextMode.name
+        directorCoordinator.setAutoShutterMode(nextMode)
+        if (nextMode == AutoShutterMode.OFF) {
+            wasAutoShutterTriggerFired = false
+        }
+        _uiState.update { state ->
+            val updatedStatus = if (nextMode == AutoShutterMode.OFF) {
+                AutoShutterStatus(mode = AutoShutterMode.OFF)
+            } else {
+                state.autoShutterStatus.copy(mode = nextMode)
+            }
+            state.copy(
+                autoShutterMode = nextMode,
+                autoShutterStatus = updatedStatus
+            )
+        }
+    }
+
     private fun selectZoomPreset(preset: CameraZoomPreset) {
         savedStateHandle[KEY_ZOOM_PRESET] = preset.name
         _uiState.update { it.copy(zoomPreset = preset) }
@@ -389,10 +501,13 @@ class CameraViewModel(
         if (poseId == null) {
             poseLoadJob?.cancel()
             savedStateHandle[KEY_SELECTED_POSE_ID] = null
+            directorCoordinator.setSelectedPoseId(null)
             _uiState.update { state ->
                 state.copy(
                     selectedPoseId = null,
-                    selectedPoseOutline = null
+                    selectedPoseOutline = null,
+                    poseAnchor = NormalizedAnchor(),
+                    isPoseMatched = false
                 )
             }
             return
@@ -402,11 +517,14 @@ class CameraViewModel(
         if (templates.isNotEmpty() && templates.none { it.id == poseId }) return
 
         savedStateHandle[KEY_SELECTED_POSE_ID] = poseId
+        directorCoordinator.setSelectedPoseId(poseId)
         val cachedOutline = _uiState.value.poseThumbnails[poseId]
         _uiState.update { state ->
             state.copy(
                 selectedPoseId = poseId,
-                selectedPoseOutline = cachedOutline
+                selectedPoseOutline = cachedOutline,
+                poseAnchor = resolvePoseAnchor(poseId, state.directorOutput),
+                isPoseMatched = resolveIsPoseMatched(poseId, state.directorOutput)
             )
         }
 
@@ -446,6 +564,21 @@ class CameraViewModel(
     private fun setThemeStudioOpen(isOpen: Boolean) {
         savedStateHandle[KEY_IS_THEME_STUDIO_OPEN] = isOpen
         _uiState.update { it.copy(isThemeStudioOpen = isOpen) }
+    }
+
+    private fun setAiDebugOpen(isOpen: Boolean) {
+        _uiState.update { it.copy(isAiDebugOpen = isOpen) }
+    }
+
+    private fun analyzeCameraFrame(bitmap224: Bitmap, timestampMs: Long) {
+        val currentState = _uiState.value
+        directorCoordinator.analyzeFrame(
+            bitmap224 = bitmap224,
+            pitchDeg = currentState.pitchDegrees,
+            rollDeg = currentState.rollDegrees,
+            zoomRatio = currentState.zoomRatio,
+            timestampMs = timestampMs
+        )
     }
 
     private fun applyFilterPack(pack: FilterPack) {
@@ -571,6 +704,35 @@ class CameraViewModel(
             ?: packs.first()
     }
 
+    private fun orderPoseTemplates(
+        templates: List<PoseTemplate>,
+        topPoseIds: List<String>
+    ): List<PoseTemplate> {
+        if (templates.isEmpty() || topPoseIds.isEmpty()) return templates
+        val templatesById = templates.associateBy { it.id }
+        val prioritized = topPoseIds.distinct().mapNotNull { templatesById[it] }
+        if (prioritized.isEmpty()) return templates
+        val prioritizedIds = prioritized.mapTo(HashSet()) { it.id }
+        val remaining = templates.filter { it.id !in prioritizedIds }
+        return prioritized + remaining
+    }
+
+    private fun resolvePoseAnchor(
+        selectedPoseId: String?,
+        output: DirectorFrameOutput?
+    ): NormalizedAnchor = if (selectedPoseId != null && output != null) {
+        output.anchor
+    } else {
+        NormalizedAnchor()
+    }
+
+    private fun resolveIsPoseMatched(
+        selectedPoseId: String?,
+        output: DirectorFrameOutput?
+    ): Boolean = selectedPoseId != null &&
+        output != null &&
+        output.poseMatchScore >= POSE_MATCH_THRESHOLD
+
     private fun FilterParams.toLutRenderParams(): LutRenderParams = LutRenderParams(
         lutIntensity = lutIntensity,
         skinProtect = skinProtect,
@@ -587,6 +749,7 @@ class CameraViewModel(
         const val KEY_FLASH_MODE = "camera_flash_mode"
         const val KEY_EV_VALUE = "camera_ev_value"
         const val KEY_ZOOM_PRESET = "camera_zoom_preset"
+        const val KEY_AUTO_SHUTTER_MODE = "camera_auto_shutter_mode"
         const val KEY_IS_THEME_STUDIO_OPEN = "camera_is_theme_studio_open"
 
         const val TOAST_PHOTO_SAVED = "Đã lưu ảnh"
@@ -613,6 +776,7 @@ class CameraViewModel(
                         poseTemplateRepository = container.poseTemplateRepository,
                         themeRepository = container.atelierThemeRepository,
                         cameraController = container.createCameraController(),
+                        directorCoordinator = container.createDirectorCoordinator(),
                         filterThumbnailRenderer = container.filterThumbnailRenderer,
                         sampleBitmapLoader = {
                             withContext(Dispatchers.IO) {

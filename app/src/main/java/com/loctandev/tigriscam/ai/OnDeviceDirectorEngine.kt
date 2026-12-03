@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.os.Build
 import android.os.PowerManager
+import android.util.Log
 import java.io.Closeable
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -19,20 +20,23 @@ import kotlinx.coroutines.flow.asStateFlow
  * Frame cadence is throttled to `95ms` (~10.5 FPS) normally or `250ms` (~4 FPS) when device
  * thermal status reaches [PowerManager.THERMAL_STATUS_MODERATE] or higher (API 29+).
  */
-class OnDeviceDirectorEngine private constructor(
-    private val interpreter: TigrisDirectorInterpreter,
-    private val visionAnalyzer: VisionPerceptionAnalyzer,
-    private val poseTemplates: Map<String, CanonicalPoseTemplate>,
+class OnDeviceDirectorEngine internal constructor(
+    private val interpreterProvider: () -> TigrisDirectorInterpreter,
+    private val visionAnalyzerProvider: () -> VisionPerceptionAnalyzer,
+    private val poseTemplatesProvider: () -> Map<String, CanonicalPoseTemplate>,
     private val isThermallyThrottledProvider: () -> Boolean,
+    private val bitmapCopier: (Bitmap) -> Bitmap? = { bitmap ->
+        runCatching { bitmap.copy(Bitmap.Config.ARGB_8888, false) }.getOrNull()
+    },
     private val executor: ExecutorService =
         Executors.newSingleThreadExecutor { runnable ->
             Thread(runnable, "tigris-director-ai").apply { isDaemon = true }
         }
 ) : Closeable {
     constructor(context: Context) : this(
-        interpreter = TigrisDirectorInterpreter(context.applicationContext),
-        visionAnalyzer = MediaPipeVisionAnalyzer(context.applicationContext),
-        poseTemplates = loadBundledTaxonomy(context.applicationContext),
+        interpreterProvider = createInterpreterProvider(context.applicationContext),
+        visionAnalyzerProvider = createVisionAnalyzerProvider(context.applicationContext),
+        poseTemplatesProvider = createPoseTemplatesProvider(context.applicationContext),
         isThermallyThrottledProvider = createThermalProvider(context.applicationContext)
     )
 
@@ -42,8 +46,16 @@ class OnDeviceDirectorEngine private constructor(
     private val _output = MutableStateFlow<DirectorFrameOutput?>(null)
     val output: StateFlow<DirectorFrameOutput?> = _output.asStateFlow()
 
+    private val lifecycleLock = Any()
     private val isClosed = AtomicBoolean(false)
     private val isProcessing = AtomicBoolean(false)
+
+    @Volatile
+    private var initAttempted = false
+
+    private var interpreter: TigrisDirectorInterpreter? = null
+    private var visionAnalyzer: VisionPerceptionAnalyzer? = null
+    private var poseTemplates: Map<String, CanonicalPoseTemplate> = emptyMap()
 
     @Volatile
     private var lastSubmittedTimestampMs: Long = Long.MIN_VALUE
@@ -53,6 +65,14 @@ class OnDeviceDirectorEngine private constructor(
 
     @Volatile
     private var selectedPoseId: String? = null
+
+    init {
+        runCatching {
+            executor.execute {
+                ensureInitializedOnWorker()
+            }
+        }
+    }
 
     /** Sets the Smart Auto-Shutter operating mode. */
     fun setAutoShutterMode(mode: AutoShutterMode) {
@@ -115,8 +135,59 @@ class OnDeviceDirectorEngine private constructor(
     override fun close() {
         if (!isClosed.compareAndSet(false, true)) return
         executor.shutdown()
-        runCatching { visionAnalyzer.close() }
-        runCatching { interpreter.close() }
+        synchronized(lifecycleLock) {
+            runCatching { visionAnalyzer?.close() }
+            runCatching { interpreter?.close() }
+            visionAnalyzer = null
+            interpreter = null
+        }
+    }
+
+    private fun ensureInitializedOnWorker() {
+        if (isClosed.get() || initAttempted) return
+        initAttempted = true
+
+        val loadedTemplates = runCatching { poseTemplatesProvider() }
+            .onFailure { error ->
+                runCatching { Log.w(TAG, "Failed to load pose templates", error) }
+            }
+            .getOrDefault(emptyMap())
+
+        val loadedVision = if (!isClosed.get()) {
+            runCatching { visionAnalyzerProvider() }
+                .onFailure { error ->
+                    runCatching {
+                        Log.w(TAG, "Failed to initialize MediaPipe vision analyzer", error)
+                    }
+                }
+                .getOrNull()
+        } else {
+            null
+        }
+
+        val loadedInterpreter = if (!isClosed.get()) {
+            runCatching { interpreterProvider() }
+                .onFailure { error ->
+                    runCatching { Log.w(TAG, "Failed to initialize LiteRT interpreter", error) }
+                }
+                .getOrNull()
+        } else {
+            null
+        }
+
+        synchronized(lifecycleLock) {
+            if (isClosed.get()) {
+                runCatching { loadedVision?.close() }
+                runCatching { loadedInterpreter?.close() }
+                visionAnalyzer = null
+                interpreter = null
+                poseTemplates = emptyMap()
+            } else {
+                poseTemplates = loadedTemplates
+                visionAnalyzer = loadedVision
+                interpreter = loadedInterpreter
+            }
+        }
     }
 
     private fun processFrameOnWorker(
@@ -127,21 +198,44 @@ class OnDeviceDirectorEngine private constructor(
         timestampMs: Long,
         isThrottled: Boolean
     ) {
+        ensureInitializedOnWorker()
+        if (isClosed.get()) return
+        val activeInterpreter = interpreter ?: return
+
         val totalStartNs = System.nanoTime()
 
-        val perception = visionAnalyzer.analyze(bitmap224)
+        val perception = visionAnalyzer?.let { analyzer ->
+            val visionBitmap = bitmapCopier(bitmap224) ?: bitmap224
+            try {
+                runCatching { analyzer.analyze(visionBitmap) }
+                    .onFailure { error ->
+                        runCatching { Log.w(TAG, "Vision perception failed", error) }
+                    }
+                    .getOrNull()
+            } finally {
+                if (visionBitmap !== bitmap224 &&
+                    runCatching { !visionBitmap.isRecycled }.getOrDefault(false)
+                ) {
+                    runCatching { visionBitmap.recycle() }
+                }
+            }
+        } ?: MediaPipePerception()
         val subjectGroupCode = DirectorTaxonomy.inferSubjectGroupCode(perception.personCount)
         val shotScaleHint = DirectorShotScale.hintFromZoomRatio(zoomRatio)
 
         val rawOutput =
-            interpreter.infer(
-                bitmap224 = bitmap224,
-                pitchDeg = pitchDeg,
-                rollDeg = rollDeg,
-                zoomRatio = zoomRatio,
-                subjectGroupCode = subjectGroupCode,
-                shotScaleHint = shotScaleHint
-            )
+            runCatching {
+                activeInterpreter.infer(
+                    bitmap224 = bitmap224,
+                    pitchDeg = pitchDeg,
+                    rollDeg = rollDeg,
+                    zoomRatio = zoomRatio,
+                    subjectGroupCode = subjectGroupCode,
+                    shotScaleHint = shotScaleHint
+                )
+            }.onFailure { error ->
+                runCatching { Log.w(TAG, "Director inference failed", error) }
+            }.getOrNull() ?: return
 
         val smoothed =
             smoother.update(
@@ -210,7 +304,26 @@ class OnDeviceDirectorEngine private constructor(
     companion object {
         const val NORMAL_INTERVAL_MS = 95L
         const val THROTTLED_INTERVAL_MS = 250L
+        private const val TAG = "OnDeviceDirectorEngine"
         private const val TAXONOMY_ASSET_PATH = "ml/taxonomy_v1.json"
+
+        private fun createInterpreterProvider(
+            appContext: Context
+        ): () -> TigrisDirectorInterpreter = {
+            TigrisDirectorInterpreter(appContext)
+        }
+
+        private fun createVisionAnalyzerProvider(
+            appContext: Context
+        ): () -> VisionPerceptionAnalyzer = {
+            MediaPipeVisionAnalyzer(appContext)
+        }
+
+        private fun createPoseTemplatesProvider(
+            appContext: Context
+        ): () -> Map<String, CanonicalPoseTemplate> = {
+            loadBundledTaxonomy(appContext)
+        }
 
         private fun computeAiFps(previousTimestampMs: Long, currentTimestampMs: Long): Float {
             if (previousTimestampMs == Long.MIN_VALUE) return 0f

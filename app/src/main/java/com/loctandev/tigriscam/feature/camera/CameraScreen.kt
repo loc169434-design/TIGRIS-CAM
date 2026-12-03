@@ -14,10 +14,12 @@ import android.util.Size
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,6 +39,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -46,6 +49,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -61,6 +65,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -77,10 +82,12 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowInfoTracker
 import com.loctandev.tigriscam.R
+import com.loctandev.tigriscam.ai.AutoShutterMode
 import com.loctandev.tigriscam.camera.CameraFlashMode
 import com.loctandev.tigriscam.camera.CameraZoomPreset
 import com.loctandev.tigriscam.camera.TigrisCameraController
 import com.loctandev.tigriscam.gl.GlCameraPreview
+import com.loctandev.tigriscam.ui.component.AiTelemetryDebugSheet
 import com.loctandev.tigriscam.ui.component.ChamferedButton
 import com.loctandev.tigriscam.ui.component.ChamferedButtonStyle
 import com.loctandev.tigriscam.ui.component.ChamferedDivider
@@ -90,6 +97,7 @@ import com.loctandev.tigriscam.ui.component.FocusExposureMarker
 import com.loctandev.tigriscam.ui.component.FriendlyToast
 import com.loctandev.tigriscam.ui.component.LevelIndicator
 import com.loctandev.tigriscam.ui.component.ModeTabs
+import com.loctandev.tigriscam.ui.component.PitchGuidancePill
 import com.loctandev.tigriscam.ui.component.ThumbnailTile
 import com.loctandev.tigriscam.ui.component.TigerShutterButton
 import com.loctandev.tigriscam.ui.component.TigrisIconButton
@@ -240,6 +248,23 @@ private fun CameraWorkspace(
     var captureFlashCounter by remember { mutableIntStateOf(0) }
     var showCaptureFlash by remember { mutableStateOf(false) }
     var wasLevel by remember { mutableStateOf(false) }
+    var wasPoseMatched by remember { mutableStateOf(false) }
+    var wasAutoShutterFired by remember { mutableStateOf(false) }
+
+    val latestOnIntent by rememberUpdatedState(onIntent)
+    DisposableEffect(cameraController) {
+        cameraController.setFrameAnalyzer { bitmap224, timestampMs ->
+            latestOnIntent(
+                CameraIntent.AnalyzeCameraFrame(
+                    bitmap224 = bitmap224,
+                    timestampMs = timestampMs
+                )
+            )
+        }
+        onDispose {
+            cameraController.setFrameAnalyzer(null)
+        }
+    }
 
     LaunchedEffect(focusPoint, focusInteractionCounter) {
         if (focusPoint != null) {
@@ -262,6 +287,21 @@ private fun CameraWorkspace(
             hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         }
         wasLevel = currentlyLevel
+    }
+
+    LaunchedEffect(uiState.isPoseMatched, hapticsEnabled) {
+        if (uiState.isPoseMatched && !wasPoseMatched && hapticsEnabled) {
+            hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        }
+        wasPoseMatched = uiState.isPoseMatched
+    }
+
+    LaunchedEffect(uiState.autoShutterStatus.isTriggerFired) {
+        val isFired = uiState.autoShutterStatus.isTriggerFired
+        if (isFired && !wasAutoShutterFired) {
+            captureFlashCounter += 1
+        }
+        wasAutoShutterFired = isFired
     }
 
     val onShutterClick = {
@@ -386,6 +426,10 @@ private fun BoxScope.ViewfinderOverlayLayer(
 
     PoseOutlineOverlay(
         outline = uiState.selectedPoseOutline,
+        heightFraction = uiState.poseAnchor.h,
+        anchorCx = uiState.poseAnchor.cx,
+        anchorCy = uiState.poseAnchor.cy,
+        isMatched = uiState.isPoseMatched,
         modifier = Modifier.fillMaxSize()
     )
 
@@ -417,12 +461,25 @@ private fun BoxScope.ViewfinderOverlayLayer(
     CameraTopBar(
         flashMode = uiState.flashMode,
         isGridVisible = uiState.isGridVisible,
+        isAutoShutterEnabled = uiState.autoShutterMode != AutoShutterMode.OFF,
         applyTopInsetPadding = applyTopInsetPadding,
         onCycleFlash = { onIntent(CameraIntent.CycleFlash) },
         onToggleGrid = { onIntent(CameraIntent.ToggleGrid) },
+        onToggleAutoShutter = { onIntent(CameraIntent.ToggleAutoShutter) },
         onOpenStyle = { onIntent(CameraIntent.OpenThemeStudio) },
+        onOpenAiDebug = { onIntent(CameraIntent.OpenAiDebug) },
         modifier = Modifier.align(Alignment.TopCenter)
     )
+
+    if (uiState.directorOutput != null && uiState.toast == null) {
+        PitchGuidancePill(
+            deltaPitchDeg = uiState.aiDeltaPitchDeg,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .let { base -> if (applyTopInsetPadding) base.statusBarsPadding() else base }
+                .padding(top = 68.dp, start = 24.dp, end = 24.dp)
+        )
+    }
 
     FriendlyToast(
         message = uiState.toast?.message,
@@ -431,7 +488,7 @@ private fun BoxScope.ViewfinderOverlayLayer(
         modifier = Modifier
             .align(Alignment.TopCenter)
             .let { base -> if (applyTopInsetPadding) base.statusBarsPadding() else base }
-            .padding(top = 64.dp, start = 24.dp, end = 24.dp)
+            .padding(top = 68.dp, start = 24.dp, end = 24.dp)
     )
 
     ZoomPresetRow(
@@ -442,16 +499,31 @@ private fun BoxScope.ViewfinderOverlayLayer(
             .align(Alignment.BottomCenter)
             .padding(bottom = 12.dp)
     )
+
+    if (uiState.isAiDebugOpen) {
+        AiTelemetryDebugSheet(
+            output = uiState.directorOutput,
+            autoShutterStatus = uiState.autoShutterStatus,
+            onDismiss = { onIntent(CameraIntent.CloseAiDebug) },
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .let { base -> if (applyTopInsetPadding) base.statusBarsPadding() else base }
+                .padding(top = 68.dp, start = 16.dp, end = 16.dp, bottom = 16.dp)
+        )
+    }
 }
 
 @Composable
 private fun CameraTopBar(
     flashMode: CameraFlashMode,
     isGridVisible: Boolean,
+    isAutoShutterEnabled: Boolean,
     applyTopInsetPadding: Boolean,
     onCycleFlash: () -> Unit,
     onToggleGrid: () -> Unit,
+    onToggleAutoShutter: () -> Unit,
     onOpenStyle: () -> Unit,
+    onOpenAiDebug: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val palette = AtelierTheme.palette
@@ -464,6 +536,11 @@ private fun CameraTopBar(
         CameraFlashMode.OFF -> R.string.accessibility_flash_off
         CameraFlashMode.AUTO -> R.string.accessibility_flash_auto
         CameraFlashMode.ON -> R.string.accessibility_flash_on
+    }
+    val autoShutterDescriptionRes = if (isAutoShutterEnabled) {
+        R.string.accessibility_auto_shutter_on
+    } else {
+        R.string.accessibility_auto_shutter_off
     }
 
     val topGradient = Brush.verticalGradient(
@@ -497,9 +574,50 @@ private fun CameraTopBar(
         )
 
         TigrisIconButton(
-            iconRes = R.drawable.ic_style,
-            contentDescription = stringResource(id = R.string.accessibility_open_style),
-            onClick = onOpenStyle
+            iconRes = R.drawable.ic_auto_shutter,
+            contentDescription = stringResource(id = autoShutterDescriptionRes),
+            onClick = onToggleAutoShutter,
+            selected = isAutoShutterEnabled
+        )
+
+        StyleTopBarButton(
+            onClick = onOpenStyle,
+            onLongPress = onOpenAiDebug
+        )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun StyleTopBarButton(onClick: () -> Unit, onLongPress: () -> Unit) {
+    val hapticsEnabled = AtelierTheme.config.hapticsEnabled
+    val hapticFeedback = LocalHapticFeedback.current
+    val clickLabel = stringResource(id = R.string.accessibility_open_style)
+    val longClickLabel = stringResource(id = R.string.accessibility_open_ai_debug)
+
+    Box(
+        modifier = Modifier
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .clip(ChamferedShape)
+            .combinedClickable(
+                role = Role.Button,
+                onClickLabel = clickLabel,
+                onLongClickLabel = longClickLabel,
+                onLongClick = {
+                    if (hapticsEnabled) {
+                        hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                    }
+                    onLongPress()
+                },
+                onClick = onClick
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            painter = painterResource(id = R.drawable.ic_style),
+            contentDescription = clickLabel,
+            tint = Color.White,
+            modifier = Modifier.size(24.dp)
         )
     }
 }
@@ -624,6 +742,7 @@ private fun CameraBottomPanel(
 
         when (uiState.bottomMode) {
             CameraBottomMode.POSE -> {
+                val displayedPoses = uiState.orderedPoseTemplates.ifEmpty { uiState.poseTemplates }
                 LazyRow(
                     modifier = Modifier.fillMaxWidth(),
                     contentPadding = PaddingValues(horizontal = 16.dp),
@@ -639,7 +758,7 @@ private fun CameraBottomPanel(
                             darkBackdrop = true
                         )
                     }
-                    items(items = uiState.poseTemplates, key = { it.id }) { template ->
+                    items(items = displayedPoses, key = { it.id }) { template ->
                         ThumbnailTile(
                             image = uiState.poseThumbnails[template.id],
                             label = template.displayName,
@@ -647,7 +766,8 @@ private fun CameraBottomPanel(
                             onClick = { onIntent(CameraIntent.SelectPose(template.id)) },
                             placeholderIconRes = R.drawable.ic_pose,
                             imageTint = Color.White,
-                            darkBackdrop = true
+                            darkBackdrop = true,
+                            isAiRecommended = template.id in uiState.aiRecommendedPoseIds
                         )
                     }
                 }
@@ -665,7 +785,8 @@ private fun CameraBottomPanel(
                             label = pack.displayName,
                             selected = pack.id == uiState.selectedPackId,
                             onClick = { onIntent(CameraIntent.SelectFilter(pack.id)) },
-                            placeholderIconRes = R.drawable.ic_filter
+                            placeholderIconRes = R.drawable.ic_filter,
+                            isAiRecommended = pack.id == uiState.aiRecommendedFilterId
                         )
                     }
                 }
@@ -694,6 +815,8 @@ private fun CameraBottomPanel(
                 onClick = onShutterClick,
                 enabled = uiState.isCameraReady && !uiState.isCapturing,
                 isCapturing = uiState.isCapturing,
+                isLockedOnTarget = uiState.isPoseMatched,
+                countdownSeconds = uiState.autoShutterStatus.countdownNumber,
                 size = SHUTTER_BUTTON_SIZE
             )
 

@@ -11,6 +11,14 @@ import androidx.compose.ui.graphics.colorspace.ColorSpaces
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.SavedStateHandle
 import com.loctandev.tigriscam.R
+import com.loctandev.tigriscam.ai.AutoShutterMode
+import com.loctandev.tigriscam.ai.AutoShutterStatus
+import com.loctandev.tigriscam.ai.AutoShutterStep
+import com.loctandev.tigriscam.ai.AutoShutterTriggerReason
+import com.loctandev.tigriscam.ai.DirectorFrameOutput
+import com.loctandev.tigriscam.ai.DirectorShotScale
+import com.loctandev.tigriscam.ai.MediaPipePerception
+import com.loctandev.tigriscam.ai.NormalizedAnchor
 import com.loctandev.tigriscam.camera.CameraControlState
 import com.loctandev.tigriscam.camera.CameraFlashMode
 import com.loctandev.tigriscam.camera.CameraLensFacing
@@ -100,6 +108,27 @@ class CameraViewModelTest {
         category = PoseCategory.HIM,
         displayName = "Ngồi bậc thềm",
         assetPath = "poses/him_sitting_steps.png"
+    )
+
+    private val lookBackPose = PoseTemplate(
+        id = "her_look_back",
+        category = PoseCategory.HER,
+        displayName = "Quay đầu nhìn",
+        assetPath = "poses/her_look_back.png"
+    )
+
+    private val cafeChinRestPose = PoseTemplate(
+        id = "her_cafe_chin_rest",
+        category = PoseCategory.HER,
+        displayName = "Chống cằm bàn cafe",
+        assetPath = "poses/her_cafe_chin_rest.png"
+    )
+
+    private val duoHoldingPose = PoseTemplate(
+        id = "duo_holding_hands",
+        category = PoseCategory.DUO,
+        displayName = "Nắm tay dạo phố",
+        assetPath = "poses/duo_holding_hands.png"
     )
 
     @Before
@@ -506,6 +535,353 @@ class CameraViewModelTest {
         )
     }
 
+    @Test
+    fun directorOutput_top3Poses_reordersWithoutOverridingManualPoseSelection() = runTest {
+        val allPoses = listOf(
+            standingPose,
+            sittingPose,
+            lookBackPose,
+            cafeChinRestPose,
+            duoHoldingPose
+        )
+        val fakePoseRepo = FakePoseTemplateRepository(allPoses)
+        val fakeDirector = FakeDirectorCoordinator()
+        val viewModel = createViewModel(
+            poseTemplateRepository = fakePoseRepo,
+            directorCoordinator = fakeDirector
+        )
+        advanceUntilIdle()
+
+        viewModel.handleIntent(CameraIntent.SelectPose(standingPose.id))
+        advanceUntilIdle()
+        assertEquals(standingPose.id, viewModel.uiState.value.selectedPoseId)
+        assertEquals(standingPose.id, fakeDirector.lastSelectedPoseId)
+
+        fakeDirector.emitOutput(
+            sampleDirectorOutput(
+                topPoseIds = listOf(duoHoldingPose.id, cafeChinRestPose.id, lookBackPose.id),
+                recommendedFilterId = "tiger_gold_200",
+                deltaPitchDeg = -6.2f
+            )
+        )
+        runCurrent()
+
+        assertEquals(
+            listOf(
+                duoHoldingPose.id,
+                cafeChinRestPose.id,
+                lookBackPose.id,
+                standingPose.id,
+                sittingPose.id
+            ),
+            viewModel.uiState.value.orderedPoseTemplates.map { it.id }
+        )
+        assertEquals(
+            setOf(duoHoldingPose.id, cafeChinRestPose.id, lookBackPose.id),
+            viewModel.uiState.value.aiRecommendedPoseIds
+        )
+        assertEquals("tiger_gold_200", viewModel.uiState.value.aiRecommendedFilterId)
+        assertEquals(-6.2f, viewModel.uiState.value.aiDeltaPitchDeg, 0.001f)
+        assertEquals(standingPose.id, viewModel.uiState.value.selectedPoseId)
+    }
+
+    @Test
+    fun directorOutput_poseAnchorAndMatchScore_updatesOverlayStateOnlyWhenPoseSelected() = runTest {
+        val fakeDirector = FakeDirectorCoordinator()
+        val viewModel = createViewModel(directorCoordinator = fakeDirector)
+        advanceUntilIdle()
+
+        val predictedAnchor = NormalizedAnchor(cx = 0.62f, cy = 0.48f, h = 0.74f)
+        fakeDirector.emitOutput(
+            sampleDirectorOutput(
+                anchor = predictedAnchor,
+                poseMatchScore = 0.92f
+            )
+        )
+        runCurrent()
+
+        // No pose selected -> fallback to default center anchor and unmatched
+        assertEquals(NormalizedAnchor(), viewModel.uiState.value.poseAnchor)
+        assertFalse(viewModel.uiState.value.isPoseMatched)
+
+        // Selecting a pose applies AI anchor & score >= 0.88f
+        viewModel.handleIntent(CameraIntent.SelectPose(standingPose.id))
+        runCurrent()
+        assertEquals(predictedAnchor, viewModel.uiState.value.poseAnchor)
+        assertTrue(viewModel.uiState.value.isPoseMatched)
+
+        // Below threshold -> unmatched while retaining live anchor
+        fakeDirector.emitOutput(
+            sampleDirectorOutput(
+                anchor = NormalizedAnchor(cx = 0.55f, cy = 0.51f, h = 0.68f),
+                poseMatchScore = 0.879f
+            )
+        )
+        runCurrent()
+        assertEquals(
+            NormalizedAnchor(cx = 0.55f, cy = 0.51f, h = 0.68f),
+            viewModel.uiState.value.poseAnchor
+        )
+        assertFalse(viewModel.uiState.value.isPoseMatched)
+
+        // Exact threshold 0.88f -> matched
+        fakeDirector.emitOutput(
+            sampleDirectorOutput(
+                anchor = predictedAnchor,
+                poseMatchScore = 0.88f
+            )
+        )
+        runCurrent()
+        assertTrue(viewModel.uiState.value.isPoseMatched)
+
+        // Clearing pose resets anchor & match state
+        viewModel.handleIntent(CameraIntent.SelectPose(null))
+        runCurrent()
+        assertEquals(NormalizedAnchor(), viewModel.uiState.value.poseAnchor)
+        assertFalse(viewModel.uiState.value.isPoseMatched)
+    }
+
+    @Test
+    fun toggleAutoShutter_whenToggled_persistsSavedStateAndUpdatesCoordinator() = runTest {
+        val savedStateHandle = SavedStateHandle()
+        val fakeDirector = FakeDirectorCoordinator()
+        val viewModel = createViewModel(
+            savedStateHandle = savedStateHandle,
+            directorCoordinator = fakeDirector
+        )
+        advanceUntilIdle()
+
+        assertEquals(AutoShutterMode.OFF, viewModel.uiState.value.autoShutterMode)
+        assertEquals(AutoShutterMode.OFF, fakeDirector.lastAutoShutterMode)
+
+        viewModel.handleIntent(CameraIntent.ToggleAutoShutter)
+        assertEquals(AutoShutterMode.POSE_OR_PALM, viewModel.uiState.value.autoShutterMode)
+        assertEquals(AutoShutterMode.POSE_OR_PALM, fakeDirector.lastAutoShutterMode)
+        assertEquals(
+            AutoShutterMode.POSE_OR_PALM.name,
+            savedStateHandle.get<String>(CameraViewModel.KEY_AUTO_SHUTTER_MODE)
+        )
+
+        viewModel.handleIntent(CameraIntent.ToggleAutoShutter)
+        assertEquals(AutoShutterMode.OFF, viewModel.uiState.value.autoShutterMode)
+        assertEquals(AutoShutterMode.OFF, fakeDirector.lastAutoShutterMode)
+        assertEquals(
+            AutoShutterMode.OFF.name,
+            savedStateHandle.get<String>(CameraViewModel.KEY_AUTO_SHUTTER_MODE)
+        )
+
+        val restoredViewModel = createViewModel(
+            savedStateHandle = SavedStateHandle(
+                mapOf(CameraViewModel.KEY_AUTO_SHUTTER_MODE to AutoShutterMode.POSE_OR_PALM.name)
+            ),
+            directorCoordinator = fakeDirector
+        )
+        advanceUntilIdle()
+        assertEquals(AutoShutterMode.POSE_OR_PALM, restoredViewModel.uiState.value.autoShutterMode)
+        assertEquals(AutoShutterMode.POSE_OR_PALM, fakeDirector.lastAutoShutterMode)
+    }
+
+    @Test
+    fun autoShutter_whenFireTransitionsFalseToTrue_capturesOnceAndRespectsCooldown() = runTest {
+        val fakeController = FakeTigrisCameraController()
+        val fakeDirector = FakeDirectorCoordinator()
+        val stubUri = createStubUri()
+        fakeController.nextCaptureResult = Result.success(
+            SavedPhotoResult(
+                uri = stubUri,
+                displayName = "TIGRIS_AUTO_001.jpg",
+                width = 4000,
+                height = 3000
+            )
+        )
+
+        val viewModel = createViewModel(
+            cameraController = fakeController,
+            directorCoordinator = fakeDirector
+        )
+        advanceUntilIdle()
+        viewModel.handleIntent(CameraIntent.ToggleAutoShutter)
+
+        fakeDirector.emitOutput(
+            sampleDirectorOutput(
+                autoShutterStatus = AutoShutterStatus(
+                    mode = AutoShutterMode.POSE_OR_PALM,
+                    step = AutoShutterStep.COUNTDOWN_1,
+                    countdownNumber = 1,
+                    triggerReason = AutoShutterTriggerReason.POSE_MATCH
+                )
+            )
+        )
+        runCurrent()
+        assertEquals(0, fakeController.captureCount)
+        assertEquals(1, viewModel.uiState.value.autoShutterStatus.countdownNumber)
+
+        // First FIRE transition -> captures once
+        fakeDirector.emitOutput(
+            sampleDirectorOutput(
+                autoShutterStatus = AutoShutterStatus(
+                    mode = AutoShutterMode.POSE_OR_PALM,
+                    step = AutoShutterStep.FIRE,
+                    triggerReason = AutoShutterTriggerReason.POSE_MATCH
+                )
+            )
+        )
+        runCurrent()
+        assertEquals(1, fakeController.captureCount)
+
+        // Repeated FIRE without false->true transition does not capture again
+        fakeDirector.emitOutput(
+            sampleDirectorOutput(
+                timestampMs = 1_100L,
+                autoShutterStatus = AutoShutterStatus(
+                    mode = AutoShutterMode.POSE_OR_PALM,
+                    step = AutoShutterStep.FIRE,
+                    triggerReason = AutoShutterTriggerReason.POSE_MATCH
+                )
+            )
+        )
+        runCurrent()
+        assertEquals(1, fakeController.captureCount)
+
+        // Cooldown resets edge trigger
+        fakeDirector.emitOutput(
+            sampleDirectorOutput(
+                timestampMs = 1_200L,
+                autoShutterStatus = AutoShutterStatus(
+                    mode = AutoShutterMode.POSE_OR_PALM,
+                    step = AutoShutterStep.COOLDOWN,
+                    remainingCooldownMs = 2000L
+                )
+            )
+        )
+        runCurrent()
+        assertEquals(1, fakeController.captureCount)
+
+        // While already capturing, FIRE does not trigger overlapping capture
+        fakeController.setCapturing(true)
+        fakeDirector.emitOutput(
+            sampleDirectorOutput(
+                timestampMs = 4_000L,
+                autoShutterStatus = AutoShutterStatus(
+                    mode = AutoShutterMode.POSE_OR_PALM,
+                    step = AutoShutterStep.FIRE,
+                    triggerReason = AutoShutterTriggerReason.OPEN_PALM
+                )
+            )
+        )
+        runCurrent()
+        assertEquals(1, fakeController.captureCount)
+
+        // After cooldown and capture idle, next FIRE triggers capture once more
+        fakeController.setCapturing(false)
+        fakeDirector.emitOutput(
+            sampleDirectorOutput(
+                timestampMs = 4_100L,
+                autoShutterStatus = AutoShutterStatus(
+                    mode = AutoShutterMode.POSE_OR_PALM,
+                    step = AutoShutterStep.COOLDOWN,
+                    remainingCooldownMs = 2000L
+                )
+            )
+        )
+        runCurrent()
+        fakeDirector.emitOutput(
+            sampleDirectorOutput(
+                timestampMs = 7_000L,
+                autoShutterStatus = AutoShutterStatus(
+                    mode = AutoShutterMode.POSE_OR_PALM,
+                    step = AutoShutterStep.FIRE,
+                    triggerReason = AutoShutterTriggerReason.OPEN_PALM
+                )
+            )
+        )
+        runCurrent()
+        assertEquals(2, fakeController.captureCount)
+    }
+
+    @Test
+    fun aiDebugSheet_openAndCloseIntents_toggleIsAiDebugOpen() = runTest {
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+
+        assertFalse(viewModel.uiState.value.isAiDebugOpen)
+
+        viewModel.handleIntent(CameraIntent.OpenAiDebug)
+        assertTrue(viewModel.uiState.value.isAiDebugOpen)
+
+        viewModel.handleIntent(CameraIntent.CloseAiDebug)
+        assertFalse(viewModel.uiState.value.isAiDebugOpen)
+    }
+
+    @Test
+    fun analyzeCameraFrame_withTelemetry_forwardsBitmapAndSensorStateToCoordinator() = runTest {
+        val fakeDirector = FakeDirectorCoordinator()
+        val viewModel = createViewModel(directorCoordinator = fakeDirector)
+        advanceUntilIdle()
+
+        viewModel.handleIntent(
+            CameraIntent.UpdateSensorAngles(pitchDegrees = 8.5f, rollDegrees = -1.2f)
+        )
+        viewModel.handleIntent(CameraIntent.SelectZoomPreset(CameraZoomPreset.TELEPHOTO))
+        runCurrent()
+
+        val stubBitmap = allocateStubInstance(Bitmap::class.java)
+        viewModel.handleIntent(
+            CameraIntent.AnalyzeCameraFrame(bitmap224 = stubBitmap, timestampMs = 12345L)
+        )
+
+        assertSame(stubBitmap, fakeDirector.lastAnalyzedBitmap)
+        assertEquals(8.5f, fakeDirector.lastPitchDeg ?: 0f, 0.001f)
+        assertEquals(-1.2f, fakeDirector.lastRollDeg ?: 0f, 0.001f)
+        assertEquals(2.0f, fakeDirector.lastZoomRatio ?: 0f, 0.001f)
+        assertEquals(12345L, fakeDirector.lastTimestampMs)
+    }
+
+    @Test
+    fun onCleared_whenViewModelCleared_closesDirectorCoordinator() = runTest {
+        val fakeDirector = FakeDirectorCoordinator()
+        val viewModel = createViewModel(directorCoordinator = fakeDirector)
+        advanceUntilIdle()
+
+        assertFalse(fakeDirector.isClosed)
+        val onClearedMethod = CameraViewModel::class.java.getDeclaredMethod("onCleared")
+        onClearedMethod.isAccessible = true
+        onClearedMethod.invoke(viewModel)
+
+        assertTrue(fakeDirector.isClosed)
+    }
+
+    private fun sampleDirectorOutput(
+        timestampMs: Long = 1_000L,
+        topPoseIds: List<String> = listOf(standingPose.id, sittingPose.id),
+        recommendedFilterId: String = "original",
+        deltaPitchDeg: Float = 0f,
+        anchor: NormalizedAnchor = NormalizedAnchor(),
+        poseMatchScore: Float = 0f,
+        autoShutterStatus: AutoShutterStatus = AutoShutterStatus()
+    ): DirectorFrameOutput = DirectorFrameOutput(
+        timestampMs = timestampMs,
+        topSceneId = "cafe_table",
+        topSceneScore = 0.82f,
+        sceneScores = List(12) { 0.08f },
+        shotScale = DirectorShotScale.HALF_BODY,
+        shotScaleScore = 0.90f,
+        topPoseIds = topPoseIds,
+        topPoseScores = List(topPoseIds.size) { 0.7f },
+        recommendedFilterId = recommendedFilterId,
+        recommendedFilterScore = 0.75f,
+        deltaPitchDeg = deltaPitchDeg,
+        deltaRollDeg = 0f,
+        deltaZoomLog2 = 0f,
+        anchor = anchor,
+        poseMatchScore = poseMatchScore,
+        perception = MediaPipePerception(personCount = 1),
+        autoShutterStatus = autoShutterStatus,
+        inferenceLatencyMs = 4.2f,
+        aiFps = 10.5f,
+        isThrottled = false
+    )
+
     private fun createViewModel(
         savedStateHandle: SavedStateHandle = SavedStateHandle(),
         filterRepository: FilterRepository = FakeFilterRepository(listOf(originalPack)),
@@ -513,13 +889,15 @@ class CameraViewModelTest {
             listOf(standingPose, sittingPose)
         ),
         themeRepository: AtelierThemeRepository = FakeAtelierThemeRepository(),
-        cameraController: TigrisCameraController = FakeTigrisCameraController()
+        cameraController: TigrisCameraController = FakeTigrisCameraController(),
+        directorCoordinator: DirectorCoordinator = FakeDirectorCoordinator()
     ): CameraViewModel = CameraViewModel(
         savedStateHandle = savedStateHandle,
         filterRepository = filterRepository,
         poseTemplateRepository = poseTemplateRepository,
         themeRepository = themeRepository,
         cameraController = cameraController,
+        directorCoordinator = directorCoordinator,
         computeDispatcher = testDispatcher
     )
 
@@ -603,6 +981,50 @@ class CameraViewModelTest {
         }
     }
 
+    private class FakeDirectorCoordinator : DirectorCoordinator {
+        private val _output = MutableStateFlow<DirectorFrameOutput?>(null)
+        override val output: StateFlow<DirectorFrameOutput?> = _output.asStateFlow()
+
+        var lastAutoShutterMode: AutoShutterMode? = null
+        var lastSelectedPoseId: String? = null
+        var lastAnalyzedBitmap: Bitmap? = null
+        var lastPitchDeg: Float? = null
+        var lastRollDeg: Float? = null
+        var lastZoomRatio: Float? = null
+        var lastTimestampMs: Long? = null
+        var isClosed: Boolean = false
+
+        fun emitOutput(value: DirectorFrameOutput?) {
+            _output.value = value
+        }
+
+        override fun setAutoShutterMode(mode: AutoShutterMode) {
+            lastAutoShutterMode = mode
+        }
+
+        override fun setSelectedPoseId(poseId: String?) {
+            lastSelectedPoseId = poseId
+        }
+
+        override fun analyzeFrame(
+            bitmap224: Bitmap,
+            pitchDeg: Float,
+            rollDeg: Float,
+            zoomRatio: Float,
+            timestampMs: Long
+        ) {
+            lastAnalyzedBitmap = bitmap224
+            lastPitchDeg = pitchDeg
+            lastRollDeg = rollDeg
+            lastZoomRatio = zoomRatio
+            lastTimestampMs = timestampMs
+        }
+
+        override fun close() {
+            isClosed = true
+        }
+    }
+
     private class FakeTigrisCameraController : TigrisCameraController {
         private val _controlState = MutableStateFlow(CameraControlState())
         override val controlState: StateFlow<CameraControlState> = _controlState.asStateFlow()
@@ -612,11 +1034,16 @@ class CameraViewModelTest {
         var lastSetLutPackId: String? = null
         var lastSetLutParams: LutRenderParams? = null
         var lastExposureEv: Float? = null
+        var captureCount: Int = 0
         var nextCaptureResult: Result<SavedPhotoResult> =
             Result.failure(IllegalStateException("Not configured"))
 
         fun markCameraReady() {
             _controlState.update { it.copy(isCameraReady = true) }
+        }
+
+        fun setCapturing(capturing: Boolean) {
+            _controlState.update { it.copy(isCapturing = capturing) }
         }
 
         fun emitControllerError(message: String?) {
@@ -691,7 +1118,10 @@ class CameraViewModelTest {
             }
         }
 
-        override suspend fun capturePhoto(): Result<SavedPhotoResult> = nextCaptureResult
+        override suspend fun capturePhoto(): Result<SavedPhotoResult> {
+            captureCount += 1
+            return nextCaptureResult
+        }
     }
 
     private companion object {

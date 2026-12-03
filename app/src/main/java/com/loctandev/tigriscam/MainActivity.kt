@@ -4,6 +4,7 @@ import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -48,6 +49,13 @@ class MainActivity : ComponentActivity() {
             var backProgress by remember { mutableFloatStateOf(0f) }
 
             TIGRISCAMTheme(themeConfig = themeConfig) {
+                BackHandler(
+                    enabled =
+                        cameraUiState.isAiDebugOpen && !cameraUiState.isThemeStudioOpen
+                ) {
+                    cameraViewModel.handleIntent(CameraIntent.CloseAiDebug)
+                }
+
                 PredictiveBackHandler(enabled = cameraUiState.isThemeStudioOpen) { progress ->
                     try {
                         progress.collect { backEvent ->
