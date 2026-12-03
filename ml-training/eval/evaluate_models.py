@@ -1,4 +1,4 @@
-"""Evaluate Naive, Linear Probe, and TigrisDirectorNet with 1000-bootstrap 95% CIs, slices, and plots."""
+"""Evaluate Naive, Linear Probe, and TigrisDirectorNet (v1 vs v2) with 1000-bootstrap 95% CIs, slices, and plots."""
 
 from __future__ import annotations
 
@@ -31,7 +31,8 @@ from train.baselines import LinearProbeBaseline, NaiveBaseline
 from train.dataset import DEFAULT_DATA_DIR, DirectorDataset, load_splits_manifests
 from train.train_mps import BEST_CHECKPOINT_FILENAME, DEFAULT_CHECKPOINT_DIR, resolve_device
 
-DEFAULT_ARTIFACTS_DIR = Path("/Users/loc.nguyen2/AndroidStudioProjects/TIGRISCAM/ml-training/artifacts")
+DEFAULT_ARTIFACTS_DIR = Path(__file__).resolve().parents[1] / "artifacts"
+V1_BASELINE_CHECKPOINT_FILENAME = "best_director_v1_baseline.pt"
 DEFAULT_BOOTSTRAP_ITERS = 1000
 SUBJECT_GROUP_NAMES: tuple[str, ...] = ("HER", "HIM", "DUO", "CREW")
 
@@ -42,6 +43,7 @@ class EvalConfig:
 
     data_dir: Path = DEFAULT_DATA_DIR
     checkpoint: Path = DEFAULT_CHECKPOINT_DIR / BEST_CHECKPOINT_FILENAME
+    checkpoint_v1: Path | None = None
     artifacts_dir: Path = DEFAULT_ARTIFACTS_DIR
     pretrained_linear_probe: bool = True
     n_bootstrap: int = DEFAULT_BOOTSTRAP_ITERS
@@ -101,7 +103,18 @@ def _extract_ground_truth(records: Sequence[dict[str, Any]]) -> dict[str, np.nda
         "filter_index": np.asarray([int(r["filter_index"]) for r in records], dtype=np.int64),
         "camera_reg_target": np.asarray([r["camera_reg_target"] for r in records], dtype=np.float32),
         "roll_deg": roll_deg,
+        "source_dataset": np.asarray(
+            [str(r.get("source_dataset", "unknown")) for r in records], dtype=object
+        ),
     }
+
+
+def _subset_gt(gt: dict[str, np.ndarray], mask: np.ndarray) -> dict[str, np.ndarray]:
+    return {key: arr[mask] for key, arr in gt.items()}
+
+
+def _subset_preds(preds: dict[str, np.ndarray], mask: np.ndarray) -> dict[str, np.ndarray]:
+    return {key: arr[mask] for key, arr in preds.items()}
 
 
 def compute_metrics_with_bootstrap(
@@ -228,7 +241,7 @@ def compute_slice_analysis(
     gt: dict[str, np.ndarray],
     preds: dict[str, np.ndarray],
 ) -> dict[str, dict[str, dict[str, Any]]]:
-    """Compute performance slices across shot_scale, roll tilt, and subject_group."""
+    """Compute performance slices across shot_scale, roll tilt, subject_group, and source_dataset."""
     shot_scale_slices = {
         name: _compute_slice_summary(gt, preds, gt["shot_scale_index"] == idx)
         for idx, name in enumerate(SHOT_SCALE_CLASSES)
@@ -245,11 +258,19 @@ def compute_slice_analysis(
         for idx, name in enumerate(SUBJECT_GROUP_NAMES)
     }
 
-    return {
+    result: dict[str, dict[str, dict[str, Any]]] = {
         "shot_scale": shot_scale_slices,
         "roll_tilt": roll_slices,
         "subject_group": subject_slices,
     }
+    if "source_dataset" in gt:
+        src_arr = gt["source_dataset"]
+        unique_sources = sorted({str(s) for s in src_arr.tolist()})
+        result["source_dataset"] = {
+            src_name: _compute_slice_summary(gt, preds, src_arr == src_name)
+            for src_name in unique_sources
+        }
+    return result
 
 
 def predict_director_net(
@@ -355,7 +376,13 @@ def _plot_angle_residuals(
         (axes[1, 0], zoom_res, "Delta Zoom Residuals (Pred - GT)", "log2"),
     ):
         mae = float(np.mean(np.abs(residuals)))
-        ax.hist(residuals, bins=min(25, max(8, len(residuals) // 3)), color="#2E7D9B", alpha=0.85, edgecolor="white")
+        ax.hist(
+            residuals,
+            bins=min(25, max(8, len(residuals) // 3)),
+            color="#2E7D9B",
+            alpha=0.85,
+            edgecolor="white",
+        )
         ax.axvline(0.0, color="#D95F02", linestyle="--", linewidth=1.4, label="Zero Error")
         ax.set_title(f"{title}\nMAE = {mae:.3f} {unit}")
         ax.set_xlabel(f"Residual ({unit})")
@@ -363,13 +390,21 @@ def _plot_angle_residuals(
         ax.legend(fontsize=8)
 
     ax_bar = axes[1, 1]
-    model_keys = ("naive", "linear_probe", "tigris_director_net")
-    model_labels = ("Naive", "Linear Probe", "TigrisDirectorNet")
-    metric_names = ("Pitch MAE (deg)", "Roll MAE (deg)", "Zoom MAE (x10 log2)", "Anchor MAE (x10)")
+    if "tigris_director_net_v1" in all_preds:
+        model_keys = ("naive", "linear_probe", "tigris_director_net_v1", "tigris_director_net_v2")
+        model_labels = ("Naive", "Linear Probe", "DirectorNet v1", "DirectorNet v2")
+        colors = ("#999999", "#E69F00", "#56B4E9", "#0072B2")
+        width = 0.20
+    else:
+        model_keys = ("naive", "linear_probe", "tigris_director_net")
+        model_labels = ("Naive", "Linear Probe", "TigrisDirectorNet")
+        colors = ("#999999", "#E69F00", "#0072B2")
+        width = 0.25
 
+    metric_names = ("Pitch MAE (deg)", "Roll MAE (deg)", "Zoom MAE (x10 log2)", "Anchor MAE (x10)")
     x = np.arange(len(metric_names))
-    width = 0.25
-    colors = ("#999999", "#E69F00", "#0072B2")
+    offset_center = (len(model_keys) - 1) / 2.0
+
     for idx, (m_key, m_label, color) in enumerate(zip(model_keys, model_labels, colors)):
         pred_reg = all_preds[m_key]["camera_reg"]
         vals = [
@@ -378,7 +413,7 @@ def _plot_angle_residuals(
             float(np.mean(np.abs(pred_reg[:, 2] - reg_true[:, 2])) * 10.0),
             float(np.mean(np.abs(pred_reg[:, 3:6] - reg_true[:, 3:6])) * 10.0),
         ]
-        ax_bar.bar(x + (idx - 1) * width, vals, width=width, label=m_label, color=color)
+        ax_bar.bar(x + (idx - offset_center) * width, vals, width=width, label=m_label, color=color)
 
     ax_bar.set_xticks(x)
     ax_bar.set_xticklabels(metric_names, rotation=15, ha="right", fontsize=8)
@@ -392,29 +427,35 @@ def _plot_angle_residuals(
 
 
 def _select_showcase_indices(records: Sequence[dict[str, Any]], n_panels: int = 12) -> list[int]:
-    """Select up to 12 diverse test indices across shot scales and subject groups."""
+    """Select up to 12 diverse test indices, prioritizing `vnasia_commons` check-in scenes when present."""
     total = len(records)
     if total == 0:
         return []
-    buckets: dict[tuple[int, int], list[int]] = {}
+
+    vnasia_buckets: dict[int, list[int]] = {}
+    other_buckets: dict[tuple[int, int], list[int]] = {}
     for idx, rec in enumerate(records):
-        key = (int(rec["shot_scale_index"]), int(rec["subject_group_code"]))
-        buckets.setdefault(key, []).append(idx)
+        if str(rec.get("source_dataset", "")) == "vnasia_commons":
+            vnasia_buckets.setdefault(int(rec["scene_index"]), []).append(idx)
+        else:
+            key = (int(rec["shot_scale_index"]), int(rec["subject_group_code"]))
+            other_buckets.setdefault(key, []).append(idx)
 
     selected: list[int] = []
-    bucket_keys = sorted(buckets.keys())
-    cursor = 0
-    while len(selected) < min(n_panels, total):
-        progressed = False
-        for key in bucket_keys:
-            if cursor < len(buckets[key]):
-                selected.append(buckets[key][cursor])
-                progressed = True
-                if len(selected) == min(n_panels, total):
-                    break
-        if not progressed:
-            break
-        cursor += 1
+    for buckets in (vnasia_buckets, other_buckets):
+        bucket_keys = sorted(buckets.keys())
+        cursor = 0
+        while len(selected) < min(n_panels, total):
+            progressed = False
+            for key in bucket_keys:
+                if cursor < len(buckets[key]):
+                    selected.append(buckets[key][cursor])
+                    progressed = True
+                    if len(selected) == min(n_panels, total):
+                        break
+            if not progressed:
+                break
+            cursor += 1
 
     while len(selected) < n_panels:
         selected.append(selected[len(selected) % len(selected)])
@@ -477,35 +518,59 @@ def _plot_test_predictions_showcase(
 
         gt_pose = POSE_CLASSES[int(rec["primary_pose_index"])]
         pred_pose = POSE_CLASSES[int(np.argmax(preds["pose_logits"][rec_idx]))]
+        pred_scene = SCENE_CLASSES[int(np.argmax(preds["scene_logits"][rec_idx]))]
         ax.set_title(
-            f"GT: {gt_pose}\nPred: {pred_pose}\n"
+            f"{rec['scene_class']} -> {pred_scene}\n"
+            f"Pose: {pred_pose} (GT: {gt_pose})\n"
             f"dP:{gt_reg[0]:+.1f}/{pred_reg[0]:+.1f}° "
             f"dR:{gt_reg[1]:+.1f}/{pred_reg[1]:+.1f}° "
             f"dZ:{gt_reg[2]:+.2f}/{pred_reg[2]:+.2f}",
-            fontsize=7.5,
+            fontsize=7.2,
         )
         ax.axis("off")
 
     legend_handles = [
-        patches.Patch(edgecolor="#00FF7F", facecolor="none", linestyle="--", linewidth=1.8, label="GT Anchor"),
-        patches.Patch(edgecolor="#FFD700", facecolor="none", linestyle="-", linewidth=1.8, label="Pred Anchor"),
+        patches.Patch(
+            edgecolor="#00FF7F", facecolor="none", linestyle="--", linewidth=1.8, label="GT Anchor"
+        ),
+        patches.Patch(
+            edgecolor="#FFD700", facecolor="none", linestyle="-", linewidth=1.8, label="Pred Anchor"
+        ),
     ]
-    fig.legend(handles=legend_handles, loc="upper center", ncol=2, frameon=True, fontsize=10)
-    fig.suptitle("TigrisDirectorNet Test Predictions Showcase (12-Panel)", fontsize=13, y=0.99)
-    fig.tight_layout(rect=(0.0, 0.0, 1.0, 0.96))
+    fig.legend(
+        handles=legend_handles,
+        loc="upper center",
+        bbox_to_anchor=(0.5, 0.962),
+        ncol=2,
+        frameon=True,
+        fontsize=10,
+    )
+    fig.suptitle("TigrisDirectorNet v2 Test Predictions Showcase (12-Panel)", fontsize=13, y=0.992)
+    fig.tight_layout(rect=(0.0, 0.0, 1.0, 0.93))
     fig.savefig(output_path, dpi=150, format="jpeg")
     plt.close(fig)
 
 
+def _resolve_v1_checkpoint(config: EvalConfig) -> Path | None:
+    if config.checkpoint_v1 is not None:
+        if not config.checkpoint_v1.is_file():
+            raise FileNotFoundError(f"v1 baseline checkpoint not found: {config.checkpoint_v1}")
+        return config.checkpoint_v1
+    auto_candidate = config.checkpoint.parent / V1_BASELINE_CHECKPOINT_FILENAME
+    return auto_candidate if auto_candidate.is_file() else None
+
+
 def evaluate_all(config: EvalConfig) -> dict[str, Any]:
-    """Run full benchmark on test split across Naive, Linear Probe, and TigrisDirectorNet."""
+    """Run full benchmark on combined test split + `vnasia_commons` slice across baselines & v1/v2."""
     logger = ElapsedLogger("tigris.eval")
     train_records, val_records, test_records = load_splits_manifests(config.data_dir)
     gt_test = _extract_ground_truth(test_records)
 
     device = resolve_device(config.device)
+    v1_ckpt = _resolve_v1_checkpoint(config)
     logger.info(
-        "Evaluating Naive, LinearProbe, and TigrisDirectorNet on test=%d samples (bootstrap=%d, device=%s)",
+        "Evaluating Naive, LinearProbe%s, and TigrisDirectorNet v2 on test=%d samples (bootstrap=%d, device=%s)",
+        ", TigrisDirectorNet v1" if v1_ckpt is not None else "",
         len(test_records),
         config.n_bootstrap,
         device.type,
@@ -522,7 +587,7 @@ def evaluate_all(config: EvalConfig) -> dict[str, Any]:
     ).fit(train_records, data_dir=config.data_dir)
     linear_preds = linear_probe.predict(test_records, data_dir=config.data_dir)
 
-    director_preds = predict_director_net(
+    director_v2_preds = predict_director_net(
         checkpoint_path=config.checkpoint,
         test_records=test_records,
         data_dir=config.data_dir,
@@ -530,11 +595,22 @@ def evaluate_all(config: EvalConfig) -> dict[str, Any]:
         device=device,
     )
 
-    all_preds = {
+    all_preds: dict[str, dict[str, np.ndarray]] = {
         "naive": naive_preds,
         "linear_probe": linear_preds,
-        "tigris_director_net": director_preds,
     }
+    if v1_ckpt is not None:
+        director_v1_preds = predict_director_net(
+            checkpoint_path=v1_ckpt,
+            test_records=test_records,
+            data_dir=config.data_dir,
+            batch_size=config.batch_size,
+            device=device,
+        )
+        all_preds["tigris_director_net_v1"] = director_v1_preds
+
+    all_preds["tigris_director_net_v2"] = director_v2_preds
+    all_preds["tigris_director_net"] = director_v2_preds
 
     models_report = {
         model_name: compute_metrics_with_bootstrap(
@@ -550,6 +626,35 @@ def evaluate_all(config: EvalConfig) -> dict[str, Any]:
         for model_name, preds in all_preds.items()
     }
 
+    # Dedicated `vnasia_commons` test slice evaluation with 1,000-bootstrap 95% CIs!
+    vnasia_mask = gt_test["source_dataset"] == "vnasia_commons"
+    vnasia_count = int(np.sum(vnasia_mask))
+    vnasia_slice_benchmark: dict[str, Any] | None = None
+    if vnasia_count > 0:
+        gt_vnasia = _subset_gt(gt_test, vnasia_mask)
+        vnasia_models_report = {
+            model_name: compute_metrics_with_bootstrap(
+                gt=gt_vnasia,
+                preds=_subset_preds(preds, vnasia_mask),
+                n_bootstrap=config.n_bootstrap,
+                seed=config.seed,
+            )
+            for model_name, preds in all_preds.items()
+        }
+        vnasia_slices_report = {
+            model_name: compute_slice_analysis(
+                gt=gt_vnasia,
+                preds=_subset_preds(preds, vnasia_mask),
+            )
+            for model_name, preds in all_preds.items()
+        }
+        vnasia_slice_benchmark = {
+            "count": vnasia_count,
+            "bootstrap_iterations": int(config.n_bootstrap),
+            "models": vnasia_models_report,
+            "slices": vnasia_slices_report,
+        }
+
     config.artifacts_dir.mkdir(parents=True, exist_ok=True)
     confusion_scene_path = config.artifacts_dir / "confusion_scene.png"
     confusion_scale_path = config.artifacts_dir / "confusion_scale.png"
@@ -559,24 +664,24 @@ def evaluate_all(config: EvalConfig) -> dict[str, Any]:
 
     _plot_confusion_matrix(
         y_true=gt_test["scene_index"],
-        y_pred=np.argmax(director_preds["scene_logits"], axis=1),
+        y_pred=np.argmax(director_v2_preds["scene_logits"], axis=1),
         class_names=SCENE_CLASSES,
-        title="TigrisDirectorNet Scene Confusion Matrix (Test)",
+        title="TigrisDirectorNet v2 Scene Confusion Matrix (Test)",
         output_path=confusion_scene_path,
         figsize=(10, 8.5),
     )
     _plot_confusion_matrix(
         y_true=gt_test["shot_scale_index"],
-        y_pred=np.argmax(director_preds["shot_scale_logits"], axis=1),
+        y_pred=np.argmax(director_v2_preds["shot_scale_logits"], axis=1),
         class_names=SHOT_SCALE_CLASSES,
-        title="TigrisDirectorNet Shot-Scale Confusion Matrix (Test)",
+        title="TigrisDirectorNet v2 Shot-Scale Confusion Matrix (Test)",
         output_path=confusion_scale_path,
         figsize=(6.5, 5.5),
     )
     _plot_angle_residuals(gt=gt_test, all_preds=all_preds, output_path=angle_residuals_path)
     _plot_test_predictions_showcase(
         records=test_records,
-        preds=director_preds,
+        preds=director_v2_preds,
         data_dir=config.data_dir,
         output_path=showcase_path,
     )
@@ -586,25 +691,28 @@ def evaluate_all(config: EvalConfig) -> dict[str, Any]:
             "train_count": len(train_records),
             "val_count": len(val_records),
             "test_count": len(test_records),
+            "vnasia_test_count": vnasia_count,
             "zero_group_leakage": True,
         },
         "bootstrap_iterations": int(config.n_bootstrap),
         "checkpoint_path": str(config.checkpoint),
+        "checkpoint_v1_path": str(v1_ckpt) if v1_ckpt is not None else None,
         "models": models_report,
         "slices": slices_report,
+        "vnasia_commons_test_slice": vnasia_slice_benchmark,
         "artifacts": {
-            "confusion_scene": str(confusion_scene_path),
-            "confusion_scale": str(confusion_scale_path),
-            "angle_residuals": str(angle_residuals_path),
-            "test_predictions_showcase": str(showcase_path),
+            "confusion_scene": "artifacts/confusion_scene.png",
+            "confusion_scale": "artifacts/confusion_scale.png",
+            "angle_residuals": "artifacts/angle_residuals.png",
+            "test_predictions_showcase": "artifacts/test_predictions_showcase.jpg",
         },
     }
     report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
 
-    net_metrics = models_report["tigris_director_net"]
+    net_metrics = models_report["tigris_director_net_v2"]
     logger.info(
-        "Evaluation complete -> Pose@3=%.3f [%.3f, %.3f] | ScaleF1=%.3f | Scene@1=%.3f | "
-        "PitchMAE=%.2f° | RollMAE=%.2f° | Report=%s",
+        "Overall Test (v2) -> Pose@3=%.3f [%.3f, %.3f] | ScaleF1=%.3f | Scene@1=%.3f | "
+        "PitchMAE=%.2f° | RollMAE=%.2f° | AnchorMAE=%.4f",
         net_metrics["pose_top3_accuracy"]["point_estimate"],
         net_metrics["pose_top3_accuracy"]["ci_95_low"],
         net_metrics["pose_top3_accuracy"]["ci_95_high"],
@@ -612,8 +720,25 @@ def evaluate_all(config: EvalConfig) -> dict[str, Any]:
         net_metrics["scene_top1_accuracy"]["point_estimate"],
         net_metrics["angle_pitch_mae_deg"]["point_estimate"],
         net_metrics["angle_roll_mae_deg"]["point_estimate"],
-        report_path,
+        net_metrics["anchor_mae"]["point_estimate"],
     )
+    if vnasia_slice_benchmark is not None:
+        vn_v2 = vnasia_slice_benchmark["models"]["tigris_director_net_v2"]
+        vn_v1_scene = (
+            vnasia_slice_benchmark["models"]["tigris_director_net_v1"]["scene_top1_accuracy"]["point_estimate"]
+            if "tigris_director_net_v1" in vnasia_slice_benchmark["models"]
+            else float("nan")
+        )
+        logger.info(
+            "VN/Asia Slice (n=%d) -> Scene@1 v1=%.3f -> v2=%.3f [%.3f, %.3f] | ScaleF1=%.3f | Pose@3=%.3f",
+            vnasia_count,
+            vn_v1_scene,
+            vn_v2["scene_top1_accuracy"]["point_estimate"],
+            vn_v2["scene_top1_accuracy"]["ci_95_low"],
+            vn_v2["scene_top1_accuracy"]["ci_95_high"],
+            vn_v2["shot_scale_macro_f1"]["point_estimate"],
+            vn_v2["pose_top3_accuracy"]["point_estimate"],
+        )
     return report
 
 
@@ -625,6 +750,7 @@ def parse_args(argv: list[str] | None = None) -> EvalConfig:
         type=Path,
         default=DEFAULT_CHECKPOINT_DIR / BEST_CHECKPOINT_FILENAME,
     )
+    parser.add_argument("--checkpoint-v1", type=Path, default=None)
     parser.add_argument("--artifacts-dir", type=Path, default=DEFAULT_ARTIFACTS_DIR)
     parser.add_argument(
         "--pretrained-linear-probe",
@@ -639,6 +765,7 @@ def parse_args(argv: list[str] | None = None) -> EvalConfig:
     return EvalConfig(
         data_dir=args.data_dir,
         checkpoint=args.checkpoint,
+        checkpoint_v1=args.checkpoint_v1,
         artifacts_dir=args.artifacts_dir,
         pretrained_linear_probe=args.pretrained_linear_probe,
         n_bootstrap=args.n_bootstrap,

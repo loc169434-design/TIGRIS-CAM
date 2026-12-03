@@ -25,6 +25,7 @@ class OnDeviceDirectorEngine internal constructor(
     private val visionAnalyzerProvider: () -> VisionPerceptionAnalyzer,
     private val poseTemplatesProvider: () -> Map<String, CanonicalPoseTemplate>,
     private val isThermallyThrottledProvider: () -> Boolean,
+    private val modelUpdateAction: () -> Unit = {},
     private val bitmapCopier: (Bitmap) -> Bitmap? = { bitmap ->
         runCatching { bitmap.copy(Bitmap.Config.ARGB_8888, false) }.getOrNull()
     },
@@ -37,7 +38,8 @@ class OnDeviceDirectorEngine internal constructor(
         interpreterProvider = createInterpreterProvider(context.applicationContext),
         visionAnalyzerProvider = createVisionAnalyzerProvider(context.applicationContext),
         poseTemplatesProvider = createPoseTemplatesProvider(context.applicationContext),
-        isThermallyThrottledProvider = createThermalProvider(context.applicationContext)
+        isThermallyThrottledProvider = createThermalProvider(context.applicationContext),
+        modelUpdateAction = createModelUpdateAction(context.applicationContext)
     )
 
     private val smoother = DirectorTemporalSmoother()
@@ -188,6 +190,10 @@ class OnDeviceDirectorEngine internal constructor(
                 interpreter = loadedInterpreter
             }
         }
+
+        if (!isClosed.get()) {
+            runCatching { modelUpdateAction() }
+        }
     }
 
     private fun processFrameOnWorker(
@@ -310,7 +316,25 @@ class OnDeviceDirectorEngine internal constructor(
         private fun createInterpreterProvider(
             appContext: Context
         ): () -> TigrisDirectorInterpreter = {
-            TigrisDirectorInterpreter(appContext)
+            val overrideFile =
+                runCatching { RemoteModelUpdater(appContext).resolveActiveModelFile() }
+                    .getOrNull()
+            TigrisDirectorInterpreter(
+                context = appContext,
+                overrideModelFile = overrideFile
+            )
+        }
+
+        private fun createModelUpdateAction(appContext: Context): () -> Unit = {
+            Thread(
+                {
+                    runCatching { RemoteModelUpdater(appContext).syncLatestModel() }
+                },
+                "tigris-director-ota"
+            ).apply {
+                isDaemon = true
+                start()
+            }
         }
 
         private fun createVisionAnalyzerProvider(

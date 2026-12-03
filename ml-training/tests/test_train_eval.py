@@ -100,7 +100,7 @@ def _build_synthetic_dataset(root: Path) -> Path:
             record = {
                 "sample_id": sample_id,
                 "source_image_id": source_image_id,
-                "source_dataset": "synthetic_fixture",
+                "source_dataset": "vnasia_commons" if (local_idx % 3 == 0) else "synthetic_fixture",
                 "split": split_name,
                 "image_rel_path": str(rel_path),
                 "scene_index": scene_idx,
@@ -228,7 +228,7 @@ def test_end_to_end_train_and_evaluate_cpu(tmp_path: Path) -> None:
     reloaded = TigrisDirectorNet(backbone_name=loaded_ckpt["backbone"], pretrained=False)
     reloaded.load_state_dict(loaded_ckpt["model_state_dict"])
 
-    # Also smoke-test CLI entrypoint for train_mps (1 epoch).
+    # Also smoke-test CLI entrypoint for train_mps with --resume-from and --vnasia-weight (1 epoch).
     cli_ckpt_dir = tmp_path / "cli_checkpoints"
     train_main(
         [
@@ -236,6 +236,10 @@ def test_end_to_end_train_and_evaluate_cpu(tmp_path: Path) -> None:
             str(data_dir),
             "--checkpoint-dir",
             str(cli_ckpt_dir),
+            "--resume-from",
+            str(ckpt_path),
+            "--vnasia-weight",
+            "2.5",
             "--epochs",
             "1",
             "--batch-size",
@@ -245,13 +249,15 @@ def test_end_to_end_train_and_evaluate_cpu(tmp_path: Path) -> None:
             "--no-pretrained",
         ]
     )
-    assert (cli_ckpt_dir / BEST_CHECKPOINT_FILENAME).is_file()
+    v2_ckpt_path = cli_ckpt_dir / BEST_CHECKPOINT_FILENAME
+    assert v2_ckpt_path.is_file()
 
-    # Run evaluation suite producing 1000-bootstrap CIs, slices, JSON report, and all 4 plots.
+    # Run evaluation suite producing 1000-bootstrap CIs, v1 vs v2, vnasia slice, JSON report, and all 4 plots.
     report = evaluate_all(
         EvalConfig(
             data_dir=data_dir,
-            checkpoint=ckpt_path,
+            checkpoint=v2_ckpt_path,
+            checkpoint_v1=ckpt_path,
             artifacts_dir=artifacts_dir,
             pretrained_linear_probe=False,
             n_bootstrap=1000,
@@ -267,6 +273,10 @@ def test_end_to_end_train_and_evaluate_cpu(tmp_path: Path) -> None:
     assert parsed["bootstrap_iterations"] == 1000
     assert parsed["dataset_summary"]["zero_group_leakage"] is True
     assert parsed["dataset_summary"]["test_count"] == 12
+    assert parsed["vnasia_commons_test_slice"] is not None
+    assert parsed["vnasia_commons_test_slice"]["count"] == 4
+    assert "tigris_director_net_v1" in parsed["vnasia_commons_test_slice"]["models"]
+    assert "tigris_director_net_v2" in parsed["vnasia_commons_test_slice"]["models"]
 
     for model_name in ("naive", "linear_probe", "tigris_director_net"):
         metrics = parsed["models"][model_name]

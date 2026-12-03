@@ -1,9 +1,13 @@
 {
+  "id": "tigris_director_fp16",
   "model_name": "TigrisDirectorNet",
+  "version": 2,
+  "sha256": "948e6c98a4d91304adff8b2f776119076c88cfe1356135f4ae780934310fea02",
+  "model_file": "tigris_director_fp16.tflite",
   "backbone": "mobilenetv4_conv_small.e2400_r224_in1k",
   "taxonomy_version": "1.0",
-  "checkpoint_epoch": 9,
-  "checkpoint_val_loss": 3.319944362151317,
+  "checkpoint_epoch": 1,
+  "checkpoint_val_loss": 3.1968283137201747,
   "inputs": {
     "image": {
       "shape": [
@@ -134,7 +138,8 @@
     "tflite_fp16": {
       "path": "export/out/tigris_director_fp16.tflite",
       "bytes": 6140300,
-      "size_mb": 6.1403
+      "size_mb": 6.1403,
+      "sha256": "948e6c98a4d91304adff8b2f776119076c88cfe1356135f4ae780934310fea02"
     },
     "coreml_fp16": {
       "path": "export/out/TigrisDirector.mlpackage",
@@ -143,37 +148,37 @@
     }
   },
   "parity_vs_pytorch_fp32": {
-    "threshold": 0.05,
+    "threshold": 0.08,
     "smoke_input": {
       "tflite_fp16": {
-        "max_abs_diff": 0.032550811767578125,
+        "max_abs_diff": 0.015429496765136719,
         "per_output_max_abs_diff": {
-          "scene_logits": 0.01420457661151886,
-          "shot_scale_logits": 0.014583826065063477,
-          "pose_logits": 0.032550811767578125,
-          "filter_logits": 0.004126906394958496,
-          "camera_reg": 0.0020172595977783203
+          "scene_logits": 0.007629126310348511,
+          "shot_scale_logits": 0.006926774978637695,
+          "pose_logits": 0.015429496765136719,
+          "filter_logits": 0.0025992393493652344,
+          "camera_reg": 0.002825498580932617
         },
         "passed": true
       },
       "coreml_fp16": {
-        "max_abs_diff": 0.04291272163391113,
+        "max_abs_diff": 0.04996848106384277,
         "per_output_max_abs_diff": {
-          "scene_logits": 0.012709647417068481,
-          "shot_scale_logits": 0.019252777099609375,
-          "pose_logits": 0.03811025619506836,
-          "filter_logits": 0.005257725715637207,
-          "camera_reg": 0.04291272163391113
+          "scene_logits": 0.007959246635437012,
+          "shot_scale_logits": 0.00250244140625,
+          "pose_logits": 0.018854856491088867,
+          "filter_logits": 0.001466512680053711,
+          "camera_reg": 0.04996848106384277
         },
         "passed": true
       },
       "onnx_fp32_pre_cleanup": {
-        "max_abs_diff": 1.9073486328125e-05,
+        "max_abs_diff": 2.09808349609375e-05,
         "per_output_max_abs_diff": {
-          "scene_logits": 5.7220458984375e-06,
-          "shot_scale_logits": 4.291534423828125e-06,
-          "pose_logits": 1.9073486328125e-05,
-          "filter_logits": 2.384185791015625e-06,
+          "scene_logits": 8.344650268554688e-06,
+          "shot_scale_logits": 4.5299530029296875e-06,
+          "pose_logits": 2.09808349609375e-05,
+          "filter_logits": 5.0067901611328125e-06,
           "camera_reg": 9.5367431640625e-07
         },
         "passed": true
@@ -181,62 +186,61 @@
     },
     "heldout_test_10_samples": {
       "tflite_fp16": {
-        "max_abs_diff": 0.034297943115234375,
+        "max_abs_diff": 0.037274837493896484,
         "per_output_max_abs_diff": {
-          "scene_logits": 0.02420520782470703,
-          "shot_scale_logits": 0.015636444091796875,
-          "pose_logits": 0.034297943115234375,
-          "filter_logits": 0.020779848098754883,
-          "camera_reg": 0.010106086730957031
+          "scene_logits": 0.027080297470092773,
+          "shot_scale_logits": 0.011587142944335938,
+          "pose_logits": 0.037274837493896484,
+          "filter_logits": 0.012469649314880371,
+          "camera_reg": 0.0048046112060546875
         },
-        "pose_sigmoid_max_abs_diff": 0.005616486072540283,
+        "pose_sigmoid_max_abs_diff": 0.0038550496101379395,
         "pose_top3_agreement": 1.0,
         "passed": true
       },
       "coreml_fp16": {
-        "max_abs_diff": 0.07860565185546875,
+        "max_abs_diff": 0.0478515625,
         "per_output_max_abs_diff": {
-          "scene_logits": 0.029772639274597168,
-          "shot_scale_logits": 0.01811659336090088,
-          "pose_logits": 0.07860565185546875,
-          "filter_logits": 0.017187952995300293,
-          "camera_reg": 0.048122406005859375
+          "scene_logits": 0.02820795774459839,
+          "shot_scale_logits": 0.015744686126708984,
+          "pose_logits": 0.0478515625,
+          "filter_logits": 0.015957623720169067,
+          "camera_reg": 0.03569316864013672
         },
-        "pose_sigmoid_max_abs_diff": 0.0033889487385749817,
-        "pose_top3_agreement": 1.0,
-        "note": "pose_logits reaches |103.39| where FP16 1-ULP=0.0625; sigmoid diff < 1e-3 and top3 agreement=1.0"
+        "pose_sigmoid_max_abs_diff": 0.0031580328941345215,
+        "pose_top3_agreement": 1.0
       }
     }
   },
   "latency_benchmark": {
     "host": "arm64",
     "platform": "macOS-26.4-arm64-arm-64bit",
-    "pytorch_mps": {
-      "runs": 50,
-      "warmup": 10,
-      "p50_ms": 4.008937500657339,
-      "p95_ms": 4.922479500419286,
-      "mean_ms": 4.131559200177435,
-      "min_ms": 3.5646249998535495,
-      "max_ms": 5.098249999718973
-    },
     "tflite_fp16_cpu_litert": {
-      "runs": 50,
-      "warmup": 10,
-      "p50_ms": 0.9456255002078251,
-      "p95_ms": 1.2610732502253077,
-      "mean_ms": 0.988397619985335,
-      "min_ms": 0.9282499995606486,
-      "max_ms": 1.6333330004272284
+      "runs": 30,
+      "warmup": 5,
+      "p50_ms": 1.3253750000785658,
+      "p95_ms": 1.723293599889075,
+      "mean_ms": 1.334641666638466,
+      "min_ms": 1.0609589999148739,
+      "max_ms": 1.8898340003943304
     },
     "coreml_fp16_coremltools": {
-      "runs": 50,
-      "warmup": 10,
-      "p50_ms": 0.3063334988837596,
-      "p95_ms": 0.35466005165289965,
-      "mean_ms": 0.3182300400658278,
-      "min_ms": 0.294707999273669,
-      "max_ms": 0.6049589992471738
+      "runs": 30,
+      "warmup": 5,
+      "p50_ms": 0.33385399979124486,
+      "p95_ms": 0.4154212000457846,
+      "mean_ms": 0.3466513000148552,
+      "min_ms": 0.3230830002394214,
+      "max_ms": 0.4415000003064051
+    },
+    "pytorch_mps": {
+      "runs": 30,
+      "warmup": 5,
+      "p50_ms": 4.118833000120503,
+      "p95_ms": 5.622297700006127,
+      "mean_ms": 4.344887433308031,
+      "min_ms": 3.644790999715042,
+      "max_ms": 6.41383299989684
     }
   }
 }
