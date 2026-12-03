@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,6 +40,8 @@ private val TILE_COLUMN_WIDTH = 68.dp
 private val TILE_SELECTED_BORDER_WIDTH = 2.dp
 private val TILE_UNSELECTED_BORDER_WIDTH = 1.dp
 private val TILE_PLACEHOLDER_ICON_SIZE = 26.dp
+private val TILE_AI_RECOMMENDED_DOT_SIZE = 6.dp
+private val TILE_AI_RECOMMENDED_DOT_PADDING = 5.dp
 
 /**
  * Visual-first 64.dp square chamfered thumbnail tile for filter previews and pose silhouettes.
@@ -52,7 +55,8 @@ fun ThumbnailTile(
     modifier: Modifier = Modifier,
     @DrawableRes placeholderIconRes: Int? = null,
     imageTint: Color? = null,
-    darkBackdrop: Boolean = false
+    darkBackdrop: Boolean = false,
+    isAiRecommended: Boolean = false
 ) {
     val palette = AtelierTheme.palette
     val textStyles = AtelierTheme.textStyles
@@ -113,6 +117,19 @@ fun ThumbnailTile(
                         modifier = Modifier.size(TILE_PLACEHOLDER_ICON_SIZE)
                     )
                 }
+            }
+
+            if (isAiRecommended) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(
+                            top = TILE_AI_RECOMMENDED_DOT_PADDING,
+                            end = TILE_AI_RECOMMENDED_DOT_PADDING
+                        )
+                        .size(TILE_AI_RECOMMENDED_DOT_SIZE)
+                        .background(color = palette.accentPrimary, shape = CircleShape)
+                )
             }
         }
 
