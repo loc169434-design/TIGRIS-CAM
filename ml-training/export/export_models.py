@@ -43,7 +43,7 @@ TFLITE_FP16_FILENAME = "tigris_director_fp16.tflite"
 COREML_FILENAME = "TigrisDirector.mlpackage"
 META_FILENAME = "tigris_director_meta.json"
 MODEL_ID = "tigris_director_fp16"
-DEFAULT_MODEL_VERSION = 2
+DEFAULT_MODEL_VERSION = 3
 TFL3_MAGIC = b"TFL3"
 
 
@@ -347,9 +347,17 @@ def export_release_bundle(
         test_manifest = Path(data_dir) / "manifests" / "test.jsonl"
         if test_manifest.is_file():
             test_rows = load_manifest(test_manifest)
-            vn_rows = [r for r in test_rows if str(r.get("source_dataset")) == "vnasia_commons"]
-            base_rows = [r for r in test_rows if str(r.get("source_dataset")) != "vnasia_commons"]
-            sample_rows = (vn_rows[:5] + base_rows[:5])[:10] or test_rows[:10]
+            vn_rows = [
+                r
+                for r in test_rows
+                if str(r.get("source_dataset")) in {"vietnam_open", "vnasia_commons"}
+            ]
+            base_rows = [
+                r
+                for r in test_rows
+                if str(r.get("source_dataset")) not in {"vietnam_open", "vnasia_commons"}
+            ]
+            sample_rows = (vn_rows[:6] + base_rows[:4])[:10] or test_rows[:10]
 
             tf_max_per_out = {name: 0.0 for name in OUTPUT_NAMES}
             cm_max_per_out = {name: 0.0 for name in OUTPUT_NAMES}

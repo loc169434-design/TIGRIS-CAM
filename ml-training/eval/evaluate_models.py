@@ -1,4 +1,4 @@
-"""Evaluate Naive, Linear Probe, and TigrisDirectorNet (v1 vs v2) with 1000-bootstrap 95% CIs, slices, and plots."""
+"""Evaluate Naive, Linear Probe, and TigrisDirectorNet (v1 vs v2 vs v3) with 1000-bootstrap 95% CIs, vietnam_real slice, and plots."""
 
 from __future__ import annotations
 
@@ -33,6 +33,7 @@ from train.train_mps import BEST_CHECKPOINT_FILENAME, DEFAULT_CHECKPOINT_DIR, re
 
 DEFAULT_ARTIFACTS_DIR = Path(__file__).resolve().parents[1] / "artifacts"
 V1_BASELINE_CHECKPOINT_FILENAME = "best_director_v1_baseline.pt"
+V2_BASELINE_CHECKPOINT_FILENAME = "best_director_v2_baseline.pt"
 DEFAULT_BOOTSTRAP_ITERS = 1000
 SUBJECT_GROUP_NAMES: tuple[str, ...] = ("HER", "HIM", "DUO", "CREW")
 
@@ -44,6 +45,7 @@ class EvalConfig:
     data_dir: Path = DEFAULT_DATA_DIR
     checkpoint: Path = DEFAULT_CHECKPOINT_DIR / BEST_CHECKPOINT_FILENAME
     checkpoint_v1: Path | None = None
+    checkpoint_v2: Path | None = None
     artifacts_dir: Path = DEFAULT_ARTIFACTS_DIR
     pretrained_linear_probe: bool = True
     n_bootstrap: int = DEFAULT_BOOTSTRAP_ITERS
@@ -78,6 +80,15 @@ def _bootstrap_scalar_metric(
     }
 
 
+def _is_vietnam_real_record(record: dict[str, Any]) -> bool:
+    ds = str(record.get("source_dataset", ""))
+    if ds == "vietnam_open":
+        return True
+    if ds == "vnasia_commons" and bool(record.get("is_vietnam_verified", False)):
+        return True
+    return False
+
+
 def _extract_ground_truth(records: Sequence[dict[str, Any]]) -> dict[str, np.ndarray]:
     roll_deg = np.array(
         [
@@ -105,6 +116,9 @@ def _extract_ground_truth(records: Sequence[dict[str, Any]]) -> dict[str, np.nda
         "roll_deg": roll_deg,
         "source_dataset": np.asarray(
             [str(r.get("source_dataset", "unknown")) for r in records], dtype=object
+        ),
+        "is_vietnam_real": np.asarray(
+            [_is_vietnam_real_record(r) for r in records], dtype=bool
         ),
     }
 
@@ -270,6 +284,12 @@ def compute_slice_analysis(
             src_name: _compute_slice_summary(gt, preds, src_arr == src_name)
             for src_name in unique_sources
         }
+    if "is_vietnam_real" in gt:
+        vn_mask = gt["is_vietnam_real"]
+        result["geography"] = {
+            "vietnam_real": _compute_slice_summary(gt, preds, vn_mask),
+            "non_vietnam": _compute_slice_summary(gt, preds, ~vn_mask),
+        }
     return result
 
 
@@ -368,7 +388,7 @@ def _plot_angle_residuals(
     roll_res = net_reg[:, 1] - reg_true[:, 1]
     zoom_res = net_reg[:, 2] - reg_true[:, 2]
 
-    fig, axes = plt.subplots(2, 2, figsize=(12, 9))
+    fig, axes = plt.subplots(2, 2, figsize=(12.5, 9))
 
     for ax, residuals, title, unit in (
         (axes[0, 0], pitch_res, "Delta Pitch Residuals (Pred - GT)", "deg"),
@@ -390,7 +410,18 @@ def _plot_angle_residuals(
         ax.legend(fontsize=8)
 
     ax_bar = axes[1, 1]
-    if "tigris_director_net_v1" in all_preds:
+    if "tigris_director_net_v3" in all_preds and "tigris_director_net_v1" in all_preds:
+        model_keys = (
+            "naive",
+            "linear_probe",
+            "tigris_director_net_v1",
+            "tigris_director_net_v2",
+            "tigris_director_net_v3",
+        )
+        model_labels = ("Naive", "Linear Probe", "DirectorNet v1", "DirectorNet v2", "DirectorNet v3")
+        colors = ("#999999", "#E69F00", "#56B4E9", "#0072B2", "#009E73")
+        width = 0.16
+    elif "tigris_director_net_v1" in all_preds:
         model_keys = ("naive", "linear_probe", "tigris_director_net_v1", "tigris_director_net_v2")
         model_labels = ("Naive", "Linear Probe", "DirectorNet v1", "DirectorNet v2")
         colors = ("#999999", "#E69F00", "#56B4E9", "#0072B2")
@@ -419,7 +450,7 @@ def _plot_angle_residuals(
     ax_bar.set_xticklabels(metric_names, rotation=15, ha="right", fontsize=8)
     ax_bar.set_ylabel("Error Magnitude")
     ax_bar.set_title("Regression MAE Comparison Across Models")
-    ax_bar.legend(fontsize=8)
+    ax_bar.legend(fontsize=7.5)
 
     fig.tight_layout()
     fig.savefig(output_path, dpi=150)
@@ -427,22 +458,27 @@ def _plot_angle_residuals(
 
 
 def _select_showcase_indices(records: Sequence[dict[str, Any]], n_panels: int = 12) -> list[int]:
-    """Select up to 12 diverse test indices, prioritizing `vnasia_commons` check-in scenes when present."""
+    """Select up to 12 diverse test indices, prioritizing `vietnam_open` & Vietnam-verified scenes."""
     total = len(records)
     if total == 0:
         return []
 
+    vn_open_buckets: dict[int, list[int]] = {}
     vnasia_buckets: dict[int, list[int]] = {}
     other_buckets: dict[tuple[int, int], list[int]] = {}
+
     for idx, rec in enumerate(records):
-        if str(rec.get("source_dataset", "")) == "vnasia_commons":
+        ds = str(rec.get("source_dataset", ""))
+        if ds == "vietnam_open":
+            vn_open_buckets.setdefault(int(rec["scene_index"]), []).append(idx)
+        elif ds == "vnasia_commons":
             vnasia_buckets.setdefault(int(rec["scene_index"]), []).append(idx)
         else:
             key = (int(rec["shot_scale_index"]), int(rec["subject_group_code"]))
             other_buckets.setdefault(key, []).append(idx)
 
     selected: list[int] = []
-    for buckets in (vnasia_buckets, other_buckets):
+    for buckets in (vn_open_buckets, vnasia_buckets, other_buckets):
         bucket_keys = sorted(buckets.keys())
         cursor = 0
         while len(selected) < min(n_panels, total):
@@ -496,6 +532,7 @@ def _plot_test_predictions_showcase(
     preds: dict[str, np.ndarray],
     data_dir: Path,
     output_path: Path,
+    version_tag: str = "v3",
 ) -> None:
     indices = _select_showcase_indices(records, n_panels=12)
     fig, axes = plt.subplots(3, 4, figsize=(16, 12))
@@ -545,32 +582,84 @@ def _plot_test_predictions_showcase(
         frameon=True,
         fontsize=10,
     )
-    fig.suptitle("TigrisDirectorNet v2 Test Predictions Showcase (12-Panel)", fontsize=13, y=0.992)
+    fig.suptitle(
+        f"TigrisDirectorNet {version_tag} Test Predictions Showcase (12-Panel)",
+        fontsize=13,
+        y=0.992,
+    )
     fig.tight_layout(rect=(0.0, 0.0, 1.0, 0.93))
     fig.savefig(output_path, dpi=150, format="jpeg")
     plt.close(fig)
 
 
-def _resolve_v1_checkpoint(config: EvalConfig) -> Path | None:
-    if config.checkpoint_v1 is not None:
-        if not config.checkpoint_v1.is_file():
-            raise FileNotFoundError(f"v1 baseline checkpoint not found: {config.checkpoint_v1}")
-        return config.checkpoint_v1
-    auto_candidate = config.checkpoint.parent / V1_BASELINE_CHECKPOINT_FILENAME
+def _resolve_optional_checkpoint(explicit: Path | None, fallback_dir: Path, filename: str) -> Path | None:
+    if explicit is not None:
+        if not explicit.is_file():
+            raise FileNotFoundError(f"Baseline checkpoint not found: {explicit}")
+        return explicit
+    auto_candidate = fallback_dir / filename
     return auto_candidate if auto_candidate.is_file() else None
 
 
+def _build_slice_benchmark(
+    gt_full: dict[str, np.ndarray],
+    all_preds: dict[str, dict[str, np.ndarray]],
+    mask: np.ndarray,
+    n_bootstrap: int,
+    seed: int,
+) -> dict[str, Any] | None:
+    count = int(np.sum(mask))
+    if count == 0:
+        return None
+    gt_sub = _subset_gt(gt_full, mask)
+    models_rep = {
+        model_name: compute_metrics_with_bootstrap(
+            gt=gt_sub,
+            preds=_subset_preds(preds, mask),
+            n_bootstrap=n_bootstrap,
+            seed=seed,
+        )
+        for model_name, preds in all_preds.items()
+    }
+    slices_rep = {
+        model_name: compute_slice_analysis(
+            gt=gt_sub,
+            preds=_subset_preds(preds, mask),
+        )
+        for model_name, preds in all_preds.items()
+    }
+    return {
+        "count": count,
+        "bootstrap_iterations": int(n_bootstrap),
+        "models": models_rep,
+        "slices": slices_rep,
+    }
+
+
 def evaluate_all(config: EvalConfig) -> dict[str, Any]:
-    """Run full benchmark on combined test split + `vnasia_commons` slice across baselines & v1/v2."""
+    """Run full benchmark on combined test split + `vietnam_real` & `vnasia_commons` slices across baselines & v1/v2/v3."""
     logger = ElapsedLogger("tigris.eval")
     train_records, val_records, test_records = load_splits_manifests(config.data_dir)
     gt_test = _extract_ground_truth(test_records)
 
     device = resolve_device(config.device)
-    v1_ckpt = _resolve_v1_checkpoint(config)
+    v1_ckpt = _resolve_optional_checkpoint(
+        config.checkpoint_v1, config.checkpoint.parent, V1_BASELINE_CHECKPOINT_FILENAME
+    )
+    v2_ckpt = _resolve_optional_checkpoint(
+        config.checkpoint_v2, config.checkpoint.parent, V2_BASELINE_CHECKPOINT_FILENAME
+    )
+    # Avoid treating `best_director_v2_baseline.pt` as separate if `config.checkpoint` IS `v2_ckpt`.
+    if v2_ckpt is not None and v2_ckpt.resolve() == config.checkpoint.resolve():
+        v2_ckpt = None
+
+    has_v3 = v2_ckpt is not None
+    active_version_tag = "v3" if has_v3 else ("v2" if v1_ckpt is not None else "v1")
     logger.info(
-        "Evaluating Naive, LinearProbe%s, and TigrisDirectorNet v2 on test=%d samples (bootstrap=%d, device=%s)",
-        ", TigrisDirectorNet v1" if v1_ckpt is not None else "",
+        "Evaluating Naive, LinearProbe%s%s, and TigrisDirectorNet %s on test=%d samples (bootstrap=%d, device=%s)",
+        ", DirectorNet v1" if v1_ckpt is not None else "",
+        ", DirectorNet v2" if v2_ckpt is not None else "",
+        active_version_tag,
         len(test_records),
         config.n_bootstrap,
         device.type,
@@ -587,7 +676,7 @@ def evaluate_all(config: EvalConfig) -> dict[str, Any]:
     ).fit(train_records, data_dir=config.data_dir)
     linear_preds = linear_probe.predict(test_records, data_dir=config.data_dir)
 
-    director_v2_preds = predict_director_net(
+    latest_preds = predict_director_net(
         checkpoint_path=config.checkpoint,
         test_records=test_records,
         data_dir=config.data_dir,
@@ -600,17 +689,26 @@ def evaluate_all(config: EvalConfig) -> dict[str, Any]:
         "linear_probe": linear_preds,
     }
     if v1_ckpt is not None:
-        director_v1_preds = predict_director_net(
+        all_preds["tigris_director_net_v1"] = predict_director_net(
             checkpoint_path=v1_ckpt,
             test_records=test_records,
             data_dir=config.data_dir,
             batch_size=config.batch_size,
             device=device,
         )
-        all_preds["tigris_director_net_v1"] = director_v1_preds
+    if v2_ckpt is not None:
+        all_preds["tigris_director_net_v2"] = predict_director_net(
+            checkpoint_path=v2_ckpt,
+            test_records=test_records,
+            data_dir=config.data_dir,
+            batch_size=config.batch_size,
+            device=device,
+        )
+        all_preds["tigris_director_net_v3"] = latest_preds
+    else:
+        all_preds["tigris_director_net_v2"] = latest_preds
 
-    all_preds["tigris_director_net_v2"] = director_v2_preds
-    all_preds["tigris_director_net"] = director_v2_preds
+    all_preds["tigris_director_net"] = latest_preds
 
     models_report = {
         model_name: compute_metrics_with_bootstrap(
@@ -626,34 +724,29 @@ def evaluate_all(config: EvalConfig) -> dict[str, Any]:
         for model_name, preds in all_preds.items()
     }
 
-    # Dedicated `vnasia_commons` test slice evaluation with 1,000-bootstrap 95% CIs!
+    # Dedicated `vietnam_real` test slice (`vietnam_open` + Vietnam-verified `vnasia_commons`) with 1,000-bootstrap CIs!
+    vietnam_real_mask = gt_test["is_vietnam_real"]
+    vietnam_real_count = int(np.sum(vietnam_real_mask))
+    vietnam_real_slice_benchmark = _build_slice_benchmark(
+        gt_full=gt_test,
+        all_preds=all_preds,
+        mask=vietnam_real_mask,
+        n_bootstrap=config.n_bootstrap,
+        seed=config.seed,
+    )
+
+    # Retain `vnasia_commons` test slice for longitudinal continuity & unit tests.
     vnasia_mask = gt_test["source_dataset"] == "vnasia_commons"
     vnasia_count = int(np.sum(vnasia_mask))
-    vnasia_slice_benchmark: dict[str, Any] | None = None
-    if vnasia_count > 0:
-        gt_vnasia = _subset_gt(gt_test, vnasia_mask)
-        vnasia_models_report = {
-            model_name: compute_metrics_with_bootstrap(
-                gt=gt_vnasia,
-                preds=_subset_preds(preds, vnasia_mask),
-                n_bootstrap=config.n_bootstrap,
-                seed=config.seed,
-            )
-            for model_name, preds in all_preds.items()
-        }
-        vnasia_slices_report = {
-            model_name: compute_slice_analysis(
-                gt=gt_vnasia,
-                preds=_subset_preds(preds, vnasia_mask),
-            )
-            for model_name, preds in all_preds.items()
-        }
-        vnasia_slice_benchmark = {
-            "count": vnasia_count,
-            "bootstrap_iterations": int(config.n_bootstrap),
-            "models": vnasia_models_report,
-            "slices": vnasia_slices_report,
-        }
+    vnasia_slice_benchmark = _build_slice_benchmark(
+        gt_full=gt_test,
+        all_preds=all_preds,
+        mask=vnasia_mask,
+        n_bootstrap=config.n_bootstrap,
+        seed=config.seed,
+    )
+
+    vietnam_open_count = int(np.sum(gt_test["source_dataset"] == "vietnam_open"))
 
     config.artifacts_dir.mkdir(parents=True, exist_ok=True)
     confusion_scene_path = config.artifacts_dir / "confusion_scene.png"
@@ -664,26 +757,27 @@ def evaluate_all(config: EvalConfig) -> dict[str, Any]:
 
     _plot_confusion_matrix(
         y_true=gt_test["scene_index"],
-        y_pred=np.argmax(director_v2_preds["scene_logits"], axis=1),
+        y_pred=np.argmax(latest_preds["scene_logits"], axis=1),
         class_names=SCENE_CLASSES,
-        title="TigrisDirectorNet v2 Scene Confusion Matrix (Test)",
+        title=f"TigrisDirectorNet {active_version_tag} Scene Confusion Matrix (Test)",
         output_path=confusion_scene_path,
         figsize=(10, 8.5),
     )
     _plot_confusion_matrix(
         y_true=gt_test["shot_scale_index"],
-        y_pred=np.argmax(director_v2_preds["shot_scale_logits"], axis=1),
+        y_pred=np.argmax(latest_preds["shot_scale_logits"], axis=1),
         class_names=SHOT_SCALE_CLASSES,
-        title="TigrisDirectorNet v2 Shot-Scale Confusion Matrix (Test)",
+        title=f"TigrisDirectorNet {active_version_tag} Shot-Scale Confusion Matrix (Test)",
         output_path=confusion_scale_path,
         figsize=(6.5, 5.5),
     )
     _plot_angle_residuals(gt=gt_test, all_preds=all_preds, output_path=angle_residuals_path)
     _plot_test_predictions_showcase(
         records=test_records,
-        preds=director_v2_preds,
+        preds=latest_preds,
         data_dir=config.data_dir,
         output_path=showcase_path,
+        version_tag=active_version_tag,
     )
 
     report: dict[str, Any] = {
@@ -691,14 +785,18 @@ def evaluate_all(config: EvalConfig) -> dict[str, Any]:
             "train_count": len(train_records),
             "val_count": len(val_records),
             "test_count": len(test_records),
+            "vietnam_real_test_count": vietnam_real_count,
+            "vietnam_open_test_count": vietnam_open_count,
             "vnasia_test_count": vnasia_count,
             "zero_group_leakage": True,
         },
         "bootstrap_iterations": int(config.n_bootstrap),
         "checkpoint_path": str(config.checkpoint),
         "checkpoint_v1_path": str(v1_ckpt) if v1_ckpt is not None else None,
+        "checkpoint_v2_path": str(v2_ckpt) if v2_ckpt is not None else None,
         "models": models_report,
         "slices": slices_report,
+        "vietnam_real_test_slice": vietnam_real_slice_benchmark,
         "vnasia_commons_test_slice": vnasia_slice_benchmark,
         "artifacts": {
             "confusion_scene": "artifacts/confusion_scene.png",
@@ -709,10 +807,11 @@ def evaluate_all(config: EvalConfig) -> dict[str, Any]:
     }
     report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
 
-    net_metrics = models_report["tigris_director_net_v2"]
+    net_metrics = models_report["tigris_director_net"]
     logger.info(
-        "Overall Test (v2) -> Pose@3=%.3f [%.3f, %.3f] | ScaleF1=%.3f | Scene@1=%.3f | "
+        "Overall Test (%s) -> Pose@3=%.3f [%.3f, %.3f] | ScaleF1=%.3f | Scene@1=%.3f | "
         "PitchMAE=%.2f° | RollMAE=%.2f° | AnchorMAE=%.4f",
+        active_version_tag,
         net_metrics["pose_top3_accuracy"]["point_estimate"],
         net_metrics["pose_top3_accuracy"]["ci_95_low"],
         net_metrics["pose_top3_accuracy"]["ci_95_high"],
@@ -722,22 +821,31 @@ def evaluate_all(config: EvalConfig) -> dict[str, Any]:
         net_metrics["angle_roll_mae_deg"]["point_estimate"],
         net_metrics["anchor_mae"]["point_estimate"],
     )
-    if vnasia_slice_benchmark is not None:
-        vn_v2 = vnasia_slice_benchmark["models"]["tigris_director_net_v2"]
-        vn_v1_scene = (
-            vnasia_slice_benchmark["models"]["tigris_director_net_v1"]["scene_top1_accuracy"]["point_estimate"]
-            if "tigris_director_net_v1" in vnasia_slice_benchmark["models"]
+    if vietnam_real_slice_benchmark is not None:
+        vn_models = vietnam_real_slice_benchmark["models"]
+        vn_latest = vn_models["tigris_director_net"]
+        vn_v1_sc = (
+            vn_models["tigris_director_net_v1"]["scene_top1_accuracy"]["point_estimate"]
+            if "tigris_director_net_v1" in vn_models
+            else float("nan")
+        )
+        vn_v2_sc = (
+            vn_models["tigris_director_net_v2"]["scene_top1_accuracy"]["point_estimate"]
+            if "tigris_director_net_v2" in vn_models
             else float("nan")
         )
         logger.info(
-            "VN/Asia Slice (n=%d) -> Scene@1 v1=%.3f -> v2=%.3f [%.3f, %.3f] | ScaleF1=%.3f | Pose@3=%.3f",
-            vnasia_count,
-            vn_v1_scene,
-            vn_v2["scene_top1_accuracy"]["point_estimate"],
-            vn_v2["scene_top1_accuracy"]["ci_95_low"],
-            vn_v2["scene_top1_accuracy"]["ci_95_high"],
-            vn_v2["shot_scale_macro_f1"]["point_estimate"],
-            vn_v2["pose_top3_accuracy"]["point_estimate"],
+            "vietnam_real Slice (n=%d) -> Scene@1 v1=%.3f -> v2=%.3f -> %s=%.3f [%.3f, %.3f] | "
+            "ScaleF1=%.3f | Pose@3=%.3f",
+            vietnam_real_count,
+            vn_v1_sc,
+            vn_v2_sc,
+            active_version_tag,
+            vn_latest["scene_top1_accuracy"]["point_estimate"],
+            vn_latest["scene_top1_accuracy"]["ci_95_low"],
+            vn_latest["scene_top1_accuracy"]["ci_95_high"],
+            vn_latest["shot_scale_macro_f1"]["point_estimate"],
+            vn_latest["pose_top3_accuracy"]["point_estimate"],
         )
     return report
 
@@ -751,6 +859,7 @@ def parse_args(argv: list[str] | None = None) -> EvalConfig:
         default=DEFAULT_CHECKPOINT_DIR / BEST_CHECKPOINT_FILENAME,
     )
     parser.add_argument("--checkpoint-v1", type=Path, default=None)
+    parser.add_argument("--checkpoint-v2", type=Path, default=None)
     parser.add_argument("--artifacts-dir", type=Path, default=DEFAULT_ARTIFACTS_DIR)
     parser.add_argument(
         "--pretrained-linear-probe",
@@ -766,6 +875,7 @@ def parse_args(argv: list[str] | None = None) -> EvalConfig:
         data_dir=args.data_dir,
         checkpoint=args.checkpoint,
         checkpoint_v1=args.checkpoint_v1,
+        checkpoint_v2=args.checkpoint_v2,
         artifacts_dir=args.artifacts_dir,
         pretrained_linear_probe=args.pretrained_linear_probe,
         n_bootstrap=args.n_bootstrap,

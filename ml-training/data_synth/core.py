@@ -260,6 +260,33 @@ def compute_mean_luma(image_bgr: np.ndarray) -> float:
     return float(np.mean(luma))
 
 
+def compute_dhash_bgr(image_bgr: np.ndarray) -> int:
+    """Compute a 64-bit horizontal difference perceptual hash (9x8 grayscale) from BGR image."""
+    gray = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2GRAY)
+    resized = cv2.resize(gray, (9, 8), interpolation=cv2.INTER_AREA).astype(np.int16)
+    diff = (resized[:, 1:] > resized[:, :-1]).reshape(-1)
+    value = 0
+    for bit in diff:
+        value = (value << 1) | int(bool(bit))
+    return value
+
+
+def format_dhash_hex(dhash: int) -> str:
+    """Format a 64-bit dHash integer as 16 lowercase hexadecimal characters."""
+    return f"{dhash & 0xFFFFFFFFFFFFFFFF:016x}"
+
+
+def dhash_hamming_distance(a: int, b: int) -> int:
+    """Return bit-level Hamming distance between two 64-bit dHash integers."""
+    return ((a ^ b) & 0xFFFFFFFFFFFFFFFF).bit_count()
+
+
+def compute_laplacian_sharpness(image_bgr: np.ndarray) -> float:
+    """Return variance of the 3x3 Laplacian on grayscale image (higher = sharper)."""
+    gray = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2GRAY)
+    return float(cv2.Laplacian(gray, cv2.CV_64F).var())
+
+
 def map_sun397_label_to_scene(label_name: str, luma: float | None = None) -> str | None:
     """Map a SUN397 class name to one of the 12 TIGRIS scene classes, or None if excluded."""
     scene = SUN397_LABEL_TO_SCENE.get(label_name)
