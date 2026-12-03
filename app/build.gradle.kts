@@ -52,6 +52,10 @@ android {
         compose = true
         buildConfig = true
     }
+
+    androidResources {
+        noCompress += listOf("tflite", "task")
+    }
 }
 
 spotless {
@@ -99,6 +103,8 @@ dependencies {
     implementation(libs.androidx.window)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
+    implementation(libs.litert)
+    implementation(libs.mediapipe.tasks.vision)
     implementation(libs.okhttp)
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
