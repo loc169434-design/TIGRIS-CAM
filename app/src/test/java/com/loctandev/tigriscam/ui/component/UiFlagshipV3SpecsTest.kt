@@ -1,5 +1,11 @@
 package com.loctandev.tigriscam.ui.component
 
+import com.loctandev.tigriscam.ai.AutoShutterStatus
+import com.loctandev.tigriscam.ai.DirectorFrameOutput
+import com.loctandev.tigriscam.ai.DirectorModelSource
+import com.loctandev.tigriscam.ai.DirectorShotScale
+import com.loctandev.tigriscam.ai.MediaPipePerception
+import com.loctandev.tigriscam.ai.NormalizedAnchor
 import com.loctandev.tigriscam.data.pose.PoseCategory
 import com.loctandev.tigriscam.data.pose.PoseTemplate
 import com.loctandev.tigriscam.feature.camera.filterPosesByCategory
@@ -181,5 +187,51 @@ class UiFlagshipV3SpecsTest {
             listOf("crew_table_toast"),
             filterPosesByCategory(poses, category = PoseCategory.CREW).map { it.id }
         )
+    }
+
+    @Test
+    fun buildTelemetryRows_includesActiveModelVersionAndSourceFirst() {
+        val nullRows = buildTelemetryRows(output = null, autoShutterStatus = AutoShutterStatus())
+        assertEquals("MODEL", nullRows.first().label)
+        assertEquals("--", nullRows.first().value)
+
+        val baseOutput =
+            DirectorFrameOutput(
+                timestampMs = 1_000L,
+                topSceneId = "cafe_table",
+                topSceneScore = 0.85f,
+                sceneScores = List(12) { 0.08f },
+                shotScale = DirectorShotScale.HALF_BODY,
+                shotScaleScore = 0.9f,
+                topPoseIds = listOf("her_cafe_chin_rest"),
+                topPoseScores = listOf(0.8f),
+                recommendedFilterId = "tiger_gold_200",
+                recommendedFilterScore = 0.7f,
+                deltaPitchDeg = 0f,
+                deltaRollDeg = 0f,
+                deltaZoomLog2 = 0f,
+                anchor = NormalizedAnchor(),
+                poseMatchScore = 0.6f,
+                perception = MediaPipePerception(personCount = 1),
+                autoShutterStatus = AutoShutterStatus(),
+                inferenceLatencyMs = 7.5f,
+                aiFps = 10.5f,
+                isThrottled = false,
+                modelVersion = 5,
+                modelSource = DirectorModelSource.BUNDLED
+            )
+
+        val bundledRows =
+            buildTelemetryRows(output = baseOutput, autoShutterStatus = AutoShutterStatus())
+        assertEquals("MODEL", bundledRows.first().label)
+        assertEquals("v5 (BUNDLED)", bundledRows.first().value)
+
+        val otaRows =
+            buildTelemetryRows(
+                output = baseOutput.copy(modelVersion = 6, modelSource = DirectorModelSource.OTA),
+                autoShutterStatus = AutoShutterStatus()
+            )
+        assertEquals("MODEL", otaRows.first().label)
+        assertEquals("v6 (OTA)", otaRows.first().value)
     }
 }

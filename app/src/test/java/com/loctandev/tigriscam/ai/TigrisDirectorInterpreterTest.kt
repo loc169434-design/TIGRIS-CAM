@@ -1,16 +1,25 @@
 package com.loctandev.tigriscam.ai
 
+import com.loctandev.tigriscam.data.filter.Sha256Verifier
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.cos
 import kotlin.math.ln
 import kotlin.math.sin
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 
 class TigrisDirectorInterpreterTest {
+    @get:Rule
+    val tempFolder = TemporaryFolder()
+
     @Test
     fun packBitmapToNchwFloatBuffer_knownRgbPixels_packsPlanesRThenGThenBInUnitRange() {
         val width = 2
@@ -147,4 +156,64 @@ class TigrisDirectorInterpreterTest {
         assertEquals(18, poses.size)
         assertTrue(poses.keys.containsAll(DirectorTaxonomy.POSE_CLASSES))
     }
+
+    @Test
+    fun bundledDirectorModel_matchesMetaVersion5Sha256AndValidTfl3Header() {
+        val mlDir =
+            listOf(
+                File("src/main/assets/ml"),
+                File("app/src/main/assets/ml")
+            ).firstOrNull { it.isDirectory }
+                ?: error("Could not locate bundled assets/ml directory")
+
+        val metaFile = File(mlDir, "tigris_director_meta.json")
+        val tfliteFile = File(mlDir, "tigris_director_fp16.tflite")
+        val metaJson = metaFile.readText(Charsets.UTF_8)
+
+        val updater =
+            RemoteModelUpdater(
+                filesDir = tempFolder.newFolder("bundled_check"),
+                bundledMetaSource = BundledModelMetaSource { metaJson },
+                baseUrl = ""
+            )
+        assertEquals(5, updater.readBundledVersion())
+
+        val json = Json { ignoreUnknownKeys = true }
+        val meta = json.decodeFromString(BundledMetaManifest.serializer(), metaJson)
+        assertEquals(5, meta.version)
+        assertTrue("Expected non-blank SHA-256", Sha256Verifier.isValidHexDigest(meta.sha256))
+        assertTrue("Expected v5 TFLite >= 5 MB", tfliteFile.length() > 5_000_000L)
+        assertTrue(
+            "Bundled model missing TFL3 header",
+            RemoteModelUpdater.hasValidTfliteHeader(tfliteFile)
+        )
+        assertTrue(
+            "Bundled model SHA-256 mismatch against tigris_director_meta.json",
+            Sha256Verifier.verifyFile(tfliteFile, meta.sha256)
+        )
+
+        assertEquals(DirectorTaxonomy.SCENE_CLASSES, meta.classes.sceneClasses)
+        assertEquals(DirectorTaxonomy.SHOT_SCALE_CLASSES, meta.classes.shotScaleClasses)
+        assertEquals(DirectorTaxonomy.POSE_CLASSES, meta.classes.poseClasses)
+        assertEquals(DirectorTaxonomy.FILTER_CLASSES, meta.classes.filterClasses)
+    }
+
+    @Serializable
+    private data class BundledMetaManifest(
+        val version: Int,
+        val sha256: String,
+        val classes: BundledClassesManifest
+    )
+
+    @Serializable
+    private data class BundledClassesManifest(
+        @SerialName("scene_classes")
+        val sceneClasses: List<String>,
+        @SerialName("shot_scale_classes")
+        val shotScaleClasses: List<String>,
+        @SerialName("pose_classes")
+        val poseClasses: List<String>,
+        @SerialName("filter_classes")
+        val filterClasses: List<String>
+    )
 }

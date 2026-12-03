@@ -269,6 +269,59 @@ class RemoteModelUpdaterTest {
         engine.close()
     }
 
+    @Test
+    fun resolveActiveModelSelection_distinguishesBundledV5AndNewerOtaOverride() {
+        val bundledOnlyDir = tempFolder.newFolder("files_selection_bundled_only")
+        val bundledOnlyUpdater =
+            RemoteModelUpdater(
+                filesDir = bundledOnlyDir,
+                bundledMetaSource = BundledModelMetaSource { """{"version": 5}""" },
+                baseUrl = ""
+            )
+        val bundledSelection = bundledOnlyUpdater.resolveActiveModelSelection()
+        assertNull(bundledSelection.overrideFile)
+        assertEquals(5, bundledSelection.version)
+        assertEquals(DirectorModelSource.BUNDLED, bundledSelection.source)
+
+        val sameVersionDir = tempFolder.newFolder("files_selection_same_version")
+        val v5Bytes = validTfl3Bytes("director_v5_weights")
+        writeLocalModelBundle(
+            sameVersionDir,
+            version = 5,
+            bytes = v5Bytes,
+            sha256 = Sha256Verifier.computeHex(v5Bytes)
+        )
+        val sameVersionUpdater =
+            RemoteModelUpdater(
+                filesDir = sameVersionDir,
+                bundledMetaSource = BundledModelMetaSource { """{"version": 5}""" },
+                baseUrl = ""
+            )
+        val sameVersionSelection = sameVersionUpdater.resolveActiveModelSelection()
+        assertNull(sameVersionSelection.overrideFile)
+        assertEquals(5, sameVersionSelection.version)
+        assertEquals(DirectorModelSource.BUNDLED, sameVersionSelection.source)
+
+        val otaDir = tempFolder.newFolder("files_selection_ota_v6")
+        val v6Bytes = validTfl3Bytes("director_v6_weights")
+        writeLocalModelBundle(
+            otaDir,
+            version = 6,
+            bytes = v6Bytes,
+            sha256 = Sha256Verifier.computeHex(v6Bytes)
+        )
+        val otaUpdater =
+            RemoteModelUpdater(
+                filesDir = otaDir,
+                bundledMetaSource = BundledModelMetaSource { """{"version": 5}""" },
+                baseUrl = ""
+            )
+        val otaSelection = otaUpdater.resolveActiveModelSelection()
+        assertEquals(File(otaDir, "ml/tigris_director_fp16.tflite"), otaSelection.overrideFile)
+        assertEquals(6, otaSelection.version)
+        assertEquals(DirectorModelSource.OTA, otaSelection.source)
+    }
+
     private fun validTfl3Bytes(payloadText: String): ByteArray {
         val prefix = byteArrayOf(0x1C, 0x00, 0x00, 0x00, 0x54, 0x46, 0x4C, 0x33)
         return prefix + payloadText.toByteArray(Charsets.UTF_8)

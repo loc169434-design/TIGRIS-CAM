@@ -31,6 +31,16 @@ data class DirectorModelMeta(
 )
 
 /**
+ * Resolved active `TigrisDirectorNet` model weights (either bundled APK asset or verified OTA
+ * override) together with its version and source for runtime telemetry.
+ */
+data class ActiveDirectorModelSelection(
+    val overrideFile: File? = null,
+    val version: Int = RemoteModelUpdater.DEFAULT_BUNDLED_VERSION,
+    val source: DirectorModelSource = DirectorModelSource.BUNDLED
+)
+
+/**
  * Abstraction for reading bundled `assets/ml/tigris_director_meta.json` in production and JVM tests.
  */
 fun interface BundledModelMetaSource {
@@ -85,15 +95,25 @@ class RemoteModelUpdater(
         get() = File(mlRootDir, META_FILE_NAME)
 
     /**
-     * Returns `filesDir/ml/tigris_director_fp16.tflite` iff its version strictly exceeds the
-     * bundled asset version AND both the `"TFL3"` FlatBuffer magic and SHA-256 digest pass.
+     * Resolves the active `TigrisDirectorNet` model selection: uses `filesDir/ml/tigris_director_fp16.tflite`
+     * iff its version strictly exceeds the bundled asset version AND both the `"TFL3"` FlatBuffer
+     * magic and SHA-256 digest pass; otherwise falls back to the bundled APK asset.
      */
-    fun resolveActiveModelFile(): File? {
+    fun resolveActiveModelSelection(): ActiveDirectorModelSelection {
         val bundledVersion = readBundledVersion()
-        val localMeta = readLocalMeta() ?: return null
+        val localMeta = readLocalMeta()
+            ?: return ActiveDirectorModelSelection(
+                overrideFile = null,
+                version = bundledVersion,
+                source = DirectorModelSource.BUNDLED
+            )
         val candidateFile = localModelFile
         if (!candidateFile.isFile) {
-            return null
+            return ActiveDirectorModelSelection(
+                overrideFile = null,
+                version = bundledVersion,
+                source = DirectorModelSource.BUNDLED
+            )
         }
 
         val isIntegrityValid =
@@ -102,11 +122,33 @@ class RemoteModelUpdater(
         if (!isIntegrityValid) {
             runCatching { candidateFile.delete() }
             runCatching { localMetaFile.delete() }
-            return null
+            return ActiveDirectorModelSelection(
+                overrideFile = null,
+                version = bundledVersion,
+                source = DirectorModelSource.BUNDLED
+            )
         }
 
-        return if (localMeta.version > bundledVersion) candidateFile else null
+        return if (localMeta.version > bundledVersion) {
+            ActiveDirectorModelSelection(
+                overrideFile = candidateFile,
+                version = localMeta.version,
+                source = DirectorModelSource.OTA
+            )
+        } else {
+            ActiveDirectorModelSelection(
+                overrideFile = null,
+                version = bundledVersion,
+                source = DirectorModelSource.BUNDLED
+            )
+        }
     }
+
+    /**
+     * Returns `filesDir/ml/tigris_director_fp16.tflite` iff its version strictly exceeds the
+     * bundled asset version AND both the `"TFL3"` FlatBuffer magic and SHA-256 digest pass.
+     */
+    fun resolveActiveModelFile(): File? = resolveActiveModelSelection().overrideFile
 
     /**
      * Checks `GET <baseUrl>/models/director` and atomically downloads & verifies a newer `.tflite`

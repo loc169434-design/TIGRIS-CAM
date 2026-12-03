@@ -100,6 +100,14 @@ data class AutoShutterStatus(
 }
 
 /**
+ * Origin of the active `TigrisDirectorNet` `.tflite` weights running on device.
+ */
+enum class DirectorModelSource {
+    BUNDLED,
+    OTA
+}
+
+/**
  * Complete smoothed on-device AI director output emitted per analyzed frame.
  */
 data class DirectorFrameOutput(
@@ -122,7 +130,9 @@ data class DirectorFrameOutput(
     val autoShutterStatus: AutoShutterStatus,
     val inferenceLatencyMs: Float,
     val aiFps: Float,
-    val isThrottled: Boolean
+    val isThrottled: Boolean,
+    val modelVersion: Int = RemoteModelUpdater.DEFAULT_BUNDLED_VERSION,
+    val modelSource: DirectorModelSource = DirectorModelSource.BUNDLED
 )
 
 /**

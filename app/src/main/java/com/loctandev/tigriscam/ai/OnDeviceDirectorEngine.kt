@@ -25,6 +25,9 @@ class OnDeviceDirectorEngine internal constructor(
     private val visionAnalyzerProvider: () -> VisionPerceptionAnalyzer,
     private val poseTemplatesProvider: () -> Map<String, CanonicalPoseTemplate>,
     private val isThermallyThrottledProvider: () -> Boolean,
+    private val modelSelectionProvider: () -> ActiveDirectorModelSelection = {
+        ActiveDirectorModelSelection()
+    },
     private val modelUpdateAction: () -> Unit = {},
     private val bitmapCopier: (Bitmap) -> Bitmap? = { bitmap ->
         runCatching { bitmap.copy(Bitmap.Config.ARGB_8888, false) }.getOrNull()
@@ -34,12 +37,21 @@ class OnDeviceDirectorEngine internal constructor(
             Thread(runnable, "tigris-director-ai").apply { isDaemon = true }
         }
 ) : Closeable {
+    private constructor(
+        appContext: Context,
+        sharedSelectionProvider: () -> ActiveDirectorModelSelection
+    ) : this(
+        interpreterProvider = createInterpreterProvider(appContext, sharedSelectionProvider),
+        visionAnalyzerProvider = createVisionAnalyzerProvider(appContext),
+        poseTemplatesProvider = createPoseTemplatesProvider(appContext),
+        isThermallyThrottledProvider = createThermalProvider(appContext),
+        modelSelectionProvider = sharedSelectionProvider,
+        modelUpdateAction = createModelUpdateAction(appContext)
+    )
+
     constructor(context: Context) : this(
-        interpreterProvider = createInterpreterProvider(context.applicationContext),
-        visionAnalyzerProvider = createVisionAnalyzerProvider(context.applicationContext),
-        poseTemplatesProvider = createPoseTemplatesProvider(context.applicationContext),
-        isThermallyThrottledProvider = createThermalProvider(context.applicationContext),
-        modelUpdateAction = createModelUpdateAction(context.applicationContext)
+        appContext = context.applicationContext,
+        sharedSelectionProvider = createSharedSelectionProvider(context.applicationContext)
     )
 
     private val smoother = DirectorTemporalSmoother()
@@ -58,6 +70,7 @@ class OnDeviceDirectorEngine internal constructor(
     private var interpreter: TigrisDirectorInterpreter? = null
     private var visionAnalyzer: VisionPerceptionAnalyzer? = null
     private var poseTemplates: Map<String, CanonicalPoseTemplate> = emptyMap()
+    private var activeModelSelection: ActiveDirectorModelSelection = ActiveDirectorModelSelection()
 
     @Volatile
     private var lastSubmittedTimestampMs: Long = Long.MIN_VALUE
@@ -167,6 +180,13 @@ class OnDeviceDirectorEngine internal constructor(
             null
         }
 
+        val loadedSelection = if (!isClosed.get()) {
+            runCatching { modelSelectionProvider() }
+                .getOrDefault(ActiveDirectorModelSelection())
+        } else {
+            ActiveDirectorModelSelection()
+        }
+
         val loadedInterpreter = if (!isClosed.get()) {
             runCatching { interpreterProvider() }
                 .onFailure { error ->
@@ -184,10 +204,12 @@ class OnDeviceDirectorEngine internal constructor(
                 visionAnalyzer = null
                 interpreter = null
                 poseTemplates = emptyMap()
+                activeModelSelection = ActiveDirectorModelSelection()
             } else {
                 poseTemplates = loadedTemplates
                 visionAnalyzer = loadedVision
                 interpreter = loadedInterpreter
+                activeModelSelection = loadedSelection
             }
         }
 
@@ -303,7 +325,9 @@ class OnDeviceDirectorEngine internal constructor(
                 autoShutterStatus = autoShutterStatus,
                 inferenceLatencyMs = totalLatencyMs,
                 aiFps = aiFps,
-                isThrottled = isThrottled
+                isThrottled = isThrottled,
+                modelVersion = activeModelSelection.version,
+                modelSource = activeModelSelection.source
             )
     }
 
@@ -313,12 +337,25 @@ class OnDeviceDirectorEngine internal constructor(
         private const val TAG = "OnDeviceDirectorEngine"
         private const val TAXONOMY_ASSET_PATH = "ml/taxonomy_v1.json"
 
-        private fun createInterpreterProvider(
+        private fun createSharedSelectionProvider(
             appContext: Context
+        ): () -> ActiveDirectorModelSelection {
+            val lock = Any()
+            var cachedSelection: ActiveDirectorModelSelection? = null
+            return {
+                cachedSelection ?: synchronized(lock) {
+                    cachedSelection ?: runCatching {
+                        RemoteModelUpdater(appContext).resolveActiveModelSelection()
+                    }.getOrDefault(ActiveDirectorModelSelection()).also { cachedSelection = it }
+                }
+            }
+        }
+
+        private fun createInterpreterProvider(
+            appContext: Context,
+            selectionProvider: () -> ActiveDirectorModelSelection
         ): () -> TigrisDirectorInterpreter = {
-            val overrideFile =
-                runCatching { RemoteModelUpdater(appContext).resolveActiveModelFile() }
-                    .getOrNull()
+            val overrideFile = runCatching { selectionProvider().overrideFile }.getOrNull()
             TigrisDirectorInterpreter(
                 context = appContext,
                 overrideModelFile = overrideFile

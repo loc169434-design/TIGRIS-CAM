@@ -234,13 +234,13 @@ private fun TelemetryDebugRow(label: String, value: String, valueColor: Color) {
     }
 }
 
-private enum class TelemetryTone {
+internal enum class TelemetryTone {
     DEFAULT,
     HIGHLIGHT,
     ALERT
 }
 
-private data class TelemetryRowSpec(
+internal data class TelemetryRowSpec(
     val label: String,
     val value: String,
     val tone: TelemetryTone = TelemetryTone.DEFAULT
@@ -253,10 +253,13 @@ private data class TelemetryRowSpec(
         }
 }
 
-private fun buildTelemetryRows(
+internal fun buildTelemetryRows(
     output: DirectorFrameOutput?,
     autoShutterStatus: AutoShutterStatus
 ): List<TelemetryRowSpec> {
+    val modelValue = output?.let {
+        "v${it.modelVersion} (${it.modelSource.name})"
+    } ?: "--"
     val sceneValue = output?.let {
         "${it.topSceneId} (${formatScorePercent(it.topSceneScore)})"
     } ?: "--"
@@ -309,6 +312,7 @@ private fun buildTelemetryRows(
     } ?: "--"
 
     return listOf(
+        TelemetryRowSpec("MODEL", modelValue, TelemetryTone.HIGHLIGHT),
         TelemetryRowSpec("SCENE", sceneValue),
         TelemetryRowSpec("SCALE", scaleValue),
         TelemetryRowSpec("TOP-3 POSES", topPosesValue),
