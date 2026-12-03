@@ -19,6 +19,7 @@ from PIL import Image
 from sklearn.metrics import confusion_matrix, f1_score
 from torch.utils.data import DataLoader
 
+from common.paths import PORTABLE_V3_NPZ_PATH, load_weights_payload
 from common.timing import ElapsedLogger
 from models.tigris_director_net import (
     DEFAULT_BACKBONE,
@@ -29,7 +30,12 @@ from models.tigris_director_net import (
 )
 from train.baselines import LinearProbeBaseline, NaiveBaseline
 from train.dataset import DEFAULT_DATA_DIR, DirectorDataset, load_splits_manifests
-from train.train_mps import BEST_CHECKPOINT_FILENAME, DEFAULT_CHECKPOINT_DIR, resolve_device
+from train.train_mps import (
+    BEST_CHECKPOINT_FILENAME,
+    DEFAULT_CHECKPOINT_DIR,
+    DEVICE_CHOICES,
+    resolve_device,
+)
 
 DEFAULT_ARTIFACTS_DIR = Path(__file__).resolve().parents[1] / "artifacts"
 V1_BASELINE_CHECKPOINT_FILENAME = "best_director_v1_baseline.pt"
@@ -300,17 +306,15 @@ def predict_director_net(
     batch_size: int = 64,
     device: torch.device | None = None,
 ) -> dict[str, np.ndarray]:
-    """Load trained TigrisDirectorNet from checkpoint and run inference on `test_records`."""
-    if not checkpoint_path.is_file():
-        raise FileNotFoundError(f"Model checkpoint not found: {checkpoint_path}")
+    """Load trained TigrisDirectorNet from `.pt` or portable `.npz` and run inference on `test_records`."""
+    resolved_path = checkpoint_path
+    if not resolved_path.is_file():
+        if resolved_path.name == BEST_CHECKPOINT_FILENAME and PORTABLE_V3_NPZ_PATH.is_file():
+            resolved_path = PORTABLE_V3_NPZ_PATH
+        else:
+            raise FileNotFoundError(f"Model checkpoint not found: {checkpoint_path}")
 
-    ckpt = torch.load(checkpoint_path, map_location="cpu", weights_only=True)
-    if isinstance(ckpt, dict) and "model_state_dict" in ckpt:
-        backbone = str(ckpt.get("backbone", DEFAULT_BACKBONE))
-        state_dict = ckpt["model_state_dict"]
-    else:
-        backbone = DEFAULT_BACKBONE
-        state_dict = ckpt
+    state_dict, backbone, _ = load_weights_payload(resolved_path, DEFAULT_BACKBONE)
 
     target_device = device if device is not None else torch.device("cpu")
     model = TigrisDirectorNet(backbone_name=backbone, pretrained=False)
@@ -868,7 +872,7 @@ def parse_args(argv: list[str] | None = None) -> EvalConfig:
     )
     parser.add_argument("--n-bootstrap", type=int, default=DEFAULT_BOOTSTRAP_ITERS)
     parser.add_argument("--batch-size", type=int, default=64)
-    parser.add_argument("--device", type=str, choices=("auto", "mps", "cpu"), default="auto")
+    parser.add_argument("--device", type=str, choices=DEVICE_CHOICES, default="auto")
     parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args(argv)
     return EvalConfig(

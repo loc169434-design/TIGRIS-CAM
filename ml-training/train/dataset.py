@@ -13,6 +13,7 @@ from PIL import Image
 from sklearn.preprocessing import StandardScaler
 from torch.utils.data import Dataset
 
+from common.paths import resolve_ml_dir
 from models.tigris_director_net import (
     FILTER_CLASSES,
     POSE_CLASSES,
@@ -20,7 +21,7 @@ from models.tigris_director_net import (
     SHOT_SCALE_CLASSES,
 )
 
-DEFAULT_DATA_DIR = Path("/Users/loc.nguyen2/AndroidStudioProjects/TIGRISCAM/ml-training/data")
+DEFAULT_DATA_DIR = resolve_ml_dir("data")
 IMAGE_SIZE = (224, 224)
 TELEMETRY_DIM = 7
 CAMERA_REG_DIM = 6

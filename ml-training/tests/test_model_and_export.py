@@ -10,11 +10,25 @@ import shutil
 from pathlib import Path
 
 import certifi
-import coremltools as ct
+
+try:
+    import coremltools as ct
+except ImportError:
+    ct = None  # type: ignore[assignment]
+
 import numpy as np
 import onnxruntime as ort
 import torch
-from ai_edge_litert.interpreter import Interpreter
+
+try:
+    from ai_edge_litert.interpreter import Interpreter
+except ImportError:
+    try:
+        from tensorflow.lite.python.interpreter import Interpreter  # type: ignore[no-redef]
+    except ImportError:
+        import tensorflow as tf
+
+        Interpreter = tf.lite.Interpreter  # type: ignore[misc,assignment]
 
 from common.timing import ElapsedFormatter, ensure_ssl_certs
 from export.export_models import (
@@ -183,12 +197,16 @@ def test_smoke_export_all_formats_parity_and_sizes() -> None:
 
     assert onnx_path.is_file()
     assert tflite_path.is_file()
-    assert coreml_path.is_dir()
 
     assert 0 < report.onnx_bytes < MAX_ARTIFACT_BYTES
     assert 0 < report.tflite_bytes < MAX_ARTIFACT_BYTES
-    assert 0 < report.coreml_bytes < MAX_ARTIFACT_BYTES
-    assert compute_path_bytes(coreml_path) == report.coreml_bytes
+    if ct is not None:
+        assert coreml_path.is_dir()
+        assert 0 < report.coreml_bytes < MAX_ARTIFACT_BYTES
+        assert compute_path_bytes(coreml_path) == report.coreml_bytes
+    else:
+        assert report.coreml_bytes == 0
+        assert report.coreml_path == ""
 
     rng = np.random.default_rng(123)
     dummy_image_np = rng.uniform(0.0, 1.0, size=(1, 3, 224, 224)).astype(np.float32)
@@ -242,17 +260,19 @@ def test_smoke_export_all_formats_parity_and_sizes() -> None:
     ]
     assert max(tflite_diffs) < MAX_PARITY_DIFF, f"TFLite parity exceeded: {tflite_diffs}"
 
-    # 3. CoreML (.mlpackage) FP16 parity
-    mlmodel = ct.models.MLModel(str(coreml_path))
-    coreml_pred = mlmodel.predict(
-        {"image": dummy_image_np, "telemetry": dummy_telemetry_np}
-    )
-    coreml_outputs = [coreml_pred[name] for name in OUTPUT_NAMES]
-    coreml_diffs = [
-        float(np.max(np.abs(pt - cm_out)))
-        for pt, cm_out in zip(pt_outputs, coreml_outputs)
-    ]
-    assert max(coreml_diffs) < MAX_PARITY_DIFF, f"CoreML parity exceeded: {coreml_diffs}"
+    # 3. CoreML (.mlpackage) FP16 parity (macOS)
+    coreml_diffs = [0.0]
+    if ct is not None:
+        mlmodel = ct.models.MLModel(str(coreml_path))
+        coreml_pred = mlmodel.predict(
+            {"image": dummy_image_np, "telemetry": dummy_telemetry_np}
+        )
+        coreml_outputs = [coreml_pred[name] for name in OUTPUT_NAMES]
+        coreml_diffs = [
+            float(np.max(np.abs(pt - cm_out)))
+            for pt, cm_out in zip(pt_outputs, coreml_outputs)
+        ]
+        assert max(coreml_diffs) < MAX_PARITY_DIFF, f"CoreML parity exceeded: {coreml_diffs}"
 
     print(
         f"\n[SMOKE REPORT] backbone={report.backbone} | "

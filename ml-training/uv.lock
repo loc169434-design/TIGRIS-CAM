@@ -1558,7 +1558,7 @@ source = { virtual = "." }
 dependencies = [
     { name = "ai-edge-litert" },
     { name = "certifi" },
-    { name = "coremltools" },
+    { name = "coremltools", marker = "sys_platform != 'win32'" },
     { name = "datasets" },
     { name = "huggingface-hub" },
     { name = "matplotlib" },
@@ -1589,7 +1589,7 @@ dependencies = [
 requires-dist = [
     { name = "ai-edge-litert", specifier = ">=2.4.1" },
     { name = "certifi", specifier = ">=2024.8.30" },
-    { name = "coremltools", specifier = ">=8.2" },
+    { name = "coremltools", marker = "sys_platform != 'win32'", specifier = ">=8.2" },
     { name = "datasets", specifier = ">=3.2.0" },
     { name = "huggingface-hub", specifier = ">=0.27.0" },
     { name = "matplotlib", specifier = ">=3.9.0" },

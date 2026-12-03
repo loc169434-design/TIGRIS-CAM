@@ -11,10 +11,10 @@ from typing import Any
 import cv2
 import numpy as np
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
-ML_TRAINING_ROOT = Path(__file__).resolve().parents[1]
+from common.paths import ML_TRAINING_ROOT, REPO_ROOT, resolve_ml_dir
+
 DEFAULT_TAXONOMY_PATH = REPO_ROOT / "shared-spec" / "poses" / "taxonomy_v1.json"
-DEFAULT_DATA_DIR = Path("/Users/loc.nguyen2/AndroidStudioProjects/TIGRISCAM/ml-training/data")
+DEFAULT_DATA_DIR = resolve_ml_dir("data")
 DEFAULT_ARTIFACTS_DIR = ML_TRAINING_ROOT / "artifacts"
 
 OUTPUT_IMAGE_SIZE = 224
