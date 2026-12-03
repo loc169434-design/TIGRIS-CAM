@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -27,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -38,15 +40,36 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-private const val PITCH_GUIDANCE_THRESHOLD_DEG = 4.5f
-private const val PILL_SURFACE_ALPHA = 0.90f
-private const val SHEET_SURFACE_ALPHA = 0.94f
-private val PILL_ICON_SIZE = 16.dp
+internal const val PITCH_FLAT_DEVICE_LIMIT_DEG = 42f
+internal const val MIN_PITCH_GUIDANCE_DEG = 6.0f
+internal const val MAX_PITCH_GUIDANCE_DEG = 30.0f
+private const val PILL_SURFACE_ALPHA = 0.52f
+private val PILL_ICON_SIZE = 14.dp
+private val PILL_SHAPE = RoundedCornerShape(50)
+private val DEBUG_SHEET_SHAPE = RoundedCornerShape(18.dp)
+private val DEBUG_SHEET_COLOR = Color(0xEB0B0C10)
 private const val TOP_POSE_DISPLAY_COUNT = 3
 
 /**
- * Pure visual Vietnamese pitch correction pill shown when `abs(deltaPitchDeg) > 4.5f`.
- * Displays no numbers — only directional arrow + concise Vietnamese instruction.
+ * Guard predicate ensuring [PitchGuidancePill] is only shown during genuine handheld framing
+ * (`abs(pitchDegrees) < 42°` and `abs(aiDeltaPitchDeg) in 6°..30°`) and never gets stuck on screen
+ * when the phone or emulator rests flat on a desk.
+ */
+internal fun shouldShowPitchGuidance(
+    hasDirectorOutput: Boolean,
+    hasToast: Boolean,
+    isSensorAvailable: Boolean,
+    pitchDegrees: Float,
+    aiDeltaPitchDeg: Float
+): Boolean = hasDirectorOutput &&
+    !hasToast &&
+    isSensorAvailable &&
+    abs(pitchDegrees) < PITCH_FLAT_DEVICE_LIMIT_DEG &&
+    abs(aiDeltaPitchDeg) in MIN_PITCH_GUIDANCE_DEG..MAX_PITCH_GUIDANCE_DEG
+
+/**
+ * Whisper-light floating capsule pitch correction pill shown when
+ * `abs(deltaPitchDeg) in 6.0f..30.0f`. Displays directional arrow + concise Vietnamese prompt.
  */
 @Composable
 fun PitchGuidancePill(deltaPitchDeg: Float, modifier: Modifier = Modifier) {
@@ -54,9 +77,9 @@ fun PitchGuidancePill(deltaPitchDeg: Float, modifier: Modifier = Modifier) {
     val textStyles = AtelierTheme.textStyles
 
     var lastRaiseDirection by remember { mutableStateOf(true) }
-    val isVisible = abs(deltaPitchDeg) > PITCH_GUIDANCE_THRESHOLD_DEG
+    val isVisible = abs(deltaPitchDeg) in MIN_PITCH_GUIDANCE_DEG..MAX_PITCH_GUIDANCE_DEG
     if (isVisible) {
-        lastRaiseDirection = deltaPitchDeg > PITCH_GUIDANCE_THRESHOLD_DEG
+        lastRaiseDirection = deltaPitchDeg > 0f
     }
 
     Box(
@@ -76,13 +99,14 @@ fun PitchGuidancePill(deltaPitchDeg: Float, modifier: Modifier = Modifier) {
             val label = if (lastRaiseDirection) "Nâng máy lên" else "Hạ máy xuống"
 
             ChamferedSurface(
-                color = palette.deepSlate.copy(alpha = PILL_SURFACE_ALPHA),
-                borderColor = palette.hairlineBorder,
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp)
+                shape = PILL_SHAPE,
+                color = Color.Black.copy(alpha = PILL_SURFACE_ALPHA),
+                borderColor = Color.White.copy(alpha = 0.14f),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Icon(
                         painter = painterResource(id = iconRes),
@@ -93,8 +117,9 @@ fun PitchGuidancePill(deltaPitchDeg: Float, modifier: Modifier = Modifier) {
                     Text(
                         text = label,
                         style = textStyles.vietnameseDirection.copy(
-                            fontSize = 13.sp,
-                            lineHeight = 17.sp
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp,
+                            fontWeight = FontWeight.Medium
                         ),
                         color = palette.ivoryInk,
                         maxLines = 1,
@@ -108,7 +133,7 @@ fun PitchGuidancePill(deltaPitchDeg: Float, modifier: Modifier = Modifier) {
 
 /**
  * Hidden developer HUD panel displaying real-time AI director telemetry in JetBrains Mono
- * tabular digits inside a dark Hắc Hổ chamfered container.
+ * tabular digits inside a `RoundedCornerShape(18.dp)` dark frosted studio sheet.
  */
 @Composable
 fun AiTelemetryDebugSheet(
@@ -125,9 +150,10 @@ fun AiTelemetryDebugSheet(
 
     ChamferedSurface(
         modifier = modifier.widthIn(min = 260.dp, max = 360.dp),
-        color = palette.obsidian.copy(alpha = SHEET_SURFACE_ALPHA),
-        borderColor = palette.hairlineBorder,
-        contentPadding = PaddingValues(12.dp)
+        shape = DEBUG_SHEET_SHAPE,
+        color = DEBUG_SHEET_COLOR,
+        borderColor = Color.White.copy(alpha = 0.14f),
+        contentPadding = PaddingValues(14.dp)
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
@@ -146,17 +172,20 @@ fun AiTelemetryDebugSheet(
                     iconRes = R.drawable.ic_close,
                     contentDescription = "Close AI telemetry",
                     onClick = onDismiss,
+                    pillSize = 28.dp,
+                    iconSize = 15.dp,
+                    inactiveContainerColor = Color.White.copy(alpha = 0.08f),
                     modifier = Modifier.size(32.dp)
                 )
             }
 
-            ChamferedDivider(modifier = Modifier.padding(vertical = 6.dp))
+            ChamferedDivider(modifier = Modifier.padding(vertical = 8.dp))
 
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(scrollState),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 rows.forEach { row ->
                     TelemetryDebugRow(
@@ -287,9 +316,7 @@ private fun buildTelemetryRows(
         TelemetryRowSpec(
             "MATCH %",
             matchValue,
-            if ((output?.poseMatchScore ?: 0f) >=
-                0.75f
-            ) {
+            if ((output?.poseMatchScore ?: 0f) >= 0.75f) {
                 TelemetryTone.HIGHLIGHT
             } else {
                 TelemetryTone.DEFAULT
@@ -301,9 +328,7 @@ private fun buildTelemetryRows(
         TelemetryRowSpec(
             "EYES",
             eyesValue,
-            if (output?.perception?.allEyesOpen ==
-                false
-            ) {
+            if (output?.perception?.allEyesOpen == false) {
                 TelemetryTone.ALERT
             } else {
                 TelemetryTone.DEFAULT
@@ -312,9 +337,7 @@ private fun buildTelemetryRows(
         TelemetryRowSpec(
             "PALM",
             palmValue,
-            if (output?.perception?.isOpenPalmDetected ==
-                true
-            ) {
+            if (output?.perception?.isOpenPalmDetected == true) {
                 TelemetryTone.HIGHLIGHT
             } else {
                 TelemetryTone.DEFAULT

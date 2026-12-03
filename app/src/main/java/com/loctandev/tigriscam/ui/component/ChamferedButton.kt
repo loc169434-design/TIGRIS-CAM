@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -15,10 +16,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.loctandev.tigriscam.ui.theme.AtelierTheme
-import com.loctandev.tigriscam.ui.theme.ChamferedShape
 import com.loctandev.tigriscam.ui.theme.HAIRLINE_BORDER_WIDTH
 
 enum class ChamferedButtonStyle {
@@ -28,13 +30,14 @@ enum class ChamferedButtonStyle {
 }
 
 private val BUTTON_MIN_HEIGHT = 48.dp
-private val BUTTON_HORIZONTAL_PADDING = 16.dp
-private val BUTTON_VERTICAL_PADDING = 10.dp
+private val BUTTON_HORIZONTAL_PADDING = 20.dp
+private val BUTTON_VERTICAL_PADDING = 12.dp
+private val BUTTON_SHAPE = RoundedCornerShape(14.dp)
 private const val DISABLED_ALPHA = 0.42f
 
 /**
- * Mechanical chamfered button (`CutCornerShape(5.dp)`) with uppercase Space Grotesk typography
- * and optional tactile haptic click feedback.
+ * Smooth flagship rounded button (`RoundedCornerShape(14.dp)`) with crisp typography
+ * and tactile haptic feedback. Retains [ChamferedButton] identifier for compatibility.
  */
 @Composable
 fun ChamferedButton(
@@ -57,7 +60,7 @@ fun ChamferedButton(
         ChamferedButtonStyle.PRIMARY -> Triple(
             palette.accentPrimary,
             palette.onAccent,
-            palette.accentSecondary
+            palette.accentPrimary
         )
 
         ChamferedButtonStyle.SECONDARY -> Triple(
@@ -69,24 +72,20 @@ fun ChamferedButton(
         ChamferedButtonStyle.DANGER -> Triple(
             palette.deepSlate,
             palette.cinnabarAlert,
-            palette.cinnabarAlert
+            palette.cinnabarAlert.copy(alpha = 0.65f)
         )
     }
 
     val resolvedContainer = if (enabled) {
         containerColor
     } else {
-        containerColor.copy(
-            alpha = DISABLED_ALPHA
-        )
+        containerColor.copy(alpha = DISABLED_ALPHA)
     }
     val resolvedContent = if (enabled) contentColor else contentColor.copy(alpha = DISABLED_ALPHA)
     val resolvedBorder = if (enabled) {
         borderColor
     } else {
-        palette.hairlineBorder.copy(
-            alpha = DISABLED_ALPHA
-        )
+        palette.hairlineBorder.copy(alpha = DISABLED_ALPHA)
     }
 
     Surface(
@@ -98,7 +97,7 @@ fun ChamferedButton(
         },
         modifier = modifier.defaultMinSize(minHeight = BUTTON_MIN_HEIGHT),
         enabled = enabled,
-        shape = ChamferedShape,
+        shape = BUTTON_SHAPE,
         color = resolvedContainer,
         contentColor = resolvedContent,
         border = BorderStroke(width = HAIRLINE_BORDER_WIDTH, color = resolvedBorder),
@@ -114,8 +113,11 @@ fun ChamferedButton(
                 leadingContent()
             }
             Text(
-                text = text.uppercase(),
-                style = AtelierTheme.textStyles.filterTitle,
+                text = text,
+                style = AtelierTheme.textStyles.vietnameseDirection.copy(
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold
+                ),
                 color = Color.Unspecified,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis

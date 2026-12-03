@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -18,18 +19,21 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.loctandev.tigriscam.ui.theme.AtelierTheme
 
-private const val TOAST_SURFACE_ALPHA = 0.92f
-private val TOAST_ICON_SIZE = 16.dp
+private val TOAST_CAPSULE_SHAPE = RoundedCornerShape(50)
+private val TOAST_GLASS_SURFACE = Color(0xD9121317)
+private val TOAST_ICON_SIZE = 15.dp
 
 /**
- * Centered dark chamfered pill toast with smooth fade in/out.
- * Uses cinnabar accent only when [isProblem] is true.
+ * Floating iOS Camera / Leica LUX capsule toast (`RoundedCornerShape(50)`) with smooth fade in/out.
+ * Uses coral-red alert tint only when [isProblem] is true.
  */
 @Composable
 fun FriendlyToast(
@@ -61,13 +65,18 @@ fun FriendlyToast(
             enter = fadeIn(),
             exit = fadeOut()
         ) {
-            val borderColor = if (lastIsProblem) palette.cinnabarAlert else palette.hairlineBorder
+            val borderColor = if (lastIsProblem) {
+                palette.cinnabarAlert.copy(alpha = 0.65f)
+            } else {
+                Color.White.copy(alpha = 0.14f)
+            }
             val iconTint = if (lastIsProblem) palette.cinnabarAlert else palette.accentPrimary
 
             ChamferedSurface(
-                color = palette.deepSlate.copy(alpha = TOAST_SURFACE_ALPHA),
+                shape = TOAST_CAPSULE_SHAPE,
+                color = TOAST_GLASS_SURFACE,
                 borderColor = borderColor,
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -85,7 +94,8 @@ fun FriendlyToast(
                         text = lastMessage,
                         style = textStyles.vietnameseDirection.copy(
                             fontSize = 13.sp,
-                            lineHeight = 17.sp
+                            lineHeight = 17.sp,
+                            fontWeight = FontWeight.Medium
                         ),
                         color = palette.ivoryInk,
                         maxLines = 2,

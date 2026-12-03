@@ -20,7 +20,8 @@ import com.loctandev.tigriscam.ui.theme.ChamferedShape
 import com.loctandev.tigriscam.ui.theme.HAIRLINE_BORDER_WIDTH
 
 /**
- * Chamfered 45° diamond-cut container (`CutCornerShape(5.dp)`) with a crisp `1.dp` hairline border.
+ * Smooth flagship studio surface (`RoundedCornerShape(14.dp)` by default) with a whisper-thin
+ * `0.75.dp` hairline border. Retains the [ChamferedSurface] identifier for API compatibility.
  */
 @Composable
 fun ChamferedSurface(
@@ -50,7 +51,7 @@ fun ChamferedSurface(
 }
 
 /**
- * Interactive clickable variant of [ChamferedSurface] for cards, toggles, and instrument rows.
+ * Interactive clickable variant of [ChamferedSurface] for studio cards, toggles, and rows.
  */
 @Composable
 fun ChamferedSurface(
@@ -84,7 +85,7 @@ fun ChamferedSurface(
 }
 
 /**
- * 1dp metallic hairline divider matching the Hắc Hổ Kim Thủy surface border token.
+ * Subtle `0.75.dp` hairline divider matching the flagship camera border token.
  */
 @Composable
 fun ChamferedDivider(

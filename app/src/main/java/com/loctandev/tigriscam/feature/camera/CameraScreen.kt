@@ -13,6 +13,12 @@ import android.provider.Settings
 import android.util.Size
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -39,7 +45,10 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -55,10 +64,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size as ComposeSize
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -69,11 +83,13 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
@@ -86,6 +102,8 @@ import com.loctandev.tigriscam.ai.AutoShutterMode
 import com.loctandev.tigriscam.camera.CameraFlashMode
 import com.loctandev.tigriscam.camera.CameraZoomPreset
 import com.loctandev.tigriscam.camera.TigrisCameraController
+import com.loctandev.tigriscam.data.pose.PoseCategory
+import com.loctandev.tigriscam.data.pose.PoseTemplate
 import com.loctandev.tigriscam.gl.GlCameraPreview
 import com.loctandev.tigriscam.ui.component.AiTelemetryDebugSheet
 import com.loctandev.tigriscam.ui.component.ChamferedButton
@@ -101,28 +119,49 @@ import com.loctandev.tigriscam.ui.component.PitchGuidancePill
 import com.loctandev.tigriscam.ui.component.ThumbnailTile
 import com.loctandev.tigriscam.ui.component.TigerShutterButton
 import com.loctandev.tigriscam.ui.component.TigrisIconButton
+import com.loctandev.tigriscam.ui.component.shouldShowPitchGuidance
 import com.loctandev.tigriscam.ui.pose.PoseOutlineOverlay
 import com.loctandev.tigriscam.ui.theme.AtelierTheme
-import com.loctandev.tigriscam.ui.theme.ChamferedShape
 import com.loctandev.tigriscam.ui.theme.HAIRLINE_BORDER_WIDTH
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 private const val ULTRA_WIDE_THRESHOLD = 0.55f
-private const val BOTTOM_PANEL_ALPHA = 0.90f
-private const val TOP_GRADIENT_ALPHA = 0.72f
-private const val ZOOM_PILL_ALPHA = 0.72f
+private const val TOP_GRADIENT_ALPHA = 0.48f
+private const val ZOOM_CAPSULE_ALPHA = 0.46f
 private const val CAPTURE_FLASH_ALPHA = 0.72f
 private const val CAPTURE_FLASH_DURATION_MS = 120L
 private const val FOCUS_MARKER_TIMEOUT_MS = 3_000L
 private const val THUMBNAIL_DECODE_SIZE_PX = 144
 
-private val SHUTTER_BUTTON_SIZE = 72.dp
-private val GALLERY_THUMBNAIL_SIZE = 48.dp
+private val STUDIO_DOCK_COLOR = Color(0xF007080B)
+private val STUDIO_DOCK_SHAPE = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+private val ACTIVE_ZOOM_LENS_BG = Color(0xFF2C2E36)
+private val FROSTED_FLIP_BG = Color(0x1FFFFFFF)
+private val GALLERY_SHAPE = RoundedCornerShape(12.dp)
+private val PERMISSION_CARD_SHAPE = RoundedCornerShape(24.dp)
+
+private val SHUTTER_BUTTON_SIZE = 74.dp
+private val SIDE_CONTROL_SIZE = 48.dp
+private val TOP_PILL_SIZE = 38.dp
+private val TOP_ICON_SIZE = 20.dp
+private val ZOOM_BUTTON_SIZE = 30.dp
 
 /**
- * Visual-first camera viewfinder screen handling runtime `CAMERA` permission, foldable tabletop
+ * Filters [poses] by optional [category] (`null` = `Tất cả`) while preserving AI top-3 ordering.
+ */
+internal fun filterPosesByCategory(
+    poses: List<PoseTemplate>,
+    category: PoseCategory?
+): List<PoseTemplate> = if (category == null) {
+    poses
+} else {
+    poses.filter { it.category == category }
+}
+
+/**
+ * Flagship camera viewfinder screen handling runtime `CAMERA` permission, foldable tabletop
  * posture, tap-to-focus + EV sun slider, horizon level indicator, pose guides, and 3D-LUT filters.
  */
 @Composable
@@ -349,12 +388,12 @@ private fun CameraWorkspace(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
-                        .background(palette.obsidian),
+                        .background(STUDIO_DOCK_COLOR),
                     contentAlignment = Alignment.Center
                 ) {
                     CameraBottomPanel(
                         uiState = uiState,
-                        tileSpacing = 16.dp,
+                        tileSpacing = 12.dp,
                         isTabletop = true,
                         onIntent = onIntent,
                         onShutterClick = onShutterClick
@@ -399,7 +438,7 @@ private fun CameraWorkspace(
 
                     CameraBottomPanel(
                         uiState = uiState,
-                        tileSpacing = 10.dp,
+                        tileSpacing = 8.dp,
                         isTabletop = false,
                         onIntent = onIntent,
                         onShutterClick = onShutterClick
@@ -471,13 +510,20 @@ private fun BoxScope.ViewfinderOverlayLayer(
         modifier = Modifier.align(Alignment.TopCenter)
     )
 
-    if (uiState.directorOutput != null && uiState.toast == null) {
+    val showPitchPill = shouldShowPitchGuidance(
+        hasDirectorOutput = uiState.directorOutput != null,
+        hasToast = uiState.toast != null,
+        isSensorAvailable = uiState.isSensorAvailable,
+        pitchDegrees = uiState.pitchDegrees,
+        aiDeltaPitchDeg = uiState.aiDeltaPitchDeg
+    )
+    if (showPitchPill) {
         PitchGuidancePill(
             deltaPitchDeg = uiState.aiDeltaPitchDeg,
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .let { base -> if (applyTopInsetPadding) base.statusBarsPadding() else base }
-                .padding(top = 68.dp, start = 24.dp, end = 24.dp)
+                .padding(top = 64.dp, start = 24.dp, end = 24.dp)
         )
     }
 
@@ -488,7 +534,7 @@ private fun BoxScope.ViewfinderOverlayLayer(
         modifier = Modifier
             .align(Alignment.TopCenter)
             .let { base -> if (applyTopInsetPadding) base.statusBarsPadding() else base }
-            .padding(top = 68.dp, start = 24.dp, end = 24.dp)
+            .padding(top = 64.dp, start = 24.dp, end = 24.dp)
     )
 
     ZoomPresetRow(
@@ -508,7 +554,7 @@ private fun BoxScope.ViewfinderOverlayLayer(
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .let { base -> if (applyTopInsetPadding) base.statusBarsPadding() else base }
-                .padding(top = 68.dp, start = 16.dp, end = 16.dp, bottom = 16.dp)
+                .padding(top = 64.dp, start = 16.dp, end = 16.dp, bottom = 16.dp)
         )
     }
 }
@@ -526,7 +572,6 @@ private fun CameraTopBar(
     onOpenAiDebug: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val palette = AtelierTheme.palette
     val flashIconRes = when (flashMode) {
         CameraFlashMode.OFF -> R.drawable.ic_flash_off
         CameraFlashMode.AUTO -> R.drawable.ic_flash_auto
@@ -545,7 +590,7 @@ private fun CameraTopBar(
 
     val topGradient = Brush.verticalGradient(
         colors = listOf(
-            palette.obsidian.copy(alpha = TOP_GRADIENT_ALPHA),
+            Color.Black.copy(alpha = TOP_GRADIENT_ALPHA),
             Color.Transparent
         )
     )
@@ -555,7 +600,7 @@ private fun CameraTopBar(
             .fillMaxWidth()
             .background(topGradient)
             .let { base -> if (applyTopInsetPadding) base.statusBarsPadding() else base }
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -590,6 +635,7 @@ private fun CameraTopBar(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun StyleTopBarButton(onClick: () -> Unit, onLongPress: () -> Unit) {
+    val palette = AtelierTheme.palette
     val hapticsEnabled = AtelierTheme.config.hapticsEnabled
     val hapticFeedback = LocalHapticFeedback.current
     val clickLabel = stringResource(id = R.string.accessibility_open_style)
@@ -597,8 +643,8 @@ private fun StyleTopBarButton(onClick: () -> Unit, onLongPress: () -> Unit) {
 
     Box(
         modifier = Modifier
-            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-            .clip(ChamferedShape)
+            .defaultMinSize(minWidth = SIDE_CONTROL_SIZE, minHeight = SIDE_CONTROL_SIZE)
+            .clip(CircleShape)
             .combinedClickable(
                 role = Role.Button,
                 onClickLabel = clickLabel,
@@ -609,16 +655,30 @@ private fun StyleTopBarButton(onClick: () -> Unit, onLongPress: () -> Unit) {
                     }
                     onLongPress()
                 },
-                onClick = onClick
+                onClick = {
+                    if (hapticsEnabled) {
+                        hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    }
+                    onClick()
+                }
             ),
         contentAlignment = Alignment.Center
     ) {
-        Icon(
-            painter = painterResource(id = R.drawable.ic_style),
-            contentDescription = clickLabel,
-            tint = Color.White,
-            modifier = Modifier.size(24.dp)
-        )
+        Box(
+            modifier = Modifier
+                .size(TOP_PILL_SIZE)
+                .clip(CircleShape)
+                .background(Color.Black.copy(alpha = 0.42f))
+                .border(0.5.dp, Color.White.copy(alpha = 0.12f), CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                painter = painterResource(id = R.drawable.ic_style),
+                contentDescription = clickLabel,
+                tint = palette.ivoryInk,
+                modifier = Modifier.size(TOP_ICON_SIZE)
+            )
+        }
     }
 }
 
@@ -629,37 +689,34 @@ private fun ZoomPresetRow(
     onSelectPreset: (CameraZoomPreset) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val palette = AtelierTheme.palette
     val showUltraWide = minZoomRatio <= ULTRA_WIDE_THRESHOLD
 
-    ChamferedSurface(
-        modifier = modifier,
-        color = palette.obsidian.copy(alpha = ZOOM_PILL_ALPHA),
-        borderColor = palette.hairlineBorder.copy(alpha = 0.75f),
-        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp)
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(50))
+            .background(Color.Black.copy(alpha = ZOOM_CAPSULE_ALPHA))
+            .border(0.5.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(50))
+            .padding(horizontal = 4.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (showUltraWide) {
-                ZoomPresetPillItem(
-                    label = stringResource(id = R.string.camera_zoom_ultra_wide),
-                    selected = selectedPreset == CameraZoomPreset.ULTRA_WIDE,
-                    onClick = { onSelectPreset(CameraZoomPreset.ULTRA_WIDE) }
-                )
-            }
+        if (showUltraWide) {
             ZoomPresetPillItem(
-                label = stringResource(id = R.string.camera_zoom_wide),
-                selected = selectedPreset == CameraZoomPreset.WIDE,
-                onClick = { onSelectPreset(CameraZoomPreset.WIDE) }
-            )
-            ZoomPresetPillItem(
-                label = stringResource(id = R.string.camera_zoom_telephoto),
-                selected = selectedPreset == CameraZoomPreset.TELEPHOTO,
-                onClick = { onSelectPreset(CameraZoomPreset.TELEPHOTO) }
+                label = stringResource(id = R.string.camera_zoom_ultra_wide),
+                selected = selectedPreset == CameraZoomPreset.ULTRA_WIDE,
+                onClick = { onSelectPreset(CameraZoomPreset.ULTRA_WIDE) }
             )
         }
+        ZoomPresetPillItem(
+            label = stringResource(id = R.string.camera_zoom_wide),
+            selected = selectedPreset == CameraZoomPreset.WIDE,
+            onClick = { onSelectPreset(CameraZoomPreset.WIDE) }
+        )
+        ZoomPresetPillItem(
+            label = stringResource(id = R.string.camera_zoom_telephoto),
+            selected = selectedPreset == CameraZoomPreset.TELEPHOTO,
+            onClick = { onSelectPreset(CameraZoomPreset.TELEPHOTO) }
+        )
     }
 }
 
@@ -672,26 +729,31 @@ private fun ZoomPresetPillItem(label: String, selected: Boolean, onClick: () -> 
 
     Box(
         modifier = Modifier
-            .defaultMinSize(minWidth = 36.dp, minHeight = 30.dp)
-            .clip(ChamferedShape)
-            .background(
-                if (selected) palette.accentPrimary.copy(alpha = 0.16f) else Color.Transparent
+            .size(ZOOM_BUTTON_SIZE)
+            .clip(CircleShape)
+            .background(if (selected) ACTIVE_ZOOM_LENS_BG else Color.Transparent)
+            .border(
+                width = 0.5.dp,
+                color = if (selected) Color.White.copy(alpha = 0.14f) else Color.Transparent,
+                shape = CircleShape
             )
             .clickable(role = Role.Button) {
                 if (hapticsEnabled) {
                     hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 }
                 onClick()
-            }
-            .padding(horizontal = 8.dp, vertical = 4.dp),
+            },
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = label,
             style = textStyles.vietnameseDirection.copy(
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                fontSize = if (selected) 12.sp else 11.sp,
+                lineHeight = 14.sp,
+                letterSpacing = 0.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
             ),
-            color = if (selected) palette.accentPrimary else palette.ivoryInk.copy(alpha = 0.85f),
+            color = if (selected) palette.accentPrimary else palette.ivoryInk.copy(alpha = 0.82f),
             maxLines = 1
         )
     }
@@ -710,95 +772,152 @@ private fun CameraBottomPanel(
     val context = LocalContext.current
     val interactionSource = remember { MutableInteractionSource() }
 
+    var isStripExpanded by rememberSaveable { mutableStateOf(true) }
+    var selectedCategoryKey by rememberSaveable { mutableStateOf<String?>(null) }
+    val selectedPoseCategory = selectedCategoryKey?.let { key ->
+        PoseCategory.entries.firstOrNull { it.name == key }
+    }
+
     val modeLabels = listOf(
         stringResource(id = R.string.camera_mode_pose),
         stringResource(id = R.string.camera_mode_filter)
     )
     val selectedTabIndex = if (uiState.bottomMode == CameraBottomMode.POSE) 0 else 1
 
-    Column(
-        modifier = modifier
+    val dockModifier = if (isTabletop) {
+        modifier
             .fillMaxWidth()
-            .background(palette.obsidian.copy(alpha = BOTTOM_PANEL_ALPHA))
+            .background(STUDIO_DOCK_COLOR)
+    } else {
+        modifier
+            .fillMaxWidth()
+            .clip(STUDIO_DOCK_SHAPE)
+            .background(STUDIO_DOCK_COLOR)
+            .border(
+                width = HAIRLINE_BORDER_WIDTH,
+                color = Color.White.copy(alpha = 0.10f),
+                shape = STUDIO_DOCK_SHAPE
+            )
+    }
+
+    Column(
+        modifier = dockModifier
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
                 onClick = {}
             )
             .let { base -> if (isTabletop) base else base.navigationBarsPadding() }
-            .padding(top = 10.dp, bottom = if (isTabletop) 16.dp else 14.dp),
+            .padding(top = 12.dp, bottom = if (isTabletop) 16.dp else 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         ModeTabs(
             labels = modeLabels,
             selectedIndex = selectedTabIndex,
+            isExpanded = isStripExpanded,
+            showExpandChevron = true,
             onSelect = { index ->
                 val mode = if (index == 0) CameraBottomMode.POSE else CameraBottomMode.FILTER
+                isStripExpanded = true
                 onIntent(CameraIntent.SelectBottomMode(mode))
+            },
+            onReselect = {
+                isStripExpanded = !isStripExpanded
             }
         )
 
-        Spacer(modifier = Modifier.height(10.dp))
+        AnimatedVisibility(
+            visible = isStripExpanded,
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically()
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Spacer(modifier = Modifier.height(10.dp))
 
-        when (uiState.bottomMode) {
-            CameraBottomMode.POSE -> {
-                val displayedPoses = uiState.orderedPoseTemplates.ifEmpty { uiState.poseTemplates }
-                LazyRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(tileSpacing)
-                ) {
-                    item(key = "pose_none") {
-                        ThumbnailTile(
-                            image = null,
-                            label = stringResource(id = R.string.camera_pose_none),
-                            selected = uiState.selectedPoseId == null,
-                            onClick = { onIntent(CameraIntent.SelectPose(null)) },
-                            placeholderIconRes = R.drawable.ic_none,
-                            darkBackdrop = true
+                when (uiState.bottomMode) {
+                    CameraBottomMode.POSE -> {
+                        PoseCategoryChipRow(
+                            selectedCategory = selectedPoseCategory,
+                            onSelectCategory = { nextCategory ->
+                                selectedCategoryKey = nextCategory?.name
+                            }
                         )
-                    }
-                    items(items = displayedPoses, key = { it.id }) { template ->
-                        ThumbnailTile(
-                            image = uiState.poseThumbnails[template.id],
-                            label = template.displayName,
-                            selected = template.id == uiState.selectedPoseId,
-                            onClick = { onIntent(CameraIntent.SelectPose(template.id)) },
-                            placeholderIconRes = R.drawable.ic_pose,
-                            imageTint = Color.White,
-                            darkBackdrop = true,
-                            isAiRecommended = template.id in uiState.aiRecommendedPoseIds
-                        )
-                    }
-                }
-            }
 
-            CameraBottomMode.FILTER -> {
-                LazyRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(tileSpacing)
-                ) {
-                    items(items = uiState.packs, key = { it.id }) { pack ->
-                        ThumbnailTile(
-                            image = uiState.filterThumbnails[pack.id],
-                            label = pack.displayName,
-                            selected = pack.id == uiState.selectedPackId,
-                            onClick = { onIntent(CameraIntent.SelectFilter(pack.id)) },
-                            placeholderIconRes = R.drawable.ic_filter,
-                            isAiRecommended = pack.id == uiState.aiRecommendedFilterId
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        val basePoses =
+                            uiState.orderedPoseTemplates.ifEmpty { uiState.poseTemplates }
+                        val displayedPoses = filterPosesByCategory(
+                            poses = basePoses,
+                            category = selectedPoseCategory
                         )
+
+                        LazyRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(tileSpacing)
+                        ) {
+                            item(key = "pose_none") {
+                                ThumbnailTile(
+                                    image = null,
+                                    label = stringResource(id = R.string.camera_pose_none),
+                                    selected = uiState.selectedPoseId == null,
+                                    onClick = { onIntent(CameraIntent.SelectPose(null)) },
+                                    placeholderIconRes = R.drawable.ic_none,
+                                    darkBackdrop = true
+                                )
+                            }
+                            items(items = displayedPoses, key = { it.id }) { template ->
+                                val isPoseSelected = template.id == uiState.selectedPoseId
+                                ThumbnailTile(
+                                    image = uiState.poseThumbnails[template.id],
+                                    label = template.displayName,
+                                    selected = isPoseSelected,
+                                    onClick = { onIntent(CameraIntent.SelectPose(template.id)) },
+                                    placeholderIconRes = R.drawable.ic_pose,
+                                    imageTint = if (isPoseSelected) {
+                                        palette.accentPrimary
+                                    } else {
+                                        Color.White.copy(alpha = 0.88f)
+                                    },
+                                    darkBackdrop = true,
+                                    isAiRecommended = template.id in uiState.aiRecommendedPoseIds
+                                )
+                            }
+                        }
+                    }
+
+                    CameraBottomMode.FILTER -> {
+                        LazyRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(tileSpacing)
+                        ) {
+                            items(items = uiState.packs, key = { it.id }) { pack ->
+                                ThumbnailTile(
+                                    image = uiState.filterThumbnails[pack.id],
+                                    label = pack.displayName,
+                                    selected = pack.id == uiState.selectedPackId,
+                                    onClick = { onIntent(CameraIntent.SelectFilter(pack.id)) },
+                                    placeholderIconRes = R.drawable.ic_filter,
+                                    isAiRecommended = pack.id == uiState.aiRecommendedFilterId
+                                )
+                            }
+                        }
                     }
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(if (isTabletop) 18.dp else 14.dp))
+        Spacer(modifier = Modifier.height(if (isTabletop) 18.dp else 16.dp))
 
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp),
+                .padding(horizontal = 28.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -816,16 +935,124 @@ private fun CameraBottomPanel(
                 enabled = uiState.isCameraReady && !uiState.isCapturing,
                 isCapturing = uiState.isCapturing,
                 isLockedOnTarget = uiState.isPoseMatched,
+                isAutoShutterArmed = uiState.autoShutterMode != AutoShutterMode.OFF,
                 countdownSeconds = uiState.autoShutterStatus.countdownNumber,
                 size = SHUTTER_BUTTON_SIZE
             )
 
-            TigrisIconButton(
-                iconRes = R.drawable.ic_flip_camera,
-                contentDescription = stringResource(id = R.string.accessibility_lens_flip),
+            LensFlipButton(
                 onClick = { onIntent(CameraIntent.SwitchLens) }
             )
         }
+    }
+}
+
+@Composable
+private fun PoseCategoryChipRow(
+    selectedCategory: PoseCategory?,
+    onSelectCategory: (PoseCategory?) -> Unit
+) {
+    val categories: List<Pair<PoseCategory?, Int>> = listOf(
+        null to R.string.pose_category_all,
+        PoseCategory.HER to R.string.pose_category_her,
+        PoseCategory.HIM to R.string.pose_category_him,
+        PoseCategory.DUO to R.string.pose_category_duo,
+        PoseCategory.CREW to R.string.pose_category_crew
+    )
+
+    LazyRow(
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        items(
+            items = categories,
+            key = { (category, _) -> category?.name ?: "ALL" }
+        ) { (category, labelRes) ->
+            PoseCategoryChip(
+                label = stringResource(id = labelRes),
+                selected = selectedCategory == category,
+                onClick = { onSelectCategory(category) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun PoseCategoryChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    val palette = AtelierTheme.palette
+    val textStyles = AtelierTheme.textStyles
+    val hapticsEnabled = AtelierTheme.config.hapticsEnabled
+    val hapticFeedback = LocalHapticFeedback.current
+
+    val containerColor = if (selected) {
+        palette.accentPrimary.copy(alpha = 0.16f)
+    } else {
+        Color(0xFF15171E)
+    }
+    val borderColor = if (selected) {
+        palette.accentPrimary.copy(alpha = 0.72f)
+    } else {
+        Color.White.copy(alpha = 0.10f)
+    }
+    val textColor = if (selected) palette.accentPrimary else palette.warmAsh
+
+    Surface(
+        onClick = {
+            if (hapticsEnabled) {
+                hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            }
+            onClick()
+        },
+        modifier = Modifier.semantics { this.selected = selected },
+        shape = CircleShape,
+        color = containerColor,
+        border = BorderStroke(width = 0.75.dp, color = borderColor),
+        shadowElevation = 0.dp,
+        tonalElevation = 0.dp
+    ) {
+        Text(
+            text = label,
+            style = textStyles.vietnameseDirection.copy(
+                fontSize = 11.sp,
+                lineHeight = 14.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+            ),
+            color = textColor,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+        )
+    }
+}
+
+@Composable
+private fun LensFlipButton(onClick: () -> Unit) {
+    val palette = AtelierTheme.palette
+    val hapticsEnabled = AtelierTheme.config.hapticsEnabled
+    val hapticFeedback = LocalHapticFeedback.current
+    val description = stringResource(id = R.string.accessibility_lens_flip)
+
+    Box(
+        modifier = Modifier
+            .size(SIDE_CONTROL_SIZE)
+            .clip(CircleShape)
+            .background(FROSTED_FLIP_BG)
+            .border(0.75.dp, Color.White.copy(alpha = 0.12f), CircleShape)
+            .clickable(role = Role.Button) {
+                if (hapticsEnabled) {
+                    hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                }
+                onClick()
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            painter = painterResource(id = R.drawable.ic_flip_camera),
+            contentDescription = description,
+            tint = palette.ivoryInk,
+            modifier = Modifier.size(21.dp)
+        )
     }
 }
 
@@ -838,15 +1065,19 @@ private fun LastPhotoThumbnailButton(photoUri: String?, onClick: () -> Unit) {
         value = if (photoUri == null) null else loadThumbnailBitmap(context, photoUri)
     }
 
-    val borderColor = if (photoUri != null) palette.accentMuted else palette.hairlineBorder
+    val borderColor = if (photoUri != null) {
+        Color.White.copy(alpha = 0.24f)
+    } else {
+        Color.White.copy(alpha = 0.14f)
+    }
     val contentDescription = stringResource(id = R.string.accessibility_last_photo)
 
     Box(
         modifier = Modifier
-            .size(GALLERY_THUMBNAIL_SIZE)
-            .clip(ChamferedShape)
-            .background(palette.metallicSurface)
-            .border(HAIRLINE_BORDER_WIDTH, borderColor, ChamferedShape)
+            .size(SIDE_CONTROL_SIZE)
+            .clip(GALLERY_SHAPE)
+            .background(Color(0xFF171920))
+            .border(HAIRLINE_BORDER_WIDTH, borderColor, GALLERY_SHAPE)
             .clickable(
                 enabled = photoUri != null,
                 role = Role.Button,
@@ -863,7 +1094,47 @@ private fun LastPhotoThumbnailButton(photoUri: String?, onClick: () -> Unit) {
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
             )
+        } else {
+            StackedPhotoPlaceholderGlyph(
+                tint = palette.ivoryInk.copy(alpha = 0.45f),
+                modifier = Modifier.size(20.dp)
+            )
         }
+    }
+}
+
+@Composable
+private fun StackedPhotoPlaceholderGlyph(tint: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val stroke = 1.35.dp.toPx()
+        val w = size.width
+        val h = size.height
+        val corner = 3.dp.toPx()
+
+        drawRoundRect(
+            color = tint,
+            topLeft = Offset(w * 0.10f, h * 0.16f),
+            size = ComposeSize(w * 0.80f, h * 0.68f),
+            cornerRadius = CornerRadius(corner, corner),
+            style = Stroke(width = stroke)
+        )
+        drawCircle(
+            color = tint,
+            radius = w * 0.08f,
+            center = Offset(w * 0.34f, h * 0.38f)
+        )
+        val mountainPath = Path().apply {
+            moveTo(w * 0.18f, h * 0.72f)
+            lineTo(w * 0.44f, h * 0.50f)
+            lineTo(w * 0.62f, h * 0.64f)
+            lineTo(w * 0.74f, h * 0.54f)
+            lineTo(w * 0.84f, h * 0.72f)
+        }
+        drawPath(
+            path = mountainPath,
+            color = tint,
+            style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        )
     }
 }
 
@@ -887,29 +1158,36 @@ private fun CameraPermissionGate(
     ) {
         ChamferedSurface(
             modifier = Modifier.fillMaxWidth(),
+            shape = PERMISSION_CARD_SHAPE,
             color = palette.deepSlate,
-            borderColor = palette.accentPrimary,
-            contentPadding = PaddingValues(24.dp)
+            borderColor = palette.hairlineBorder,
+            contentPadding = PaddingValues(28.dp)
         ) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(18.dp)
+                verticalArrangement = Arrangement.spacedBy(20.dp)
             ) {
-                ChamferedSurface(
-                    color = palette.metallicSurface,
-                    borderColor = palette.accentMuted,
-                    contentPadding = PaddingValues(16.dp)
+                Box(
+                    modifier = Modifier
+                        .size(68.dp)
+                        .clip(CircleShape)
+                        .background(palette.metallicSurface)
+                        .border(0.75.dp, palette.accentPrimary.copy(alpha = 0.45f), CircleShape),
+                    contentAlignment = Alignment.Center
                 ) {
                     CameraApertureGlyph(
                         tint = palette.accentPrimary,
-                        modifier = Modifier.size(40.dp)
+                        modifier = Modifier.size(34.dp)
                     )
                 }
 
                 Text(
                     text = stringResource(id = R.string.camera_permission_rationale),
-                    style = textStyles.vietnameseDirection,
+                    style = textStyles.vietnameseDirection.copy(
+                        fontSize = 15.sp,
+                        lineHeight = 22.sp
+                    ),
                     color = palette.ivoryInk,
                     textAlign = TextAlign.Center
                 )
@@ -942,7 +1220,7 @@ private fun CameraApertureGlyph(tint: Color, modifier: Modifier = Modifier) {
             contentDescription = description
         }
     ) {
-        val stroke = 2.dp.toPx()
+        val stroke = 1.75.dp.toPx()
         val radius = size.minDimension / 2f - stroke
         val center = Offset(size.width / 2f, size.height / 2f)
         drawCircle(

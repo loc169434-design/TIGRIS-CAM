@@ -1,6 +1,6 @@
 package com.loctandev.tigriscam.ui.theme
 
-import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Shapes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
@@ -8,14 +8,14 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
-const val DEFAULT_CUSTOM_HUE = 46f
+const val DEFAULT_CUSTOM_HUE = 44f
 const val MIN_CUSTOM_HUE = 0f
 const val MAX_CUSTOM_HUE = 360f
-val CHAMFER_CORNER_SIZE = 5.dp
-val HAIRLINE_BORDER_WIDTH = 1.dp
+val CHAMFER_CORNER_SIZE = 14.dp
+val HAIRLINE_BORDER_WIDTH = 0.75.dp
 
 /**
- * Available metallic accent presets for the "Hắc Hổ Kim Thủy" design system.
+ * Available accent presets for the TIGRIS CAM flagship optical design system.
  */
 enum class AtelierAccent {
     BLACK_TIGER_GOLD,
@@ -26,7 +26,7 @@ enum class AtelierAccent {
 }
 
 /**
- * Viewfinder composition overlay grid styles configurable in Atelier Theme Studio.
+ * Viewfinder composition overlay grid styles configurable in Style Studio.
  */
 enum class GridOverlayStyle {
     NONE,
@@ -36,7 +36,7 @@ enum class GridOverlayStyle {
 }
 
 /**
- * Dark mechanical surface finishes for background and control panels.
+ * Dark studio surface finishes for background and control panels.
  */
 enum class AtelierSurfaceStyle {
     OBSIDIAN_INK,
@@ -45,7 +45,7 @@ enum class AtelierSurfaceStyle {
 }
 
 /**
- * Persistent user customization state for the Custom Atelier Theme Engine.
+ * Persistent user customization state for the Atelier Theme Engine.
  */
 data class AtelierThemeConfig(
     val accent: AtelierAccent = AtelierAccent.BLACK_TIGER_GOLD,
@@ -133,14 +133,14 @@ fun resolveAtelierPalette(config: AtelierThemeConfig): AtelierPalette {
     }
 }
 
-val ChamferedShape = CutCornerShape(CHAMFER_CORNER_SIZE)
+val ChamferedShape = RoundedCornerShape(CHAMFER_CORNER_SIZE)
 
 val TigrisShapes = Shapes(
-    extraSmall = CutCornerShape(3.dp),
-    small = ChamferedShape,
-    medium = ChamferedShape,
-    large = ChamferedShape,
-    extraLarge = CutCornerShape(8.dp)
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(14.dp),
+    large = RoundedCornerShape(18.dp),
+    extraLarge = RoundedCornerShape(24.dp)
 )
 
 val LocalAtelierPalette = staticCompositionLocalOf {
@@ -156,7 +156,7 @@ val LocalTigrisTextStyles = staticCompositionLocalOf {
 }
 
 /**
- * Convenience accessor for active Hắc Hổ Kim Thủy tokens inside Composables.
+ * Convenience accessor for active flagship camera theme tokens inside Composables.
  */
 object AtelierTheme {
     val palette: AtelierPalette
