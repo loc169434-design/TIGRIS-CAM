@@ -2,10 +2,15 @@ package com.loctandev.tigriscam.camera
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.ImageFormat
+import android.graphics.Matrix
+import android.graphics.Paint
 import android.graphics.SurfaceTexture
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
+import android.util.Size
 import android.view.Display
 import android.view.Surface
 import androidx.camera.core.Camera
@@ -13,6 +18,7 @@ import androidx.camera.core.CameraControl
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.DisplayOrientedMeteringPointFactory
 import androidx.camera.core.FocusMeteringAction
+import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.ImageProxy
@@ -20,6 +26,8 @@ import androidx.camera.core.Preview
 import androidx.camera.core.SurfaceOrientedMeteringPointFactory
 import androidx.camera.core.SurfaceRequest
 import androidx.camera.core.ZoomState
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleOwner
@@ -32,6 +40,7 @@ import com.loctandev.tigriscam.capture.SavedPhotoResult
 import com.loctandev.tigriscam.gl.CameraGlRenderer
 import com.loctandev.tigriscam.gl.HaldCubeLoader
 import com.loctandev.tigriscam.gl.LutRenderParams
+import java.nio.ByteBuffer
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -108,6 +117,128 @@ object CameraControlMath {
 }
 
 /**
+ * Pure-JVM helpers for throttling, RGBA plane stride packing, and upright 224x224 sizing.
+ */
+object FrameAnalysisMath {
+    const val ANALYSIS_TARGET_RESOLUTION = 320
+    const val MODEL_INPUT_SIZE = 224
+    const val MIN_ANALYSIS_INTERVAL_MS = 90L
+    const val RGBA_BYTES_PER_PIXEL = 4
+
+    data class UprightDimensions(val width: Int, val height: Int)
+
+    data class RotationScaleSpec(
+        val srcWidth: Int,
+        val srcHeight: Int,
+        val normalizedRotationDegrees: Int,
+        val uprightWidth: Int,
+        val uprightHeight: Int,
+        val targetWidth: Int,
+        val targetHeight: Int,
+        val scaleX: Float,
+        val scaleY: Float
+    )
+
+    fun shouldAnalyzeFrame(
+        lastAnalyzedTimestampMs: Long,
+        nowMs: Long,
+        minIntervalMs: Long = MIN_ANALYSIS_INTERVAL_MS
+    ): Boolean {
+        if (lastAnalyzedTimestampMs == Long.MIN_VALUE) return true
+        return nowMs - lastAnalyzedTimestampMs >= minIntervalMs
+    }
+
+    fun normalizeRotationDegrees(rotationDegrees: Int): Int = ((rotationDegrees % 360) + 360) % 360
+
+    fun computeUprightDimensions(width: Int, height: Int, rotationDegrees: Int): UprightDimensions {
+        require(width > 0 && height > 0) {
+            "Invalid frame dimensions: ${width}x$height"
+        }
+        val normalized = normalizeRotationDegrees(rotationDegrees)
+        return if (normalized == 90 || normalized == 270) {
+            UprightDimensions(width = height, height = width)
+        } else {
+            UprightDimensions(width = width, height = height)
+        }
+    }
+
+    fun computeRotationScaleSpec(
+        srcWidth: Int,
+        srcHeight: Int,
+        rotationDegrees: Int,
+        targetWidth: Int = MODEL_INPUT_SIZE,
+        targetHeight: Int = MODEL_INPUT_SIZE
+    ): RotationScaleSpec {
+        require(targetWidth > 0 && targetHeight > 0) {
+            "Invalid target dimensions: ${targetWidth}x$targetHeight"
+        }
+        val normalized = normalizeRotationDegrees(rotationDegrees)
+        val upright = computeUprightDimensions(srcWidth, srcHeight, normalized)
+        return RotationScaleSpec(
+            srcWidth = srcWidth,
+            srcHeight = srcHeight,
+            normalizedRotationDegrees = normalized,
+            uprightWidth = upright.width,
+            uprightHeight = upright.height,
+            targetWidth = targetWidth,
+            targetHeight = targetHeight,
+            scaleX = targetWidth.toFloat() / upright.width.toFloat(),
+            scaleY = targetHeight.toFloat() / upright.height.toFloat()
+        )
+    }
+
+    fun packRgbaBytes(
+        source: ByteBuffer,
+        width: Int,
+        height: Int,
+        rowStride: Int,
+        pixelStride: Int = RGBA_BYTES_PER_PIXEL
+    ): ByteArray {
+        require(width > 0 && height > 0) {
+            "Invalid image dimensions: ${width}x$height"
+        }
+        require(pixelStride >= RGBA_BYTES_PER_PIXEL) {
+            "Invalid RGBA pixelStride: $pixelStride"
+        }
+        val rowBytes = width * RGBA_BYTES_PER_PIXEL
+        val minRowStride = width * pixelStride
+        require(rowStride >= minRowStride) {
+            "rowStride ($rowStride) must be >= width * pixelStride ($minRowStride)"
+        }
+        val minRequiredCapacity = (height - 1) * rowStride + width * pixelStride
+        val buffer = source.duplicate()
+        require(buffer.capacity() >= minRequiredCapacity) {
+            "Buffer capacity (${buffer.capacity()}) smaller than required ($minRequiredCapacity)"
+        }
+
+        val packed = ByteArray(rowBytes * height)
+        if (pixelStride == RGBA_BYTES_PER_PIXEL && rowStride == rowBytes) {
+            buffer.position(0)
+            buffer.get(packed, 0, packed.size)
+            return packed
+        }
+
+        if (pixelStride == RGBA_BYTES_PER_PIXEL) {
+            for (row in 0 until height) {
+                buffer.position(row * rowStride)
+                buffer.get(packed, row * rowBytes, rowBytes)
+            }
+            return packed
+        }
+
+        for (row in 0 until height) {
+            val rowOffset = row * rowStride
+            val dstRowOffset = row * rowBytes
+            for (col in 0 until width) {
+                buffer.position(rowOffset + col * pixelStride)
+                buffer.get(packed, dstRowOffset + col * RGBA_BYTES_PER_PIXEL, RGBA_BYTES_PER_PIXEL)
+            }
+        }
+        return packed
+    }
+}
+
+/**
  * Contract for managing CameraX preview + full-resolution offscreen 3D-LUT capture.
  */
 interface TigrisCameraController {
@@ -144,6 +275,8 @@ interface TigrisCameraController {
 
     fun clearLut()
 
+    fun setFrameAnalyzer(analyzer: ((Bitmap, Long) -> Unit)?) = Unit
+
     suspend fun capturePhoto(): Result<SavedPhotoResult>
 }
 
@@ -165,6 +298,10 @@ class DefaultTigrisCameraController(
     }
     private val captureDispatcher: ExecutorCoroutineDispatcher =
         captureExecutor.asCoroutineDispatcher()
+    private val analysisExecutor: ExecutorService = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "TigrisAnalysisWorker").apply { isDaemon = true }
+    }
+    private val analysisBitmapPaint = Paint(Paint.FILTER_BITMAP_FLAG)
 
     private val lutLock = Any()
     private val isCapturingFlag = AtomicBoolean(false)
@@ -172,6 +309,12 @@ class DefaultTigrisCameraController(
 
     private val _controlState = MutableStateFlow(CameraControlState())
     override val controlState: StateFlow<CameraControlState> = _controlState.asStateFlow()
+
+    @Volatile
+    private var frameAnalyzer: ((Bitmap, Long) -> Unit)? = null
+
+    @Volatile
+    private var lastAnalyzedTimestampMs: Long = Long.MIN_VALUE
 
     private var activePackId: String? = null
     private var activeCubeBytes: ByteArray? = null
@@ -184,6 +327,7 @@ class DefaultTigrisCameraController(
     private var activeSurfaceRequest: SurfaceRequest? = null
     private var previewUseCase: Preview? = null
     private var imageCaptureUseCase: ImageCapture? = null
+    private var imageAnalysisUseCase: ImageAnalysis? = null
     private var boundCamera: Camera? = null
     private var observedZoomLiveData: LiveData<ZoomState>? = null
 
@@ -259,6 +403,7 @@ class DefaultTigrisCameraController(
         val rotation = display.rotation
         previewUseCase?.targetRotation = rotation
         imageCaptureUseCase?.targetRotation = rotation
+        imageAnalysisUseCase?.targetRotation = rotation
     }
 
     override fun unbind() {
@@ -268,6 +413,8 @@ class DefaultTigrisCameraController(
             boundCamera = null
             previewUseCase = null
             imageCaptureUseCase = null
+            imageAnalysisUseCase?.clearAnalyzer()
+            imageAnalysisUseCase = null
             activeSurfaceRequest = null
             cameraProvider?.unbindAll()
             _controlState.update { it.copy(isCameraReady = false) }
@@ -276,9 +423,18 @@ class DefaultTigrisCameraController(
 
     override fun release() {
         if (!isReleasedFlag.compareAndSet(false, true)) return
+        frameAnalyzer = null
         unbind()
         renderer.release()
         captureDispatcher.close()
+        analysisExecutor.shutdown()
+    }
+
+    override fun setFrameAnalyzer(analyzer: ((Bitmap, Long) -> Unit)?) {
+        frameAnalyzer = analyzer
+        if (analyzer == null) {
+            lastAnalyzedTimestampMs = Long.MIN_VALUE
+        }
     }
 
     override fun switchLens() {
@@ -498,6 +654,8 @@ class DefaultTigrisCameraController(
         val surfaceTexture = activeSurfaceTexture ?: return
 
         clearZoomObserver()
+        imageAnalysisUseCase?.clearAnalyzer()
+        imageAnalysisUseCase = null
         provider.unbindAll()
 
         val rotation = currentDisplay?.rotation ?: Surface.ROTATION_0
@@ -529,17 +687,59 @@ class DefaultTigrisCameraController(
             .setTargetRotation(rotation)
             .build()
 
+        val analysisResolutionSelector = ResolutionSelector.Builder()
+            .setResolutionStrategy(
+                ResolutionStrategy(
+                    Size(
+                        FrameAnalysisMath.ANALYSIS_TARGET_RESOLUTION,
+                        FrameAnalysisMath.ANALYSIS_TARGET_RESOLUTION
+                    ),
+                    ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER
+                )
+            )
+            .build()
+        val imageAnalysis = ImageAnalysis.Builder()
+            .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+            .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
+            .setResolutionSelector(analysisResolutionSelector)
+            .setTargetRotation(rotation)
+            .build()
+            .also { analysis ->
+                analysis.setAnalyzer(analysisExecutor) { imageProxy ->
+                    processAnalysisFrame(imageProxy)
+                }
+            }
+
         val selector = resolveAvailableCameraSelector(provider, _controlState.value.lensFacing)
 
         try {
-            val camera = provider.bindToLifecycle(
-                lifecycleOwner,
-                selector,
-                preview,
-                imageCapture
-            )
+            var boundImageAnalysis: ImageAnalysis? = imageAnalysis
+            val camera = try {
+                provider.bindToLifecycle(
+                    lifecycleOwner,
+                    selector,
+                    preview,
+                    imageCapture,
+                    imageAnalysis
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Throwable) {
+                // Hardware/emulator stream combination limits may reject 3 concurrent use cases;
+                // fall back cleanly to Preview + ImageCapture without surfacing an error.
+                imageAnalysis.clearAnalyzer()
+                boundImageAnalysis = null
+                provider.unbindAll()
+                provider.bindToLifecycle(
+                    lifecycleOwner,
+                    selector,
+                    preview,
+                    imageCapture
+                )
+            }
             previewUseCase = preview
             imageCaptureUseCase = imageCapture
+            imageAnalysisUseCase = boundImageAnalysis
             boundCamera = camera
 
             val zoomLiveData = camera.cameraInfo.zoomState
@@ -571,6 +771,77 @@ class DefaultTigrisCameraController(
                     )
                 }
             }
+        }
+    }
+
+    private fun processAnalysisFrame(imageProxy: ImageProxy) {
+        var bitmap224: Bitmap? = null
+        var analyzedAtMs = 0L
+        try {
+            val analyzer = frameAnalyzer
+            if (analyzer == null || isReleasedFlag.get()) {
+                return
+            }
+            val now = SystemClock.elapsedRealtime()
+            if (!FrameAnalysisMath.shouldAnalyzeFrame(lastAnalyzedTimestampMs, now)) {
+                return
+            }
+            bitmap224 = extractUprightBitmap224(imageProxy)
+            if (bitmap224 != null) {
+                lastAnalyzedTimestampMs = now
+                analyzedAtMs = now
+            }
+        } catch (_: Throwable) {
+            bitmap224?.recycle()
+            bitmap224 = null
+        } finally {
+            imageProxy.close()
+        }
+
+        if (bitmap224 != null && !isReleasedFlag.get()) {
+            frameAnalyzer?.invoke(bitmap224, analyzedAtMs)
+        }
+    }
+
+    private fun extractUprightBitmap224(imageProxy: ImageProxy): Bitmap? {
+        val width = imageProxy.width
+        val height = imageProxy.height
+        val plane = imageProxy.planes.firstOrNull() ?: return null
+        if (width <= 0 || height <= 0) return null
+
+        val packedRgba = FrameAnalysisMath.packRgbaBytes(
+            source = plane.buffer,
+            width = width,
+            height = height,
+            rowStride = plane.rowStride,
+            pixelStride = plane.pixelStride
+        )
+
+        val srcBitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        return try {
+            srcBitmap.copyPixelsFromBuffer(ByteBuffer.wrap(packedRgba))
+            val spec = FrameAnalysisMath.computeRotationScaleSpec(
+                srcWidth = width,
+                srcHeight = height,
+                rotationDegrees = imageProxy.imageInfo.rotationDegrees
+            )
+            val matrix = Matrix().apply {
+                postTranslate(-spec.srcWidth / 2f, -spec.srcHeight / 2f)
+                if (spec.normalizedRotationDegrees != 0) {
+                    postRotate(spec.normalizedRotationDegrees.toFloat())
+                }
+                postScale(spec.scaleX, spec.scaleY)
+                postTranslate(spec.targetWidth / 2f, spec.targetHeight / 2f)
+            }
+            val destBitmap = Bitmap.createBitmap(
+                spec.targetWidth,
+                spec.targetHeight,
+                Bitmap.Config.ARGB_8888
+            )
+            Canvas(destBitmap).drawBitmap(srcBitmap, matrix, analysisBitmapPaint)
+            destBitmap
+        } finally {
+            srcBitmap.recycle()
         }
     }
 
