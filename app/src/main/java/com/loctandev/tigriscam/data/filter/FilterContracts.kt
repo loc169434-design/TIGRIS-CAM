@@ -32,4 +32,7 @@ interface FilterRepository {
 
     /** Loads the verified 512x512 ARGB_8888 Hald level 8 LUT bitmap for [packId]. */
     suspend fun loadHaldLut(packId: String): Bitmap
+
+    /** Fetches remote OTA packs and merges newly activated packs into [packs]. */
+    suspend fun refreshRemoteFilters(): Result<List<FilterPack>> = Result.success(packs.value)
 }

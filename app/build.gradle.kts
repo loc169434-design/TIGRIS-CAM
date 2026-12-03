@@ -26,7 +26,7 @@ android {
         create("sbx") {
             dimension = "env"
             applicationIdSuffix = ".sandbox"
-            buildConfigField("String", "FILTER_VAULT_BASE_URL", "\"\"")
+            buildConfigField("String", "FILTER_VAULT_BASE_URL", "\"http://127.0.0.1:8000/v1\"")
         }
         create("pro") {
             dimension = "env"

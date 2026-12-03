@@ -253,6 +253,108 @@ class FilterRepositoryAndRemoteSourceTest {
         )
     }
 
+    @Test
+    fun refreshRemoteFilters_newRemotePack_updatesPacksStateFlow() = runTest {
+        val bundledBytes = minimalValidPngBytes()
+        val bundledSha = Sha256Verifier.computeHex(bundledBytes)
+        val remoteBytes = bundledBytes + byteArrayOf(0x55)
+        val remoteSha = Sha256Verifier.computeHex(remoteBytes)
+        val catalogJson = buildCatalogJson(id = "saigon_dusk_400", version = 1, sha256 = remoteSha)
+
+        val client =
+            fakeOkHttpClient { request ->
+                when (request.url.encodedPath) {
+                    "/v1/filters" -> jsonResponse(request, catalogJson)
+                    "/v1/filters/saigon_dusk_400/lut_hald8.png" -> pngResponse(request, remoteBytes)
+                    else -> notFoundResponse(request)
+                }
+            }
+
+        val filesDir = tempFolder.newFolder("repo_refresh")
+        val remoteSource =
+            DefaultRemoteFilterSource(
+                baseUrl = "http://127.0.0.1:8000/v1",
+                filesDir = filesDir,
+                okHttpClient = client,
+                ioDispatcher = UnconfinedTestDispatcher(testScheduler)
+            )
+
+        val repository: FilterRepository =
+            DefaultFilterRepository(
+                assetSource =
+                    FakeAssetSource(
+                        manifests = mapOf(
+                            "original" to buildManifestJson("original", 1, bundledSha)
+                        ),
+                        luts = mapOf("original/lut_hald8.png" to bundledBytes)
+                    ),
+                bitmapDecoder =
+                    object : HaldBitmapDecoder {
+                        override fun decodeArgb8888Unscaled(bytes: ByteArray): Bitmap? = null
+                    },
+                remoteFilterSource = remoteSource,
+                ioDispatcher = UnconfinedTestDispatcher(testScheduler),
+                baseUrl = "http://127.0.0.1:8000/v1",
+                autoSync = false
+            )
+
+        assertEquals(listOf("original"), repository.packs.value.map { it.id })
+
+        val refreshResult = repository.refreshRemoteFilters()
+        assertTrue(refreshResult.isSuccess)
+        assertEquals(
+            listOf("original", "saigon_dusk_400"),
+            repository.packs.value.map { it.id }
+        )
+    }
+
+    @Test
+    fun init_cachedLocalPacksPresent_mergesCachedPacksOnStartup() = runTest {
+        val bundledBytes = minimalValidPngBytes()
+        val bundledSha = Sha256Verifier.computeHex(bundledBytes)
+        val cachedBytes = bundledBytes + byteArrayOf(0x77)
+        val cachedSha = Sha256Verifier.computeHex(cachedBytes)
+
+        val filesDir = tempFolder.newFolder("repo_cached_startup")
+        val cachedPackDir = File(filesDir, "filters/saigon_dusk_400").apply { mkdirs() }
+        File(cachedPackDir, "lut_hald8.png").writeBytes(cachedBytes)
+        File(cachedPackDir, "manifest.json").writeText(
+            buildManifestJson("saigon_dusk_400", 1, cachedSha),
+            Charsets.UTF_8
+        )
+
+        val remoteSource =
+            DefaultRemoteFilterSource(
+                baseUrl = "",
+                filesDir = filesDir,
+                ioDispatcher = UnconfinedTestDispatcher(testScheduler)
+            )
+
+        val repository =
+            DefaultFilterRepository(
+                assetSource =
+                    FakeAssetSource(
+                        manifests = mapOf(
+                            "original" to buildManifestJson("original", 1, bundledSha)
+                        ),
+                        luts = mapOf("original/lut_hald8.png" to bundledBytes)
+                    ),
+                bitmapDecoder =
+                    object : HaldBitmapDecoder {
+                        override fun decodeArgb8888Unscaled(bytes: ByteArray): Bitmap? = null
+                    },
+                remoteFilterSource = remoteSource,
+                ioDispatcher = UnconfinedTestDispatcher(testScheduler),
+                baseUrl = "",
+                autoSync = false
+            )
+
+        assertEquals(
+            listOf("original", "saigon_dusk_400"),
+            repository.packs.value.map { it.id }
+        )
+    }
+
     private class FakeAssetSource(
         private val manifests: Map<String, String>,
         private val luts: Map<String, ByteArray>

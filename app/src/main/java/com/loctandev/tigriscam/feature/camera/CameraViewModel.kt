@@ -495,6 +495,17 @@ class CameraViewModel(
     private fun selectBottomMode(mode: CameraBottomMode) {
         savedStateHandle[KEY_BOTTOM_MODE] = mode.name
         _uiState.update { it.copy(bottomMode = mode) }
+        if (mode == CameraBottomMode.FILTER) {
+            viewModelScope.launch {
+                try {
+                    filterRepository.refreshRemoteFilters()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Throwable) {
+                    // Silently ignore offline/no-backend refresh failures.
+                }
+            }
+        }
     }
 
     private fun selectPose(poseId: String?) {
