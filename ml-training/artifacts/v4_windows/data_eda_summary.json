@@ -1,0 +1,136 @@
+{
+  "total_source_images": 720,
+  "total_samples": 2160,
+  "split_source_counts": {
+    "train": 576,
+    "val": 72,
+    "test": 72
+  },
+  "split_sample_counts": {
+    "train": 1728,
+    "val": 216,
+    "test": 216
+  },
+  "source_dataset_counts": {
+    "vietnam_open": 2160
+  },
+  "vietnam_open_source_count": 720,
+  "vietnam_open_split_source_counts": {
+    "train": 576,
+    "val": 72,
+    "test": 72
+  },
+  "vietnam_open_scene_source_counts": {
+    "cafe_table": 60,
+    "stairs_steps": 60,
+    "ledge_bench": 60,
+    "railing_balcony": 60,
+    "street_walkway": 60,
+    "wall_facade": 60,
+    "park_foliage": 60,
+    "waterfront_beach": 60,
+    "indoor_window": 60,
+    "corridor_arch": 60,
+    "night_city": 60,
+    "open_plaza": 60
+  },
+  "vietnam_open_origin_counts": {
+    "commons_vn": 531,
+    "commons_geo": 189
+  },
+  "vnasia_source_count": 0,
+  "vnasia_vietnam_verified_source_count": 0,
+  "vnasia_purge_audit": {
+    "purged_source_count": 0,
+    "purged_sample_count": 0,
+    "kept_vnasia_count": 0,
+    "kept_vnasia_vietnam_count": 0,
+    "purged_examples": []
+  },
+  "vietnam_real_test_sample_count": 216,
+  "inpainted_counts": {
+    "true": 234,
+    "false": 1926
+  },
+  "scene_class_counts": {
+    "cafe_table": 180,
+    "corridor_arch": 180,
+    "indoor_window": 180,
+    "ledge_bench": 180,
+    "night_city": 180,
+    "open_plaza": 180,
+    "park_foliage": 180,
+    "railing_balcony": 180,
+    "stairs_steps": 180,
+    "street_walkway": 180,
+    "wall_facade": 180,
+    "waterfront_beach": 180
+  },
+  "shot_scale_counts": {
+    "FULL_BODY": 824,
+    "HALF_BODY": 720,
+    "PORTRAIT_CLOSEUP": 616
+  },
+  "subject_group_counts": {
+    "HIM": 657,
+    "DUO": 600,
+    "HER": 591,
+    "CREW": 312
+  },
+  "filter_counts": {
+    "tiger_gold_200": 487,
+    "fuji_classic_jade": 465,
+    "original": 456,
+    "portra_velvet": 266,
+    "obsidian_noir": 278,
+    "cinestill_800t": 208
+  },
+  "primary_pose_counts": {
+    "him_sitting_steps": 107,
+    "him_cafe_lean_forward": 89,
+    "him_portrait_three_quarter": 219,
+    "duo_holding_hands": 98,
+    "duo_halfbody_embrace": 200,
+    "duo_portrait_cheek": 200,
+    "him_hands_pocket": 112,
+    "her_sitting_ledge": 89,
+    "her_cafe_chin_rest": 101,
+    "her_portrait_hand_hair": 100,
+    "her_portrait_side_glow": 97,
+    "crew_three_standing": 208,
+    "crew_table_toast": 104,
+    "duo_lean_shoulder": 102,
+    "him_railing_look_away": 130,
+    "her_standing_hip": 68,
+    "her_balcony_lean": 96,
+    "her_look_back": 40
+  },
+  "anchor_bounds": {
+    "cx_min": 0.28,
+    "cx_max": 0.72,
+    "cy_min": 0.42,
+    "cy_max": 0.6,
+    "h_min": 0.36,
+    "h_max": 0.64
+  },
+  "tilt_and_zoom_stats": {
+    "level_roll_le_5_count": 927,
+    "tilted_roll_gt_8_count": 1233,
+    "pitch_min_deg": -21.97,
+    "pitch_max_deg": 21.93,
+    "roll_min_deg": -17.98,
+    "roll_max_deg": 18.0,
+    "zoom_min": 0.5,
+    "zoom_max": 2.398
+  },
+  "missing_value_audit": {
+    "nan_count": 0,
+    "null_count": 0,
+    "missing_raw_files": 0
+  },
+  "zero_group_leakage": true,
+  "disk_size_mb": 48.65,
+  "contact_sheet_path": "artifacts/data_contact_sheet.jpg",
+  "vnasia_contact_sheet_path": "artifacts/vnasia_contact_sheet.jpg",
+  "vietnam_checkin_contact_sheet_path": "v4_windows\\vietnam_checkin_contact_sheet.jpg"
+}

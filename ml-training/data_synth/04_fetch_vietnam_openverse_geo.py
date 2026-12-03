@@ -1953,6 +1953,29 @@ def integrate_vietnam_open_into_dataset(
     return summary
 
 
+def ensure_dataset_scaffold(data_dir: Path) -> None:
+    """Create empty `raw_index.jsonl`, `splits.json`, and `manifests/*.jsonl` only if missing."""
+    data_dir = Path(data_dir)
+    manifests_dir = data_dir / "manifests"
+    manifests_dir.mkdir(parents=True, exist_ok=True)
+
+    raw_index_path = data_dir / "raw_index.jsonl"
+    if not raw_index_path.exists():
+        raw_index_path.write_text("", encoding="utf-8")
+
+    splits_path = data_dir / "splits.json"
+    if not splits_path.exists():
+        splits_path.write_text(
+            json.dumps({"train": [], "val": [], "test": []}, indent=2) + "\n",
+            encoding="utf-8",
+        )
+
+    for split_name in ("train", "val", "test"):
+        manifest_path = manifests_dir / f"{split_name}.jsonl"
+        if not manifest_path.exists():
+            manifest_path.write_text("", encoding="utf-8")
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data-dir", type=Path, default=DEFAULT_DATA_DIR)
@@ -1970,6 +1993,7 @@ def main(argv: list[str] | None = None) -> None:
     )
     args = parser.parse_args(argv)
 
+    ensure_dataset_scaffold(args.data_dir)
     purge_stats = purge_vnasia_false_positives(
         data_dir=args.data_dir,
         fetch_remote_metadata=True,

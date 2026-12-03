@@ -18,6 +18,8 @@ uv sync
 
 # (Tuỳ chọn) Nếu máy Windows có card rời NVIDIA RTX/GTX, cài bản PyTorch CUDA 12.6 để train siêu tốc:
 # uv pip install --reinstall torch torchvision --index-url https://download.pytorch.org/whl/cu126
+# Lưu ý QUAN TRỌNG: Sau khi cài PyTorch CUDA bằng `uv pip install`, luôn thêm cờ `--no-sync`
+# khi chạy `uv run --no-sync ...` để uv không tự đồng bộ lại bản PyTorch CPU từ `uv.lock`!
 ```
 
 **macOS (Apple Silicon M1/M2/M3/M4 — zsh/bash):**
@@ -103,8 +105,18 @@ uv run python -m export.export_models --version 4
 **Windows (PowerShell — CUDA hoặc CPU tự động qua `--device auto`):**
 ```powershell
 cd ml-training
-uv run python -m train.train_mps --epochs 8 --batch-size 32 --lr 1.5e-4 --user-local-weight 5.0 --device auto
-uv run python -m export.export_models --version 4
+# (Khuyên dùng khi chạy từ data/ trống) Tải ảnh nền Việt Nam CC (tự tạo scaffold nếu chưa có):
+uv run --no-sync python -m data_synth.04_fetch_vietnam_openverse_geo --per-scene-target 60 --artifacts-dir artifacts\v4_windows
+
+# Tải ảnh chân dung/tạo dáng giấy phép CC mở từ Openverse (kèm lọc MediaPipe "4 NÊN - 4 TRÁNH") & YouTube CC:
+uv run --no-sync python -m data_synth.06_fetch_open_license_media --per-scene-target 40
+
+# Nạp ảnh/video vào dataset bằng Curated Aesthetic Inverse-Warping:
+uv run --no-sync python -m data_synth.05_ingest_local_tiktok_or_photos --input-dir data\open_media\photos --require-person --views-per-frame 3 --device auto
+
+# Fine-tune (dùng --user-local-weight 3.0 cho ảnh CC web, hoặc 5.0 cho ảnh tự tuyển):
+uv run --no-sync python -m train.train_mps --resume-from export\out\tigris_director_v3_fp16.npz --epochs 10 --batch-size 32 --lr 1.5e-4 --user-local-weight 3.0 --vietnam-open-weight 1.0 --device auto
+uv run --no-sync python -m export.export_models --checkpoint checkpoints\best_director.pt --version 4
 ```
 
 ---
@@ -128,9 +140,21 @@ uv run python -m export.export_models --version 4
 | `--views-per-frame` | `3` | `1` Golden Anchor View + `N-1` Inverse-Warped Amateur Mistake views per frame. |
 | `--device` | `auto` | `auto` (`cuda` -> `mps` -> `cpu`), `cuda`, `mps`, or `cpu`. |
 
-### 2.3. Running the Test Suite
+### 2.3. CLI Flags (`06_fetch_open_license_media.py`)
+| Flag | Default | Description |
+| :--- | :--- | :--- |
+| `--out-dir` | `data/open_media` | Output root for CC photos (`photos/<scene>/`), YouTube CC videos (`videos/_auto/`), and `attribution.jsonl`. |
+| `--artifacts-dir` | `artifacts/v4_windows` | Output folder for `open_media_attribution.csv` and `open_media_contact_sheet.jpg`. |
+| `--per-scene-target` | `40` | Target curated people photos per scene class from Openverse. |
+| `--max-openverse-searches` | `120` | Total Openverse API search budget across all 12 scenes (rate-limited at `>= 1.6s`/call). |
+| `--licenses` | `cc0,pdm,by,by-sa` | Comma-separated Openverse Creative Commons licenses to keep. |
+| `--youtube` / `--no-youtube` | `True` | Optionally download Creative Commons tutorial videos via `uv tool run yt-dlp`. |
+| `--youtube-max-per-query` | `3` | Maximum downloaded videos per YouTube CC search query. |
+| `--youtube-max-duration` | `480` | Maximum video duration in seconds. |
+
+### 2.4. Running the Test Suite
 
 ```bash
 cd ml-training
-uv run pytest -q
+uv run --no-sync pytest -q
 ```
