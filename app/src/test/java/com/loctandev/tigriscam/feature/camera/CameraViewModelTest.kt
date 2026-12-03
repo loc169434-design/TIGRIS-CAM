@@ -226,6 +226,44 @@ class CameraViewModelTest {
     }
 
     @Test
+    fun selectBottomMode_filter_triggersRefreshRemoteFiltersAndHotAddsPacks() = runTest {
+        val fakeFilterRepo = FakeFilterRepository(listOf(originalPack))
+        fakeFilterRepo.onRefreshRemoteFilters = {
+            fakeFilterRepo.emitPacks(listOf(originalPack, tigerGoldPack))
+        }
+        val viewModel = createViewModel(filterRepository = fakeFilterRepo)
+        advanceUntilIdle()
+
+        assertEquals(0, fakeFilterRepo.refreshRemoteFiltersCallCount)
+
+        viewModel.handleIntent(CameraIntent.SelectBottomMode(CameraBottomMode.POSE))
+        advanceUntilIdle()
+        assertEquals(0, fakeFilterRepo.refreshRemoteFiltersCallCount)
+
+        viewModel.handleIntent(CameraIntent.SelectBottomMode(CameraBottomMode.FILTER))
+        advanceUntilIdle()
+
+        assertEquals(1, fakeFilterRepo.refreshRemoteFiltersCallCount)
+        assertEquals(listOf(originalPack, tigerGoldPack), viewModel.uiState.value.packs)
+        assertNull(viewModel.uiState.value.toast)
+    }
+
+    @Test
+    fun selectBottomMode_filterWhenRefreshFails_ignoresFailureWithoutToast() = runTest {
+        val fakeFilterRepo = FakeFilterRepository(listOf(originalPack))
+        fakeFilterRepo.nextRefreshResult =
+            Result.failure(IllegalStateException("Vault unreachable"))
+        val viewModel = createViewModel(filterRepository = fakeFilterRepo)
+        advanceUntilIdle()
+
+        viewModel.handleIntent(CameraIntent.SelectBottomMode(CameraBottomMode.FILTER))
+        advanceUntilIdle()
+
+        assertEquals(1, fakeFilterRepo.refreshRemoteFiltersCallCount)
+        assertNull(viewModel.uiState.value.toast)
+    }
+
+    @Test
     fun toggleGrid_whenToggledTwice_switchesBetweenNoneAndRuleOfThirds() = runTest {
         val fakeThemeRepo = FakeAtelierThemeRepository()
         val viewModel = createViewModel(themeRepository = fakeThemeRepo)
@@ -906,11 +944,24 @@ class CameraViewModelTest {
         override val packs: StateFlow<List<FilterPack>> = _packs.asStateFlow()
 
         val loadedPackIds = mutableListOf<String>()
+        var refreshRemoteFiltersCallCount: Int = 0
+        var nextRefreshResult: Result<List<FilterPack>>? = null
+        var onRefreshRemoteFilters: (() -> Unit)? = null
         private val stubBitmap: Bitmap = allocateStubInstance(Bitmap::class.java)
+
+        fun emitPacks(updatedPacks: List<FilterPack>) {
+            _packs.value = updatedPacks
+        }
 
         override suspend fun loadHaldLut(packId: String): Bitmap {
             loadedPackIds.add(packId)
             return stubBitmap
+        }
+
+        override suspend fun refreshRemoteFilters(): Result<List<FilterPack>> {
+            refreshRemoteFiltersCallCount += 1
+            onRefreshRemoteFilters?.invoke()
+            return nextRefreshResult ?: Result.success(_packs.value)
         }
     }
 

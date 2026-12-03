@@ -110,8 +110,9 @@ class DefaultFilterRepository internal constructor(
 
     init {
         loadBundledPacksSync()
-        if (baseUrl.isNotBlank() && autoSync) {
-            syncScope.launch {
+        syncScope.launch {
+            ensureInitialized()
+            if (baseUrl.isNotBlank() && autoSync) {
                 syncRemoteFilters()
             }
         }
@@ -160,6 +161,8 @@ class DefaultFilterRepository internal constructor(
             bitmap
         }
     }
+
+    override suspend fun refreshRemoteFilters(): Result<List<FilterPack>> = syncRemoteFilters()
 
     /**
      * Fetches remote OTA packs (if `baseUrl` is non-blank), verifies SHA-256, and hot-adds them
