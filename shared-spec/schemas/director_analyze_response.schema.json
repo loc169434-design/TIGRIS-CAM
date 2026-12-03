@@ -1,0 +1,168 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tigriscam.loctandev.com/schemas/director_analyze_response.schema.json",
+  "title": "TIGRIS CAM Cloud VLM Director Analyze Response",
+  "description": "Response contract for POST /v1/director/analyze matching taxonomy_v1.json and OTA Filter Vault.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "request_id",
+    "source",
+    "fallback_recommended",
+    "cache_hit",
+    "dhash_hex",
+    "scene_id",
+    "shot_scale",
+    "top_pose_ids",
+    "recommended_filter_id",
+    "camera_guidance",
+    "latency_ms"
+  ],
+  "properties": {
+    "request_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "source": {
+      "type": "string",
+      "enum": [
+        "cache",
+        "gemini-2.5-flash",
+        "gemini-2.5-flash-lite",
+        "on_device_fallback"
+      ]
+    },
+    "fallback_recommended": {
+      "type": "boolean"
+    },
+    "cache_hit": {
+      "type": "boolean"
+    },
+    "dhash_hex": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{16}$"
+    },
+    "scene_id": {
+      "type": "string",
+      "enum": [
+        "cafe_table",
+        "stairs_steps",
+        "ledge_bench",
+        "railing_balcony",
+        "street_walkway",
+        "wall_facade",
+        "park_foliage",
+        "waterfront_beach",
+        "indoor_window",
+        "corridor_arch",
+        "night_city",
+        "open_plaza"
+      ]
+    },
+    "shot_scale": {
+      "type": "string",
+      "enum": [
+        "FULL_BODY",
+        "HALF_BODY",
+        "PORTRAIT_CLOSEUP"
+      ]
+    },
+    "top_pose_ids": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": [
+          "her_standing_hip",
+          "her_sitting_ledge",
+          "her_look_back",
+          "him_hands_pocket",
+          "him_sitting_steps",
+          "duo_holding_hands",
+          "duo_lean_shoulder",
+          "crew_three_standing",
+          "her_cafe_chin_rest",
+          "her_balcony_lean",
+          "her_portrait_side_glow",
+          "her_portrait_hand_hair",
+          "him_cafe_lean_forward",
+          "him_railing_look_away",
+          "him_portrait_three_quarter",
+          "duo_halfbody_embrace",
+          "duo_portrait_cheek",
+          "crew_table_toast"
+        ]
+      }
+    },
+    "recommended_filter_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9_]{1,64}$"
+    },
+    "camera_guidance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "delta_pitch_deg",
+        "delta_roll_deg",
+        "delta_zoom_log2",
+        "anchor",
+        "vietnamese_tip"
+      ],
+      "properties": {
+        "delta_pitch_deg": {
+          "type": "number",
+          "minimum": -45.0,
+          "maximum": 45.0
+        },
+        "delta_roll_deg": {
+          "type": "number",
+          "minimum": -45.0,
+          "maximum": 45.0
+        },
+        "delta_zoom_log2": {
+          "type": "number",
+          "minimum": -2.0,
+          "maximum": 2.0
+        },
+        "anchor": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "cx",
+            "cy",
+            "h"
+          ],
+          "properties": {
+            "cx": {
+              "type": "number",
+              "minimum": 0.0,
+              "maximum": 1.0
+            },
+            "cy": {
+              "type": "number",
+              "minimum": 0.0,
+              "maximum": 1.0
+            },
+            "h": {
+              "type": "number",
+              "minimum": 0.05,
+              "maximum": 1.0
+            }
+          }
+        },
+        "vietnamese_tip": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48
+        }
+      }
+    },
+    "latency_ms": {
+      "type": "number",
+      "minimum": 0.0
+    }
+  }
+}

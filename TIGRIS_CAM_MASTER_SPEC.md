@@ -137,9 +137,9 @@ Thư mục gốc `/Users/loc.nguyen2/AndroidStudioProjects/TIGRISCAM` vừa là 
 
 *(Xem kế hoạch kỹ thuật chi tiết cho các phần còn lại tại [NEXT_PHASE_PLAN.md](./NEXT_PHASE_PLAN.md))*
 
-- [ ] **Phase 1 — Khởi tạo Nền móng (`shared-spec/` + `backend/` FastAPI + Seed Filter Packs)**:
-  - [x] Thiết lập `shared-spec/schemas/tigrpack.schema.json`, `shared-spec/poses/poses.json` + `taxonomy_v1.json`, và `5` gói Filter 3D-LUT điện ảnh mẫu (`Tiger Gold 200`, `Obsidian Noir`, `Portra Velvet`, `CineStill 800T`, `Fuji Classic Jade`).
-  - [ ] Dựng `backend/` với `uv` (`Python 3.12`) theo kiến trúc miễn phí `$0/tháng`: API danh sách & tải gói `.tigrpack` + API AI Scene Director (Perceptual Cache, Rate Limit & Circuit Breaker) + `backend/evals/`.
+- [x] **Phase 1 — Khởi tạo Nền móng (`shared-spec/` + `backend/` FastAPI + Seed & OTA Filter Packs)**:
+  - [x] Thiết lập `shared-spec/schemas/tigrpack.schema.json`, `director_analyze_response.schema.json`, `shared-spec/poses/poses.json` + `taxonomy_v1.json`, `5` gói Filter 3D-LUT mẫu (`Tiger Gold 200`, `Obsidian Noir`, `Portra Velvet`, `CineStill 800T`, `Fuji Classic Jade`), và gói OTA thứ 7 (`Saigon Dusk 400`).
+  - [x] Dựng `backend/` với `uv` (`Python 3.12`) theo kiến trúc miễn phí `$0/tháng`: API danh sách & tải gói `.tigrpack` + API AI Scene Director (Perceptual `64-bit dHash` Cache, Token Bucket Rate Limit, 3-state Circuit Breaker & `on_device_fallback`) + `Dockerfile` + `backend/evals/`.
 - [x] **Phase 2 — Pipeline Tự Train Model (`ml-training/` -> Xuất `.tflite` & `.mlpackage`)**:
   - Đã hoàn thành bộ tổng hợp `15,600` mẫu (`SUN397` + `COCO` xóa người + nghiêng 3D homography + zoom đa tỷ lệ) chống rò rỉ nhóm, train `TigrisDirectorNet` trên Apple M4 MPS (`Pose@3 = 1.000`, `Shot-Scale F1 = 1.000`, `PitchMAE = 0.372°`, `RollMAE = 0.139°`), xuất & kiểm định parity `tigris_director_fp16.tflite` (`6.14 MB`) và `TigrisDirector.mlpackage` (`6.17 MB`).
 - [x] **Phase 3 — App Android (`app/` — `com.loctandev.tigriscam`: Design System Hắc Hổ UI v2 + CameraX + OpenGL 3D-LUT + OTA Client)**:
@@ -147,8 +147,9 @@ Thư mục gốc `/Users/loc.nguyen2/AndroidStudioProjects/TIGRISCAM` vừa là 
 - [ ] **Phase 4 — App iOS (`ios/` — `com.loctandev.tigriscam`: Design System Hắc Hổ + AVFoundation + Metal EDR 3D-LUT + CoreHaptics + OTA Filter Vault)**:
   - Khởi tạo Xcode project chuẩn Swift 6 / iOS 17+, dựng UI Hắc Hổ đồng bộ, tích hợp pipeline Zero-copy Metal 3D-LUT + CoreHaptics, nạp `TigrisDirector.mlpackage` và kho tải Filter OTA.
 - [ ] **Phase 5 — Đấu Nối AI Căn Góc, Flip Auto-Shutter & Bộ Hồ Sơ Phỏng Vấn**:
-  - Mở rộng đủ `18` khung dáng (`HALF_BODY` / `PORTRAIT_CLOSEUP`), nhúng `MediaPipe` + `tigris_director_fp16.tflite` + `IMU` + `WindowManager Flip Mode` trên Android; nhúng `Apple Vision` + `TigrisDirector.mlpackage` + `CoreMotion` trên iOS.
-  - Hoàn thiện khung dáng động (`Dynamic Anchor`), gợi ý nâng/hạ máy trực quan, `Smart Auto-Shutter` (`Open_Palm` + mở mắt), màn hình `AI Telemetry Debug` ẩn và bộ test `backend/evals/`.
+  - [x] Chặng 1 (Android): Mở rộng đủ `18` khung dáng (`HALF_BODY` / `PORTRAIT_CLOSEUP`), nhúng `MediaPipe` + `tigris_director_fp16.tflite` + `IMU` + `WindowManager Flip Mode`, khung dáng động (`Dynamic Anchor`), gợi ý nâng/hạ máy trực quan, `Smart Auto-Shutter` (`Open_Palm` + mở mắt), và màn hình `AI Telemetry Debug` ẩn.
+  - [x] Chặng 2 (Backend & Evals): Bộ test `pytest` + `backend/evals/` kiểm định JSON Schema, `64-bit dHash` cache, và failover Circuit Breaker `429` + gói OTA `saigon_dusk_400`.
+  - [ ] Chặng 3 (iOS): Nhúng `Apple Vision` + `TigrisDirector.mlpackage` + `CoreMotion` trên iOS.
 
 ---
 
