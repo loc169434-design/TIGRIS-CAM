@@ -1,97 +1,122 @@
 {
-  "total_source_images": 6160,
-  "total_samples": 18480,
+  "total_source_images": 7860,
+  "total_samples": 23580,
   "split_source_counts": {
-    "train": 4928,
-    "val": 616,
-    "test": 616
+    "train": 6279,
+    "val": 785,
+    "test": 796
   },
   "split_sample_counts": {
-    "train": 14784,
-    "val": 1848,
-    "test": 1848
+    "train": 18837,
+    "val": 2355,
+    "test": 2388
   },
   "source_dataset_counts": {
     "sun397": 9600,
     "coco": 6000,
-    "vnasia_commons": 2880
+    "vnasia_commons": 1800,
+    "vietnam_open": 6180
   },
-  "vnasia_source_count": 960,
-  "vnasia_split_source_counts": {
-    "train": 768,
-    "val": 96,
-    "test": 96
+  "vietnam_open_source_count": 2060,
+  "vietnam_open_split_source_counts": {
+    "train": 1643,
+    "val": 204,
+    "test": 216
   },
-  "vnasia_scene_source_counts": {
-    "cafe_table": 80,
-    "stairs_steps": 80,
-    "ledge_bench": 80,
-    "railing_balcony": 80,
-    "street_walkway": 80,
-    "wall_facade": 80,
-    "park_foliage": 80,
-    "waterfront_beach": 80,
-    "indoor_window": 80,
-    "corridor_arch": 80,
-    "night_city": 80,
-    "open_plaza": 80
+  "vietnam_open_scene_source_counts": {
+    "cafe_table": 171,
+    "stairs_steps": 172,
+    "ledge_bench": 172,
+    "railing_balcony": 170,
+    "street_walkway": 172,
+    "wall_facade": 172,
+    "park_foliage": 172,
+    "waterfront_beach": 171,
+    "indoor_window": 172,
+    "corridor_arch": 172,
+    "night_city": 172,
+    "open_plaza": 172
   },
+  "vietnam_open_origin_counts": {
+    "commons_geo": 190,
+    "openverse": 1138,
+    "commons_vn": 735
+  },
+  "vnasia_source_count": 600,
+  "vnasia_vietnam_verified_source_count": 335,
+  "vnasia_purge_audit": {
+    "purged_source_count": 2,
+    "purged_sample_count": 6,
+    "kept_vnasia_count": 600,
+    "kept_vnasia_vietnam_count": 335,
+    "purged_examples": [
+      [
+        "vnasia_railing_balcony_067",
+        "File:Saigon-Da Nang railroad bridge being bombed in June 1945.jpg"
+      ],
+      [
+        "vnasia_park_foliage_026",
+        "File:NC Vietnam Veterans Memorial Park-02.jpg"
+      ]
+    ]
+  },
+  "vietnam_real_test_sample_count": 741,
   "inpainted_counts": {
-    "true": 6306,
-    "false": 12174
+    "true": 7269,
+    "false": 16320
   },
   "scene_class_counts": {
-    "railing_balcony": 1086,
-    "night_city": 1377,
-    "wall_facade": 1086,
-    "open_plaza": 2718,
-    "cafe_table": 1707,
-    "waterfront_beach": 1620,
-    "corridor_arch": 1170,
-    "ledge_bench": 1323,
-    "stairs_steps": 819,
-    "indoor_window": 1716,
-    "street_walkway": 1629,
-    "park_foliage": 2229
+    "railing_balcony": 1506,
+    "night_city": 1836,
+    "wall_facade": 1536,
+    "open_plaza": 3126,
+    "cafe_table": 2190,
+    "waterfront_beach": 2124,
+    "corridor_arch": 1500,
+    "ledge_bench": 1635,
+    "stairs_steps": 1290,
+    "indoor_window": 2121,
+    "street_walkway": 2100,
+    "park_foliage": 2625
   },
   "shot_scale_counts": {
-    "FULL_BODY": 7055,
-    "HALF_BODY": 6160,
-    "PORTRAIT_CLOSEUP": 5265
+    "FULL_BODY": 9023,
+    "HALF_BODY": 7863,
+    "PORTRAIT_CLOSEUP": 6703
   },
   "subject_group_counts": {
-    "DUO": 4722,
-    "HIM": 5421,
-    "HER": 5652,
-    "CREW": 2685
+    "DUO": 6093,
+    "HIM": 6822,
+    "HER": 7194,
+    "CREW": 3480
   },
   "filter_counts": {
-    "fuji_classic_jade": 4331,
-    "portra_velvet": 2309,
-    "original": 3644,
-    "tiger_gold_200": 4067,
-    "cinestill_800t": 1723,
-    "obsidian_noir": 2406
+    "fuji_classic_jade": 5523,
+    "portra_velvet": 2949,
+    "original": 4590,
+    "tiger_gold_200": 5181,
+    "cinestill_800t": 2293,
+    "obsidian_noir": 3053
   },
   "primary_pose_counts": {
-    "duo_lean_shoulder": 724,
-    "duo_halfbody_embrace": 1574,
-    "duo_portrait_cheek": 1574,
-    "him_hands_pocket": 968,
-    "him_railing_look_away": 922,
-    "him_portrait_three_quarter": 1807,
-    "her_standing_hip": 679,
-    "her_balcony_lean": 1008,
-    "her_portrait_side_glow": 915,
-    "her_look_back": 504,
-    "her_cafe_chin_rest": 876,
-    "her_portrait_hand_hair": 969,
-    "her_sitting_ledge": 701,
-    "crew_three_standing": 1790,
-    "crew_table_toast": 895,
-    "duo_holding_hands": 850,
-    "him_sitting_steps": 839,
-    "him_cafe_lean_forward": 885
+    "duo_lean_shoulder": 953,
+    "duo_halfbody_embrace": 2031,
+    "duo_portrait_cheek": 2031,
+    "him_hands_pocket": 1202,
+    "him_railing_look_away": 1199,
+    "him_portrait_three_quarter": 2274,
+    "her_standing_hip": 840,
+    "her_balcony_lean": 1276,
+    "her_portrait_side_glow": 1176,
+    "her_look_back": 627,
+    "her_cafe_chin_rest": 1122,
+    "her_portrait_hand_hair": 1222,
+    "her_sitting_ledge": 931,
+    "crew_three_standing": 2320,
+    "crew_table_toast": 1160,
+    "duo_holding_hands": 1078,
+    "him_sitting_steps": 1072,
+    "him_cafe_lean_forward": 1075
   },
   "anchor_bounds": {
     "cx_min": 0.28,
@@ -102,12 +127,12 @@
     "h_max": 0.64
   },
   "tilt_and_zoom_stats": {
-    "level_roll_le_5_count": 8278,
-    "tilted_roll_gt_8_count": 10202,
+    "level_roll_le_5_count": 10531,
+    "tilted_roll_gt_8_count": 13058,
     "pitch_min_deg": -21.99,
     "pitch_max_deg": 22.0,
     "roll_min_deg": -18.0,
-    "roll_max_deg": 17.99,
+    "roll_max_deg": 18.0,
     "zoom_min": 0.5,
     "zoom_max": 2.4
   },
@@ -117,7 +142,8 @@
     "missing_raw_files": 0
   },
   "zero_group_leakage": true,
-  "disk_size_mb": 377.16,
+  "disk_size_mb": 486.74,
   "contact_sheet_path": "artifacts/data_contact_sheet.jpg",
-  "vnasia_contact_sheet_path": "artifacts/vnasia_contact_sheet.jpg"
+  "vnasia_contact_sheet_path": "artifacts/vnasia_contact_sheet.jpg",
+  "vietnam_checkin_contact_sheet_path": "artifacts/vietnam_checkin_contact_sheet.jpg"
 }

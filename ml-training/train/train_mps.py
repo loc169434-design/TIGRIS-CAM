@@ -52,7 +52,9 @@ class TrainConfig:
     weight_decay: float = 1e-4
     grad_clip: float = 1.0
     patience: int = 6
+    vietnam_open_weight: float = 1.0
     vnasia_weight: float = 1.0
+    user_local_weight: float = 1.0
     num_workers: int = 0
     device: str = "auto"
     seed: int = 42
@@ -223,9 +225,18 @@ def train_model(config: TrainConfig, loss_weights: LossWeights = LossWeights()) 
 
     drop_last_train = len(train_dataset) > config.batch_size and (len(train_dataset) % config.batch_size == 1)
     sampler: WeightedRandomSampler | None = None
-    if abs(float(config.vnasia_weight) - 1.0) > 1e-6:
+    has_custom_weights = any(
+        abs(float(w) - 1.0) > 1e-6
+        for w in (config.vietnam_open_weight, config.vnasia_weight, config.user_local_weight)
+    )
+    if has_custom_weights:
+        weight_by_ds = {
+            "vietnam_open": float(config.vietnam_open_weight),
+            "vnasia_commons": float(config.vnasia_weight),
+            "user_local": float(config.user_local_weight),
+        }
         sample_weights = [
-            float(config.vnasia_weight) if str(r.get("source_dataset", "")) == "vnasia_commons" else 1.0
+            weight_by_ds.get(str(r.get("source_dataset", "")), 1.0)
             for r in train_records
         ]
         gen = torch.Generator()
@@ -431,7 +442,9 @@ def parse_args(argv: list[str] | None = None) -> TrainConfig:
     parser.add_argument("--weight-decay", type=float, default=1e-4)
     parser.add_argument("--grad-clip", type=float, default=1.0)
     parser.add_argument("--patience", type=int, default=6)
+    parser.add_argument("--vietnam-open-weight", type=float, default=1.0)
     parser.add_argument("--vnasia-weight", type=float, default=1.0)
+    parser.add_argument("--user-local-weight", type=float, default=1.0)
     parser.add_argument("--num-workers", type=int, default=0)
     parser.add_argument("--device", type=str, choices=("auto", "mps", "cpu"), default="auto")
     parser.add_argument("--seed", type=int, default=42)
@@ -448,7 +461,9 @@ def parse_args(argv: list[str] | None = None) -> TrainConfig:
         weight_decay=args.weight_decay,
         grad_clip=args.grad_clip,
         patience=args.patience,
+        vietnam_open_weight=args.vietnam_open_weight,
         vnasia_weight=args.vnasia_weight,
+        user_local_weight=args.user_local_weight,
         num_workers=args.num_workers,
         device=args.device,
         seed=args.seed,
