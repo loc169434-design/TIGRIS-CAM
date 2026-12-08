@@ -11,9 +11,9 @@ class DirectorSmootherAndMatcherTest {
 
         val first =
             smoother.update(
-                rawSceneLogits = FloatArray(12) { 0f },
+                rawSceneLogits = FloatArray(DirectorTaxonomy.SCENE_CLASSES.size) { 0f },
                 rawShotScaleLogits = FloatArray(3) { 0f },
-                rawPoseLogits = FloatArray(18) { 0f },
+                rawPoseLogits = FloatArray(DirectorTaxonomy.POSE_CLASSES.size) { 0f },
                 rawFilterLogits = FloatArray(6) { 0f },
                 rawCameraReg = floatArrayOf(0f, 0f, 0f, 0.2f, 0.4f, 0.6f),
                 timestampMs = 0L
@@ -23,9 +23,9 @@ class DirectorSmootherAndMatcherTest {
 
         val second =
             smoother.update(
-                rawSceneLogits = FloatArray(12) { 0f },
+                rawSceneLogits = FloatArray(DirectorTaxonomy.SCENE_CLASSES.size) { 0f },
                 rawShotScaleLogits = FloatArray(3) { 0f },
-                rawPoseLogits = FloatArray(18) { 0f },
+                rawPoseLogits = FloatArray(DirectorTaxonomy.POSE_CLASSES.size) { 0f },
                 rawFilterLogits = FloatArray(6) { 0f },
                 rawCameraReg = floatArrayOf(12f, -8f, 0.8f, 0.6f, 0.8f, 1.0f),
                 timestampMs = 100L
@@ -45,7 +45,7 @@ class DirectorSmootherAndMatcherTest {
 
         val initial =
             smoother.update(
-                rawSceneLogits = FloatArray(12),
+                rawSceneLogits = FloatArray(DirectorTaxonomy.SCENE_CLASSES.size),
                 rawShotScaleLogits = FloatArray(3),
                 rawPoseLogits = poseLogitsWithTop3(0, 1, 2),
                 rawFilterLogits = FloatArray(6),
@@ -63,7 +63,7 @@ class DirectorSmootherAndMatcherTest {
 
         val at500ms =
             smoother.update(
-                rawSceneLogits = FloatArray(12),
+                rawSceneLogits = FloatArray(DirectorTaxonomy.SCENE_CLASSES.size),
                 rawShotScaleLogits = FloatArray(3),
                 rawPoseLogits = poseLogitsWithTop3(5, 6, 7),
                 rawFilterLogits = FloatArray(6),
@@ -74,7 +74,7 @@ class DirectorSmootherAndMatcherTest {
 
         val at1699ms =
             smoother.update(
-                rawSceneLogits = FloatArray(12),
+                rawSceneLogits = FloatArray(DirectorTaxonomy.SCENE_CLASSES.size),
                 rawShotScaleLogits = FloatArray(3),
                 rawPoseLogits = poseLogitsWithTop3(5, 6, 7),
                 rawFilterLogits = FloatArray(6),
@@ -85,7 +85,7 @@ class DirectorSmootherAndMatcherTest {
 
         val at1700ms =
             smoother.update(
-                rawSceneLogits = FloatArray(12),
+                rawSceneLogits = FloatArray(DirectorTaxonomy.SCENE_CLASSES.size),
                 rawShotScaleLogits = FloatArray(3),
                 rawPoseLogits = poseLogitsWithTop3(5, 6, 7),
                 rawFilterLogits = FloatArray(6),
@@ -107,7 +107,7 @@ class DirectorSmootherAndMatcherTest {
         val smoother = DirectorTemporalSmoother(alpha = 1.0f, hysteresisMs = 1200L)
         val baseIds =
             smoother.update(
-                FloatArray(12),
+                FloatArray(DirectorTaxonomy.SCENE_CLASSES.size),
                 FloatArray(3),
                 poseLogitsWithTop3(0, 1, 2),
                 FloatArray(6),
@@ -117,7 +117,7 @@ class DirectorSmootherAndMatcherTest {
 
         // Flicker away at t=200
         smoother.update(
-            FloatArray(12),
+            FloatArray(DirectorTaxonomy.SCENE_CLASSES.size),
             FloatArray(3),
             poseLogitsWithTop3(8, 9, 10),
             FloatArray(6),
@@ -126,7 +126,7 @@ class DirectorSmootherAndMatcherTest {
         )
         // Revert back to original at t=900
         smoother.update(
-            FloatArray(12),
+            FloatArray(DirectorTaxonomy.SCENE_CLASSES.size),
             FloatArray(3),
             poseLogitsWithTop3(0, 1, 2),
             FloatArray(6),
@@ -136,7 +136,7 @@ class DirectorSmootherAndMatcherTest {
         // Change again at t=1100; timer restarted at 1100 so at 1500 it must still hold original
         val at1500 =
             smoother.update(
-                FloatArray(12),
+                FloatArray(DirectorTaxonomy.SCENE_CLASSES.size),
                 FloatArray(3),
                 poseLogitsWithTop3(8, 9, 10),
                 FloatArray(6),
@@ -263,7 +263,7 @@ class DirectorSmootherAndMatcherTest {
     }
 
     private fun poseLogitsWithTop3(first: Int, second: Int, third: Int): FloatArray =
-        FloatArray(18) { -4f }.apply {
+        FloatArray(DirectorTaxonomy.POSE_CLASSES.size) { -4f }.apply {
             this[first] = 5f
             this[second] = 4f
             this[third] = 3f

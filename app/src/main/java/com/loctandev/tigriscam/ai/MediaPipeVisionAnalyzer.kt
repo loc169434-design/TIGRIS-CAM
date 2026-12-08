@@ -10,6 +10,8 @@ import com.google.mediapipe.tasks.vision.facelandmarker.FaceLandmarker
 import com.google.mediapipe.tasks.vision.facelandmarker.FaceLandmarkerResult
 import com.google.mediapipe.tasks.vision.gesturerecognizer.GestureRecognizer
 import com.google.mediapipe.tasks.vision.gesturerecognizer.GestureRecognizerResult
+import com.google.mediapipe.tasks.vision.objectdetector.ObjectDetector
+import com.google.mediapipe.tasks.vision.objectdetector.ObjectDetectorResult
 import com.google.mediapipe.tasks.vision.poselandmarker.PoseLandmarker
 import com.google.mediapipe.tasks.vision.poselandmarker.PoseLandmarkerResult
 import java.io.Closeable
@@ -20,6 +22,12 @@ import kotlin.math.hypot
  */
 interface VisionPerceptionAnalyzer : Closeable {
     fun analyze(bitmap: Bitmap): MediaPipePerception
+
+    fun analyze(
+        bitmap: Bitmap,
+        requireFaceAndGesture: Boolean,
+        forceObjectRefresh: Boolean = false
+    ): MediaPipePerception = analyze(bitmap)
 }
 
 /**
@@ -32,7 +40,8 @@ class MediaPipeVisionAnalyzer(
     context: Context,
     poseModelAssetPath: String = DEFAULT_POSE_MODEL_PATH,
     faceModelAssetPath: String = DEFAULT_FACE_MODEL_PATH,
-    gestureModelAssetPath: String = DEFAULT_GESTURE_MODEL_PATH
+    gestureModelAssetPath: String = DEFAULT_GESTURE_MODEL_PATH,
+    objectModelAssetPath: String = DEFAULT_OBJECT_MODEL_PATH
 ) : VisionPerceptionAnalyzer {
     private val appContext: Context = context.applicationContext
     private val lock = Any()
@@ -74,29 +83,64 @@ class MediaPipeVisionAnalyzer(
             GestureRecognizer.createFromOptions(appContext, options)
         }
 
+    private val objectDetector: ObjectDetector? =
+        createSafely {
+            val baseOptions = BaseOptions.builder().setModelAssetPath(objectModelAssetPath).build()
+            val options =
+                ObjectDetector.ObjectDetectorOptions.builder()
+                    .setBaseOptions(baseOptions)
+                    .setRunningMode(RunningMode.IMAGE)
+                    .setMaxResults(MAX_OBJECTS)
+                    .setScoreThreshold(OBJECT_SCORE_THRESHOLD)
+                    .build()
+            ObjectDetector.createFromOptions(appContext, options)
+        }
+
     private var previousPrimaryPose: List<PoseLandmarkPoint>? = null
+    private var cachedPoses: List<List<PoseLandmarkPoint>> = emptyList()
+    private var cachedObjects: List<DetectedSceneObject> = emptyList()
+    private var frameCounter: Int = 0
+    private var lastPersonCount: Int = 0
 
     @Volatile
     private var isClosed = false
 
-    override fun analyze(bitmap: Bitmap): MediaPipePerception {
+    override fun analyze(bitmap: Bitmap): MediaPipePerception = analyze(
+        bitmap = bitmap,
+        requireFaceAndGesture = true,
+        forceObjectRefresh = false
+    )
+
+    override fun analyze(
+        bitmap: Bitmap,
+        requireFaceAndGesture: Boolean,
+        forceObjectRefresh: Boolean
+    ): MediaPipePerception {
         synchronized(lock) {
             if (isClosed) return MediaPipePerception()
-            if (poseLandmarker == null && faceLandmarker == null && gestureRecognizer == null) {
+            if (poseLandmarker == null &&
+                faceLandmarker == null &&
+                gestureRecognizer == null &&
+                objectDetector == null
+            ) {
                 return MediaPipePerception()
             }
 
+            val currentTick = frameCounter++
             val mpImage = BitmapImageBuilder(bitmap).build()
             try {
-                val poseResult: PoseLandmarkerResult? =
-                    poseLandmarker?.let { runSafely { it.detect(mpImage) } }
-                val faceResult: FaceLandmarkerResult? =
-                    faceLandmarker?.let { runSafely { it.detect(mpImage) } }
-                val gestureResult: GestureRecognizerResult? =
-                    gestureRecognizer?.let { runSafely { it.recognize(mpImage) } }
-
-                val mappedPoses =
-                    poseResult?.landmarks()?.map { personLandmarks ->
+                // When scouting an empty scene without AutoShutter, stride PoseLandmarker by 2 so
+                // scene/object inference runs at 2x-3x higher FPS; switch to every frame immediately
+                // once a person enters view.
+                val shouldRunPose =
+                    requireFaceAndGesture ||
+                        lastPersonCount > 0 ||
+                        forceObjectRefresh ||
+                        (currentTick % EMPTY_SCENE_POSE_STRIDE == 0)
+                val mappedPoses = if (shouldRunPose) {
+                    val poseResult: PoseLandmarkerResult? =
+                        poseLandmarker?.let { runSafely { it.detect(mpImage) } }
+                    val detected = poseResult?.landmarks()?.map { personLandmarks ->
                         personLandmarks.map { landmark ->
                             PoseLandmarkPoint(
                                 x = landmark.x(),
@@ -107,17 +151,58 @@ class MediaPipeVisionAnalyzer(
                             )
                         }
                     } ?: emptyList()
+                    cachedPoses = detected
+                    lastPersonCount = detected.size
+                    detected
+                } else {
+                    cachedPoses
+                }
 
                 val primaryPose = mappedPoses.firstOrNull()
                 val motionDelta = computeMotionDelta(previousPrimaryPose, primaryPose)
                 previousPrimaryPose = primaryPose
 
+                // Only run heavy 52-blendshape FaceLandmarker & 2-hand GestureRecognizer when
+                // Smart Auto-Shutter actually needs blink / Open_Palm triggers!
+                val shouldRunFaceAndHand =
+                    requireFaceAndGesture && (mappedPoses.isNotEmpty() || currentTick % 4 == 0)
+                val faceResult: FaceLandmarkerResult? = if (shouldRunFaceAndHand) {
+                    faceLandmarker?.let { runSafely { it.detect(mpImage) } }
+                } else {
+                    null
+                }
+                val gestureResult: GestureRecognizerResult? = if (shouldRunFaceAndHand) {
+                    gestureRecognizer?.let { runSafely { it.recognize(mpImage) } }
+                } else {
+                    null
+                }
+
                 val detectedFaceCount = faceResult?.faceLandmarks()?.size ?: 0
                 val blendshapes = faceResult?.faceBlendshapes()?.orElse(emptyList()) ?: emptyList()
-                val allEyesOpen = evaluateAllEyesOpen(blendshapes)
+                val allEyesOpen = if (shouldRunFaceAndHand) {
+                    evaluateAllEyesOpen(blendshapes)
+                } else {
+                    true
+                }
 
                 val gestureCategories = gestureResult?.gestures() ?: emptyList()
-                val openPalmScore = extractMaxOpenPalmScore(gestureCategories)
+                val openPalmScore = if (shouldRunFaceAndHand) {
+                    extractMaxOpenPalmScore(gestureCategories)
+                } else {
+                    0f
+                }
+
+                val shouldRunObjects =
+                    forceObjectRefresh || (currentTick % OBJECT_DETECTION_STRIDE == 0)
+                if (shouldRunObjects && objectDetector != null) {
+                    val objResult: ObjectDetectorResult? =
+                        runSafely { objectDetector.detect(mpImage) }
+                    cachedObjects = mapObjectDetections(
+                        result = objResult,
+                        frameWidth = bitmap.width,
+                        frameHeight = bitmap.height
+                    )
+                }
 
                 return MediaPipePerception(
                     personCount = mappedPoses.size,
@@ -126,7 +211,8 @@ class MediaPipeVisionAnalyzer(
                     allEyesOpen = allEyesOpen,
                     isOpenPalmDetected = openPalmScore >= OPEN_PALM_SCORE_THRESHOLD,
                     openPalmScore = openPalmScore,
-                    motionDelta = motionDelta
+                    motionDelta = motionDelta,
+                    detectedObjects = cachedObjects
                 )
             } finally {
                 mpImage.close()
@@ -139,9 +225,11 @@ class MediaPipeVisionAnalyzer(
             if (isClosed) return
             isClosed = true
             previousPrimaryPose = null
+            cachedObjects = emptyList()
             runSafely { poseLandmarker?.close() }
             runSafely { faceLandmarker?.close() }
             runSafely { gestureRecognizer?.close() }
+            runSafely { objectDetector?.close() }
         }
     }
 
@@ -161,10 +249,15 @@ class MediaPipeVisionAnalyzer(
         const val DEFAULT_POSE_MODEL_PATH = "ml/pose_landmarker_lite.task"
         const val DEFAULT_FACE_MODEL_PATH = "ml/face_landmarker.task"
         const val DEFAULT_GESTURE_MODEL_PATH = "ml/gesture_recognizer.task"
+        const val DEFAULT_OBJECT_MODEL_PATH = "ml/efficientdet_lite0.tflite"
 
         const val MAX_POSES = 3
         const val MAX_FACES = 4
         const val MAX_HANDS = 2
+        const val MAX_OBJECTS = 12
+        const val OBJECT_DETECTION_STRIDE = 2
+        const val EMPTY_SCENE_POSE_STRIDE = 2
+        const val OBJECT_SCORE_THRESHOLD = 0.25f
 
         const val EYE_BLINK_MAX_OPEN_SCORE = 0.35f
         const val OPEN_PALM_SCORE_THRESHOLD = 0.60f
@@ -211,6 +304,35 @@ class MediaPipeVisionAnalyzer(
                 }
             }
             return maxScore
+        }
+
+        private fun mapObjectDetections(
+            result: ObjectDetectorResult?,
+            frameWidth: Int,
+            frameHeight: Int
+        ): List<DetectedSceneObject> {
+            if (result == null || frameWidth <= 0 || frameHeight <= 0) return emptyList()
+            val invW = 1f / frameWidth.toFloat()
+            val invH = 1f / frameHeight.toFloat()
+            return result.detections().mapNotNull { det ->
+                val topCat = det.categories().maxByOrNull { it.score() } ?: return@mapNotNull null
+                val name = topCat.categoryName()?.trim()?.lowercase().orEmpty()
+                if (name.isEmpty()) return@mapNotNull null
+                val box = det.boundingBox()
+                val left = (box.left * invW).coerceIn(0f, 1f)
+                val top = (box.top * invH).coerceIn(0f, 1f)
+                val right = (box.right * invW).coerceIn(left, 1f)
+                val bottom = (box.bottom * invH).coerceIn(top, 1f)
+                if (right - left < 0.02f || bottom - top < 0.02f) return@mapNotNull null
+                DetectedSceneObject(
+                    category = name,
+                    score = topCat.score(),
+                    left = left,
+                    top = top,
+                    right = right,
+                    bottom = bottom
+                )
+            }
         }
 
         /**

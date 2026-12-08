@@ -132,3 +132,71 @@ def load_weights_payload(
         for key, val in raw_state.items()
     }
     return state_dict, backbone, meta
+
+
+def adapt_state_dict_for_model(
+    model: torch.nn.Module,
+    state_dict: dict[str, torch.Tensor],
+    *,
+    pad_new_classes_for_eval: bool = False,
+) -> dict[str, torch.Tensor]:
+    """Adapt a legacy (`12` scenes / `18` poses) or current `state_dict` to `model`'s exact head shapes.
+
+    - When `pad_new_classes_for_eval=False` (training warm-start), newly added `scene_head` and
+      `pose_head.2` output rows are warm-initialized from semantically related existing classes
+      (`street_walkway` + `park_foliage` for `tree_pole_pillar`; `her_standing_hip`/`her_balcony_lean`
+      and `him_hands_pocket`/`him_railing_look_away` for `her_tree_pole_lean`/`him_tree_pole_lean`).
+    - When `pad_new_classes_for_eval=True` (evaluating legacy checkpoints), newly added rows get
+      zero weights and `-20.0` bias so legacy models emit identical predictions on original classes.
+    """
+    target_state = model.state_dict()
+    adapted: dict[str, torch.Tensor] = {}
+
+    for key, target_tensor in target_state.items():
+        if key not in state_dict:
+            if key.startswith("anchor_heatmap_head."):
+                fresh = target_tensor.detach().cpu().clone()
+                if pad_new_classes_for_eval:
+                    if fresh.ndim == 2:
+                        fresh.zero_()
+                    else:
+                        fresh.fill_(-2.0)
+                adapted[key] = fresh
+                continue
+            raise KeyError(f"Missing required key '{key}' in checkpoint state_dict")
+        src = state_dict[key]
+        if src.shape == target_tensor.shape:
+            adapted[key] = src
+            continue
+
+        if src.ndim in (1, 2) and src.shape[0] < target_tensor.shape[0] and src.shape[1:] == target_tensor.shape[1:]:
+            n_old = src.shape[0]
+            out = target_tensor.detach().cpu().clone()
+            out[:n_old] = src
+
+            if pad_new_classes_for_eval:
+                if src.ndim == 2:
+                    out[n_old:] = 0.0
+                else:
+                    out[n_old:] = -20.0
+            elif key.startswith("scene_head.") and n_old >= 7:
+                # Row 12 (`tree_pole_pillar`) <- 0.5 * `street_walkway` (4) + 0.5 * `park_foliage` (6)
+                proto = 0.5 * (src[4] + src[6])
+                for r_idx in range(n_old, out.shape[0]):
+                    out[r_idx] = proto
+            elif key.startswith("pose_head.2.") and n_old >= 14:
+                # Row 18 (`her_tree_pole_lean`) <- 0.5 * `her_standing_hip` (0) + 0.5 * `her_balcony_lean` (9)
+                if out.shape[0] > 18 and 18 >= n_old:
+                    out[18] = 0.5 * (src[0] + src[9])
+                # Row 19 (`him_tree_pole_lean`) <- 0.5 * `him_hands_pocket` (3) + 0.5 * `him_railing_look_away` (13)
+                if out.shape[0] > 19 and 19 >= n_old:
+                    out[19] = 0.5 * (src[3] + src[13])
+            adapted[key] = out
+            continue
+
+        raise RuntimeError(
+            f"Incompatible tensor shape for '{key}': checkpoint {tuple(src.shape)} vs model {tuple(target_tensor.shape)}"
+        )
+
+    return adapted
+

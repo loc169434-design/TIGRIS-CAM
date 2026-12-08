@@ -19,7 +19,11 @@ from PIL import Image
 from sklearn.metrics import confusion_matrix, f1_score
 from torch.utils.data import DataLoader
 
-from common.paths import PORTABLE_V3_NPZ_PATH, load_weights_payload
+from common.paths import (
+    PORTABLE_V3_NPZ_PATH,
+    adapt_state_dict_for_model,
+    load_weights_payload,
+)
 from common.timing import ElapsedLogger
 from models.tigris_director_net import (
     DEFAULT_BACKBONE,
@@ -318,7 +322,12 @@ def predict_director_net(
 
     target_device = device if device is not None else torch.device("cpu")
     model = TigrisDirectorNet(backbone_name=backbone, pretrained=False)
-    model.load_state_dict(state_dict)
+    adapted_state = adapt_state_dict_for_model(
+        model,
+        state_dict,
+        pad_new_classes_for_eval=True,
+    )
+    model.load_state_dict(adapted_state, strict=True)
     model = model.to(target_device).eval()
 
     dataset = DirectorDataset(test_records, data_dir=data_dir)
@@ -330,6 +339,7 @@ def predict_director_net(
         "pose_logits": [],
         "filter_logits": [],
         "camera_reg": [],
+        "anchor_heatmap": [],
     }
     with torch.no_grad():
         for batch in loader:

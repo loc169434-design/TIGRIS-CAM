@@ -41,6 +41,47 @@ data class PoseLandmarkPoint(
 )
 
 /**
+ * Normalized `[0, 1]` bounding box of an object/prop/obstacle detected on the live camera frame.
+ */
+data class DetectedSceneObject(
+    val category: String,
+    val score: Float,
+    val left: Float,
+    val top: Float,
+    val right: Float,
+    val bottom: Float
+) {
+    val centerX: Float
+        get() = 0.5f * (left + right)
+
+    val centerY: Float
+        get() = 0.5f * (top + bottom)
+
+    val width: Float
+        get() = (right - left).coerceAtLeast(0f)
+
+    val height: Float
+        get() = (bottom - top).coerceAtLeast(0f)
+
+    val area: Float
+        get() = width * height
+}
+
+/**
+ * Physical scene interaction affordance resolved by [SpatialAffordanceSolver].
+ */
+enum class AffordanceKind {
+    FREE_STANDING,
+    VERTICAL_LEAN,
+    SIT_PROP,
+    TABLE_INTERACT,
+    CLUTTER_RESCUE,
+    VEHICLE_SIDE,
+    BOOK_WORKSPACE,
+    FLORAL_GARDEN
+}
+
+/**
  * Aggregated MediaPipe perception results for a single analyzed frame.
  */
 data class MediaPipePerception(
@@ -50,7 +91,8 @@ data class MediaPipePerception(
     val allEyesOpen: Boolean = true,
     val isOpenPalmDetected: Boolean = false,
     val openPalmScore: Float = 0f,
-    val motionDelta: Float = 0f
+    val motionDelta: Float = 0f,
+    val detectedObjects: List<DetectedSceneObject> = emptyList()
 )
 
 /**
@@ -132,7 +174,16 @@ data class DirectorFrameOutput(
     val aiFps: Float,
     val isThrottled: Boolean,
     val modelVersion: Int = RemoteModelUpdater.DEFAULT_BUNDLED_VERSION,
-    val modelSource: DirectorModelSource = DirectorModelSource.BUNDLED
+    val modelSource: DirectorModelSource = DirectorModelSource.BUNDLED,
+    val verticalPropCx: Float? = null,
+    val verticalPropScore: Float = 0f,
+    val clutterScore: Float = 0f,
+    val affordanceKind: AffordanceKind = AffordanceKind.FREE_STANDING,
+    val obstacleCoverage: Float = 0f,
+    val primaryPropLabel: String? = null,
+    val isWorldLocked: Boolean = false,
+    val perspectiveGeometry: PerspectiveGeometry = PerspectiveGeometry(),
+    val isSceneCut: Boolean = false
 )
 
 /**
@@ -171,7 +222,15 @@ object DirectorTaxonomy {
             "indoor_window",
             "corridor_arch",
             "night_city",
-            "open_plaza"
+            "open_plaza",
+            "tree_pole_pillar",
+            "doorway_shopfront",
+            "vehicle_motorbike_side",
+            "crosswalk_intersection",
+            "garden_flowers",
+            "rooftop_skyline",
+            "mirror_elevator_indoor",
+            "bookstore_workspace"
         )
 
     val SHOT_SCALE_CLASSES: List<String> =
@@ -200,7 +259,45 @@ object DirectorTaxonomy {
             "him_portrait_three_quarter",
             "duo_halfbody_embrace",
             "duo_portrait_cheek",
-            "crew_table_toast"
+            "crew_table_toast",
+            "her_tree_pole_lean",
+            "him_tree_pole_lean",
+            "her_low_angle_stride",
+            "him_low_angle_stride",
+            "her_pov_hand_reach",
+            "her_high_angle_look_up",
+            "him_wall_depth_lean",
+            "duo_pov_follow_me",
+            "her_cafe_hold_cup",
+            "him_cafe_hold_cup",
+            "her_doorway_peek_lean",
+            "him_doorway_frame_lean",
+            "her_reading_book_cafe",
+            "him_bookstore_browse",
+            "her_window_daydream",
+            "her_crosswalk_stride",
+            "him_crosswalk_stride",
+            "her_motorbike_hip_lean",
+            "him_motorbike_sit_cool",
+            "her_street_bag_ootd",
+            "him_jacket_over_shoulder",
+            "her_wall_cross_legs",
+            "him_arms_crossed_wall",
+            "her_flower_crouch_touch",
+            "her_flower_smell_closeup",
+            "her_stairs_sit_knees",
+            "him_stairs_elbow_knee",
+            "her_rooftop_breeze_arms",
+            "him_rooftop_railing_lean",
+            "her_beach_hat_breeze",
+            "her_bench_side_stretch",
+            "him_street_crouch_cool",
+            "her_mirror_phone_ootd",
+            "him_mirror_casual_fit",
+            "duo_back_to_back_cool",
+            "duo_bench_sit_chat",
+            "duo_walking_look_each",
+            "crew_four_v_formation"
         )
 
     val FILTER_CLASSES: List<String> =
@@ -218,11 +315,23 @@ object DirectorTaxonomy {
             ignoreUnknownKeys = true
         }
 
-    /** Maps MediaPipe detected person count to `subject_group_code` (`0..3`). */
-    fun inferSubjectGroupCode(personCount: Int, defaultSoloCode: Int = 0): Int = when {
-        personCount <= 1 -> defaultSoloCode.coerceIn(0, 1)
-        personCount == 2 -> 2
-        else -> 3
+    /**
+     * Maps MediaPipe detected person count + optional user-selected category (`0..3`) to
+     * `subject_group_code` (`0 = HER, 1 = HIM, 2 = DUO, 3 = CREW`).
+     */
+    fun inferSubjectGroupCode(
+        personCount: Int,
+        defaultSoloCode: Int = 0,
+        preferredGroupCode: Int? = null
+    ): Int {
+        if (preferredGroupCode != null) {
+            return preferredGroupCode.coerceIn(0, 3)
+        }
+        return when {
+            personCount <= 1 -> defaultSoloCode.coerceIn(0, 1)
+            personCount == 2 -> 2
+            else -> 3
+        }
     }
 
     /** Parses canonical pose skeleton templates from `taxonomy_v1.json`. */

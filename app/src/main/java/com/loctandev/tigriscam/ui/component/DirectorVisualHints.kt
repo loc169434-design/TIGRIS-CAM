@@ -3,18 +3,23 @@ package com.loctandev.tigriscam.ui.component
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -26,15 +31,24 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.loctandev.tigriscam.R
+import com.loctandev.tigriscam.ai.AffordanceKind
 import com.loctandev.tigriscam.ai.AutoShutterStatus
 import com.loctandev.tigriscam.ai.DirectorFrameOutput
+import com.loctandev.tigriscam.ai.PerspectiveGeometry
+import com.loctandev.tigriscam.ai.PerspectiveSide
+import com.loctandev.tigriscam.ai.VerticalPropDetection
+import com.loctandev.tigriscam.camera.CameraZoomPreset
+import com.loctandev.tigriscam.data.pose.PoseCategory
 import com.loctandev.tigriscam.ui.theme.AtelierTheme
 import java.util.Locale
 import kotlin.math.abs
@@ -124,6 +138,457 @@ fun PitchGuidancePill(deltaPitchDeg: Float, modifier: Modifier = Modifier) {
                         color = palette.ivoryInk,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Actionable scene affordance suggestion surfaced on the viewfinder when scanning unfamiliar
+ * corners, street poles / tree trunks, steps/ledges, or cluttered backgrounds.
+ */
+data class SceneSpotterHint(
+    val label: String,
+    val recommendedPoseId: String? = null,
+    val recommendedZoomPreset: CameraZoomPreset? = null
+)
+
+/**
+ * Computes an actionable [SceneSpotterHint] when no pose silhouette is currently locked (or when
+ * a cluttered corner calls for switching to `2x` telephoto framing).
+ */
+internal fun resolveSceneSpotterHint(
+    output: DirectorFrameOutput?,
+    selectedPoseId: String?,
+    preferredCategory: PoseCategory?,
+    currentZoomRatio: Float
+): SceneSpotterHint? {
+    if (output == null) return null
+    val isMale = preferredCategory == PoseCategory.HIM
+    val isDuo = preferredCategory == PoseCategory.DUO
+    val isCrew = preferredCategory == PoseCategory.CREW
+
+    if (selectedPoseId == null && output.affordanceKind == AffordanceKind.BOOK_WORKSPACE) {
+        val pose = if (isMale) "him_bookstore_browse" else "her_reading_book_cafe"
+        return SceneSpotterHint(
+            label = "Thấy sách / bàn học · Chạm bật dáng đọc sách",
+            recommendedPoseId = pose
+        )
+    }
+
+    if (selectedPoseId == null && output.affordanceKind == AffordanceKind.VEHICLE_SIDE) {
+        val pose = when {
+            isDuo -> "duo_back_to_back_cool"
+            isMale -> "him_motorbike_sit_cool"
+            else -> "her_motorbike_hip_lean"
+        }
+        return SceneSpotterHint(
+            label = "Có xe đậu đẹp · Chạm bật dáng bên xe",
+            recommendedPoseId = pose
+        )
+    }
+
+    if (selectedPoseId == null && output.affordanceKind == AffordanceKind.FLORAL_GARDEN) {
+        val pose = if (isMale) "him_street_crouch_cool" else "her_flower_crouch_touch"
+        return SceneSpotterHint(
+            label = "Có khóm hoa / cây cảnh · Chạm bật dáng bên hoa",
+            recommendedPoseId = pose
+        )
+    }
+
+    if (selectedPoseId == null && output.affordanceKind == AffordanceKind.TABLE_INTERACT) {
+        val pose = when {
+            isCrew -> "crew_table_toast"
+            isDuo -> "duo_halfbody_embrace"
+            isMale -> "him_cafe_lean_forward"
+            else -> "her_cafe_chin_rest"
+        }
+        return SceneSpotterHint(
+            label = "Thấy bàn cafe · Chạm bật dáng ngồi bàn",
+            recommendedPoseId = pose
+        )
+    }
+
+    if (selectedPoseId == null && output.affordanceKind == AffordanceKind.SIT_PROP) {
+        val pose = when {
+            isDuo -> "duo_halfbody_embrace"
+            isMale -> "him_sitting_steps"
+            else -> "her_sitting_ledge"
+        }
+        return SceneSpotterHint(
+            label = "Thấy ghế / bệ ngồi · Chạm bật dáng ngồi",
+            recommendedPoseId = pose
+        )
+    }
+
+    val hasTreeOrPole =
+        output.affordanceKind == AffordanceKind.VERTICAL_LEAN ||
+            output.topSceneId == "tree_pole_pillar" ||
+            (
+                output.verticalPropCx != null &&
+                    output.verticalPropScore >= VerticalPropDetection.DETECTION_THRESHOLD
+                )
+
+    if (selectedPoseId == null && hasTreeOrPole && currentZoomRatio <= 1.40f) {
+        val targetPose = when {
+            isDuo -> "duo_lean_shoulder"
+            isCrew -> "crew_three_standing"
+            isMale -> "him_tree_pole_lean"
+            else -> "her_tree_pole_lean"
+        }
+        return SceneSpotterHint(
+            label = "Có gốc cây / cột · Chạm bật dáng tựa",
+            recommendedPoseId = targetPose
+        )
+    }
+
+    if (selectedPoseId == null &&
+        output.topSceneId in setOf("stairs_steps", "ledge_bench") &&
+        output.topSceneScore >= 0.38f &&
+        currentZoomRatio <= 1.35f
+    ) {
+        val targetPose = if (isMale) "him_sitting_steps" else "her_sitting_ledge"
+        return SceneSpotterHint(
+            label = "Có bậc / ghế · Chạm bật dáng ngồi",
+            recommendedPoseId = targetPose
+        )
+    }
+
+    val needsClutterRescue =
+        output.affordanceKind == AffordanceKind.CLUTTER_RESCUE ||
+            (output.topSceneScore < 0.30f && output.clutterScore >= 0.16f)
+
+    if (selectedPoseId == null && needsClutterRescue && currentZoomRatio < 1.55f) {
+        val closeupPose = when {
+            isDuo -> "duo_portrait_cheek"
+            isMale -> "him_portrait_three_quarter"
+            else -> "her_portrait_side_glow"
+        }
+        val label = if (output.obstacleCoverage >= 0.40f) {
+            "Vướng xe / vật cản · Chạm 2x xóa rối"
+        } else {
+            "Góc nền rối · Chạm chuyển 2x cận"
+        }
+        return SceneSpotterHint(
+            label = label,
+            recommendedPoseId = closeupPose,
+            recommendedZoomPreset = CameraZoomPreset.TELEPHOTO
+        )
+    }
+
+    return null
+}
+
+/**
+ * Whisper-light clickable viewfinder capsule suggesting a pose/zoom affordance for the live scene.
+ */
+@Composable
+fun SceneSpotterPill(hint: SceneSpotterHint?, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val palette = AtelierTheme.palette
+    val textStyles = AtelierTheme.textStyles
+
+    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+        AnimatedVisibility(
+            visible = hint != null,
+            enter = fadeIn(),
+            exit = fadeOut()
+        ) {
+            val activeLabel = hint?.label.orEmpty()
+            ChamferedSurface(
+                shape = PILL_SHAPE,
+                color = Color.Black.copy(alpha = 0.62f),
+                borderColor = palette.accentPrimary.copy(alpha = 0.45f),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                modifier = Modifier.clickable(onClick = onClick)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_pose),
+                        contentDescription = activeLabel,
+                        tint = palette.accentPrimary,
+                        modifier = Modifier.size(PILL_ICON_SIZE)
+                    )
+                    Text(
+                        text = activeLabel,
+                        style = textStyles.vietnameseDirection.copy(
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp,
+                            fontWeight = FontWeight.Medium
+                        ),
+                        color = palette.ivoryInk,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Gimbal-inspired camera-angle sight + status capsule guiding the user's camera pitch/roll into
+ * the ideal angle relative to the live scene.
+ */
+@Composable
+fun SceneCameraAngleSight(
+    badgeLabel: String?,
+    deltaPitchDeg: Float,
+    rollDegrees: Float,
+    pitchDegrees: Float,
+    isSensorAvailable: Boolean,
+    isAngleMatched: Boolean,
+    applyTopInsetPadding: Boolean,
+    modifier: Modifier = Modifier,
+    perspectiveGeometry: PerspectiveGeometry? = null
+) {
+    val palette = AtelierTheme.palette
+    val textStyles = AtelierTheme.textStyles
+    val isHandheld = isSensorAvailable && abs(pitchDegrees) < 48f
+    val showTargetRing = isHandheld && !isAngleMatched &&
+        (abs(deltaPitchDeg) > 3.2f || abs(rollDegrees) > 2.4f)
+    val showVanishingLines = perspectiveGeometry?.hasStrongPerspective == true
+
+    Box(modifier = modifier.fillMaxSize()) {
+        if (showVanishingLines || showTargetRing) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                if (perspectiveGeometry?.hasStrongPerspective == true) {
+                    val vx = (perspectiveGeometry.vanishingPointX ?: 0.5f) * size.width
+                    val vy = (perspectiveGeometry.vanishingPointY ?: 0.42f) * size.height
+                    val vp = Offset(vx, vy)
+                    val rayAlpha = (0.14f + perspectiveGeometry.convergenceScore * 0.16f)
+                        .coerceIn(0.14f, 0.30f)
+                    val rayColor = palette.accentPrimary.copy(alpha = rayAlpha)
+                    val rayStroke = 1.dp.toPx()
+
+                    val drawLeft = perspectiveGeometry.dominantSide != PerspectiveSide.RIGHT_WALL
+                    val drawRight = perspectiveGeometry.dominantSide != PerspectiveSide.LEFT_WALL
+
+                    if (drawLeft) {
+                        drawLine(
+                            color = rayColor,
+                            start = Offset(size.width * 0.04f, size.height * 0.88f),
+                            end = vp,
+                            strokeWidth = rayStroke
+                        )
+                        drawLine(
+                            color = rayColor.copy(alpha = rayAlpha * 0.65f),
+                            start = Offset(0f, size.height * 0.18f),
+                            end = vp,
+                            strokeWidth = rayStroke
+                        )
+                    }
+                    if (drawRight) {
+                        drawLine(
+                            color = rayColor,
+                            start = Offset(size.width * 0.96f, size.height * 0.88f),
+                            end = vp,
+                            strokeWidth = rayStroke
+                        )
+                        drawLine(
+                            color = rayColor.copy(alpha = rayAlpha * 0.65f),
+                            start = Offset(size.width, size.height * 0.18f),
+                            end = vp,
+                            strokeWidth = rayStroke
+                        )
+                    }
+                    drawCircle(
+                        color = palette.accentPrimary.copy(alpha = 0.55f),
+                        radius = 3.5.dp.toPx(),
+                        center = vp
+                    )
+                }
+
+                if (showTargetRing) {
+                    val center = Offset(size.width * 0.5f, size.height * 0.5f)
+                    val pxPerDeg = 2.6.dp.toPx()
+                    val targetOffsetY = (-deltaPitchDeg * pxPerDeg)
+                        .coerceIn(-72.dp.toPx(), 72.dp.toPx())
+                    val targetOffsetX = (-rollDegrees * 1.4.dp.toPx())
+                        .coerceIn(-36.dp.toPx(), 36.dp.toPx())
+                    val targetCenter = Offset(
+                        x = center.x + targetOffsetX,
+                        y = center.y + targetOffsetY
+                    )
+
+                    drawLine(
+                        color = palette.accentPrimary.copy(alpha = 0.40f),
+                        start = center,
+                        end = targetCenter,
+                        strokeWidth = 1.dp.toPx()
+                    )
+                    drawCircle(
+                        color = Color.White.copy(alpha = 0.72f),
+                        radius = 3.dp.toPx(),
+                        center = center
+                    )
+                    drawCircle(
+                        color = palette.accentPrimary.copy(alpha = 0.85f),
+                        radius = 12.dp.toPx(),
+                        center = targetCenter,
+                        style = Stroke(width = 1.5.dp.toPx())
+                    )
+                }
+            }
+        }
+
+        AnimatedVisibility(
+            visible = !badgeLabel.isNullOrBlank(),
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .then(
+                    if (applyTopInsetPadding) {
+                        Modifier.padding(top = 92.dp, start = 20.dp, end = 20.dp)
+                    } else {
+                        Modifier.padding(top = 64.dp, start = 20.dp, end = 20.dp)
+                    }
+                )
+        ) {
+            val borderCol = if (isAngleMatched) {
+                palette.accentPrimary.copy(alpha = 0.75f)
+            } else {
+                Color.White.copy(alpha = 0.18f)
+            }
+            val iconRes = when {
+                isAngleMatched -> R.drawable.ic_check
+                deltaPitchDeg > 0f -> R.drawable.ic_arrow_up
+                deltaPitchDeg < 0f -> R.drawable.ic_arrow_down
+                else -> R.drawable.ic_pose
+            }
+            ChamferedSurface(
+                shape = PILL_SHAPE,
+                color = Color.Black.copy(alpha = 0.58f),
+                borderColor = borderCol,
+                contentPadding = PaddingValues(horizontal = 13.dp, vertical = 5.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        painter = painterResource(id = iconRes),
+                        contentDescription = badgeLabel,
+                        tint = palette.accentPrimary,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Text(
+                        text = badgeLabel.orEmpty(),
+                        style = textStyles.vietnameseDirection.copy(
+                            fontSize = 11.5.sp,
+                            lineHeight = 15.sp,
+                            fontWeight = if (isAngleMatched) {
+                                FontWeight.SemiBold
+                            } else {
+                                FontWeight.Medium
+                            }
+                        ),
+                        color = if (isAngleMatched) palette.accentPrimary else palette.ivoryInk,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Compact viewfinder pill button controlling continuous `"AI Tự Căn"` (auto-fill pose & camera
+ * angle/zoom) plus 1-tap re-scan (`onClick`).
+ */
+@Composable
+fun AiFindSpotButton(
+    isAnalyzing: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    isAutoEnabled: Boolean = false,
+    onToggleAuto: (() -> Unit)? = null
+) {
+    val palette = AtelierTheme.palette
+    val textStyles = AtelierTheme.textStyles
+    val label = when {
+        isAnalyzing -> "Đang căn..."
+        isAutoEnabled -> "AI Tự Căn"
+        else -> "AI Tìm Góc"
+    }
+    val borderAlpha = when {
+        isAnalyzing -> 0.90f
+        isAutoEnabled -> 0.80f
+        else -> 0.35f
+    }
+
+    ChamferedSurface(
+        shape = PILL_SHAPE,
+        color = Color.Black.copy(alpha = 0.68f),
+        borderColor = palette.accentPrimary.copy(alpha = borderAlpha),
+        contentPadding = PaddingValues(horizontal = 9.dp, vertical = 5.dp),
+        modifier = modifier
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.clickable(enabled = !isAnalyzing, onClick = onClick)
+            ) {
+                Icon(
+                    painter = painterResource(id = R.drawable.ic_pose),
+                    contentDescription = label,
+                    tint = if (isAutoEnabled) {
+                        palette.accentPrimary
+                    } else {
+                        palette.ivoryInk.copy(alpha = 0.85f)
+                    },
+                    modifier = Modifier.size(12.dp)
+                )
+                Text(
+                    text = label,
+                    style = textStyles.vietnameseDirection.copy(
+                        fontSize = 11.sp,
+                        lineHeight = 14.sp,
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    color = if (isAutoEnabled) palette.accentPrimary else palette.ivoryInk,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (onToggleAuto != null) {
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(
+                            if (isAutoEnabled) {
+                                palette.accentPrimary.copy(alpha = 0.22f)
+                            } else {
+                                Color.White.copy(alpha = 0.10f)
+                            }
+                        )
+                        .clickable(onClick = onToggleAuto)
+                        .padding(horizontal = 5.dp, vertical = 2.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = if (isAutoEnabled) "BẬT" else "TẮT",
+                        style = textStyles.vietnameseDirection.copy(
+                            fontSize = 9.sp,
+                            lineHeight = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = if (isAutoEnabled) {
+                            palette.accentPrimary
+                        } else {
+                            palette.ivoryInk.copy(alpha = 0.65f)
+                        },
+                        maxLines = 1
                     )
                 }
             }
@@ -287,6 +752,17 @@ internal fun buildTelemetryRows(
     val anchorValue = output?.anchor?.let {
         String.format(Locale.US, "(%.2f, %.2f, %.2f)", it.cx, it.cy, it.h)
     } ?: "--"
+    val propValue = output?.let {
+        val cxPart =
+            it.verticalPropCx?.let { cx -> String.format(Locale.US, "x=%.2f", cx) } ?: "NONE"
+        val lockTag = if (it.isWorldLocked) "LOCK" else "FREE"
+        "${it.affordanceKind.name} ($lockTag) · $cxPart · obs=${formatScorePercent(
+            it.obstacleCoverage
+        )}"
+    } ?: "--"
+    val objectsValue = output?.perception?.detectedObjects?.take(3)?.joinToString(", ") {
+        "${it.category} ${formatScorePercent(it.score)}"
+    }?.ifEmpty { "NONE" } ?: "--"
     val personsValue = output?.perception?.let {
         "${it.personCount} (faces=${it.detectedFaceCount})"
     } ?: "--"
@@ -328,6 +804,18 @@ internal fun buildTelemetryRows(
         ),
         TelemetryRowSpec("ΔPITCH / ΔROLL / ΔZOOM", deltasValue),
         TelemetryRowSpec("ANCHOR (cx, cy, h)", anchorValue),
+        TelemetryRowSpec(
+            "PROP / CLUTTER",
+            propValue,
+            if (output?.affordanceKind != null &&
+                output.affordanceKind != AffordanceKind.FREE_STANDING
+            ) {
+                TelemetryTone.HIGHLIGHT
+            } else {
+                TelemetryTone.DEFAULT
+            }
+        ),
+        TelemetryRowSpec("OBJECTS", objectsValue),
         TelemetryRowSpec("PERSONS", personsValue),
         TelemetryRowSpec(
             "EYES",

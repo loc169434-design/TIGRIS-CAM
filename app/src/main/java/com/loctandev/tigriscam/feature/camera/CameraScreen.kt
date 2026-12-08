@@ -105,6 +105,7 @@ import com.loctandev.tigriscam.camera.TigrisCameraController
 import com.loctandev.tigriscam.data.pose.PoseCategory
 import com.loctandev.tigriscam.data.pose.PoseTemplate
 import com.loctandev.tigriscam.gl.GlCameraPreview
+import com.loctandev.tigriscam.ui.component.AiFindSpotButton
 import com.loctandev.tigriscam.ui.component.AiTelemetryDebugSheet
 import com.loctandev.tigriscam.ui.component.ChamferedButton
 import com.loctandev.tigriscam.ui.component.ChamferedButtonStyle
@@ -116,6 +117,8 @@ import com.loctandev.tigriscam.ui.component.FriendlyToast
 import com.loctandev.tigriscam.ui.component.LevelIndicator
 import com.loctandev.tigriscam.ui.component.ModeTabs
 import com.loctandev.tigriscam.ui.component.PitchGuidancePill
+import com.loctandev.tigriscam.ui.component.SceneCameraAngleSight
+import com.loctandev.tigriscam.ui.component.SceneSpotterPill
 import com.loctandev.tigriscam.ui.component.ThumbnailTile
 import com.loctandev.tigriscam.ui.component.TigerShutterButton
 import com.loctandev.tigriscam.ui.component.TigrisIconButton
@@ -123,6 +126,8 @@ import com.loctandev.tigriscam.ui.component.shouldShowPitchGuidance
 import com.loctandev.tigriscam.ui.pose.PoseOutlineOverlay
 import com.loctandev.tigriscam.ui.theme.AtelierTheme
 import com.loctandev.tigriscam.ui.theme.HAIRLINE_BORDER_WIDTH
+import java.util.Locale
+import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -469,6 +474,9 @@ private fun BoxScope.ViewfinderOverlayLayer(
         anchorCx = uiState.poseAnchor.cx,
         anchorCy = uiState.poseAnchor.cy,
         isMatched = uiState.isPoseMatched,
+        mirrorHorizontally = uiState.isPoseMirrored,
+        perspectiveTiltXDeg = uiState.posePerspectiveTiltXDeg,
+        perspectiveRollZDeg = uiState.posePerspectiveRollZDeg,
         modifier = Modifier.fillMaxSize()
     )
 
@@ -510,21 +518,38 @@ private fun BoxScope.ViewfinderOverlayLayer(
         modifier = Modifier.align(Alignment.TopCenter)
     )
 
-    val showPitchPill = shouldShowPitchGuidance(
-        hasDirectorOutput = uiState.directorOutput != null,
-        hasToast = uiState.toast != null,
-        isSensorAvailable = uiState.isSensorAvailable,
-        pitchDegrees = uiState.pitchDegrees,
-        aiDeltaPitchDeg = uiState.aiDeltaPitchDeg
-    )
-    if (showPitchPill) {
-        PitchGuidancePill(
+    if (uiState.isAiAutoDirectorEnabled &&
+        uiState.directorOutput != null &&
+        uiState.toast == null
+    ) {
+        SceneCameraAngleSight(
+            badgeLabel = uiState.cameraAngleBadgeVi,
             deltaPitchDeg = uiState.aiDeltaPitchDeg,
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .let { base -> if (applyTopInsetPadding) base.statusBarsPadding() else base }
-                .padding(top = 64.dp, start = 24.dp, end = 24.dp)
+            rollDegrees = uiState.rollDegrees,
+            pitchDegrees = uiState.pitchDegrees,
+            isSensorAvailable = uiState.isSensorAvailable,
+            isAngleMatched = uiState.isCameraAngleMatched,
+            applyTopInsetPadding = applyTopInsetPadding,
+            perspectiveGeometry = uiState.directorOutput?.perspectiveGeometry,
+            modifier = Modifier.fillMaxSize()
         )
+    } else {
+        val showPitchPill = shouldShowPitchGuidance(
+            hasDirectorOutput = uiState.directorOutput != null,
+            hasToast = uiState.toast != null,
+            isSensorAvailable = uiState.isSensorAvailable,
+            pitchDegrees = uiState.pitchDegrees,
+            aiDeltaPitchDeg = uiState.aiDeltaPitchDeg
+        )
+        if (showPitchPill) {
+            PitchGuidancePill(
+                deltaPitchDeg = uiState.aiDeltaPitchDeg,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .let { base -> if (applyTopInsetPadding) base.statusBarsPadding() else base }
+                    .padding(top = 64.dp, start = 24.dp, end = 24.dp)
+            )
+        }
     }
 
     FriendlyToast(
@@ -537,13 +562,34 @@ private fun BoxScope.ViewfinderOverlayLayer(
             .padding(top = 64.dp, start = 24.dp, end = 24.dp)
     )
 
+    if (uiState.toast == null && uiState.sceneSpotterHint != null) {
+        SceneSpotterPill(
+            hint = uiState.sceneSpotterHint,
+            onClick = { onIntent(CameraIntent.ApplySceneSpotterHint) },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 52.dp, start = 20.dp, end = 20.dp)
+        )
+    }
+
     ZoomPresetRow(
         selectedPreset = uiState.zoomPreset,
+        activeZoomRatio = uiState.zoomRatio,
         minZoomRatio = uiState.minZoomRatio,
         onSelectPreset = { onIntent(CameraIntent.SelectZoomPreset(it)) },
         modifier = Modifier
             .align(Alignment.BottomCenter)
             .padding(bottom = 12.dp)
+    )
+
+    AiFindSpotButton(
+        isAnalyzing = uiState.isAiSceneAnalyzing,
+        isAutoEnabled = uiState.isAiAutoDirectorEnabled,
+        onClick = { onIntent(CameraIntent.RequestAiSceneDirector) },
+        onToggleAuto = { onIntent(CameraIntent.ToggleAiAutoDirector) },
+        modifier = Modifier
+            .align(Alignment.BottomEnd)
+            .padding(bottom = 12.dp, end = 12.dp)
     )
 
     if (uiState.isAiDebugOpen) {
@@ -685,11 +731,22 @@ private fun StyleTopBarButton(onClick: () -> Unit, onLongPress: () -> Unit) {
 @Composable
 private fun ZoomPresetRow(
     selectedPreset: CameraZoomPreset,
+    activeZoomRatio: Float,
     minZoomRatio: Float,
     onSelectPreset: (CameraZoomPreset) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val showUltraWide = minZoomRatio <= ULTRA_WIDE_THRESHOLD
+
+    @Composable
+    fun formatLensLabel(preset: CameraZoomPreset, defaultRes: Int): String {
+        if (selectedPreset != preset) return stringResource(id = defaultRes)
+        return if (abs(activeZoomRatio - preset.ratio) >= 0.12f) {
+            String.format(Locale.US, "%.1fx", activeZoomRatio)
+        } else {
+            stringResource(id = defaultRes)
+        }
+    }
 
     Row(
         modifier = modifier
@@ -702,18 +759,21 @@ private fun ZoomPresetRow(
     ) {
         if (showUltraWide) {
             ZoomPresetPillItem(
-                label = stringResource(id = R.string.camera_zoom_ultra_wide),
+                label = formatLensLabel(
+                    CameraZoomPreset.ULTRA_WIDE,
+                    R.string.camera_zoom_ultra_wide
+                ),
                 selected = selectedPreset == CameraZoomPreset.ULTRA_WIDE,
                 onClick = { onSelectPreset(CameraZoomPreset.ULTRA_WIDE) }
             )
         }
         ZoomPresetPillItem(
-            label = stringResource(id = R.string.camera_zoom_wide),
+            label = formatLensLabel(CameraZoomPreset.WIDE, R.string.camera_zoom_wide),
             selected = selectedPreset == CameraZoomPreset.WIDE,
             onClick = { onSelectPreset(CameraZoomPreset.WIDE) }
         )
         ZoomPresetPillItem(
-            label = stringResource(id = R.string.camera_zoom_telephoto),
+            label = formatLensLabel(CameraZoomPreset.TELEPHOTO, R.string.camera_zoom_telephoto),
             selected = selectedPreset == CameraZoomPreset.TELEPHOTO,
             onClick = { onSelectPreset(CameraZoomPreset.TELEPHOTO) }
         )
@@ -726,10 +786,11 @@ private fun ZoomPresetPillItem(label: String, selected: Boolean, onClick: () -> 
     val textStyles = AtelierTheme.textStyles
     val hapticsEnabled = AtelierTheme.config.hapticsEnabled
     val hapticFeedback = LocalHapticFeedback.current
+    val pillWidth = if (selected && label.length >= 4) 36.dp else ZOOM_BUTTON_SIZE
 
     Box(
         modifier = Modifier
-            .size(ZOOM_BUTTON_SIZE)
+            .defaultMinSize(minWidth = pillWidth, minHeight = ZOOM_BUTTON_SIZE)
             .clip(CircleShape)
             .background(if (selected) ACTIVE_ZOOM_LENS_BG else Color.Transparent)
             .border(
@@ -742,7 +803,8 @@ private fun ZoomPresetPillItem(label: String, selected: Boolean, onClick: () -> 
                     hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 }
                 onClick()
-            },
+            }
+            .padding(horizontal = 3.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
@@ -773,10 +835,7 @@ private fun CameraBottomPanel(
     val interactionSource = remember { MutableInteractionSource() }
 
     var isStripExpanded by rememberSaveable { mutableStateOf(true) }
-    var selectedCategoryKey by rememberSaveable { mutableStateOf<String?>(null) }
-    val selectedPoseCategory = selectedCategoryKey?.let { key ->
-        PoseCategory.entries.firstOrNull { it.name == key }
-    }
+    val selectedPoseCategory = uiState.selectedPoseCategory
 
     val modeLabels = listOf(
         stringResource(id = R.string.camera_mode_pose),
@@ -842,7 +901,7 @@ private fun CameraBottomPanel(
                         PoseCategoryChipRow(
                             selectedCategory = selectedPoseCategory,
                             onSelectCategory = { nextCategory ->
-                                selectedCategoryKey = nextCategory?.name
+                                onIntent(CameraIntent.SelectPoseCategory(nextCategory))
                             }
                         )
 

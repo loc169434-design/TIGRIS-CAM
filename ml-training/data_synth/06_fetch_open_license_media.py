@@ -207,6 +207,20 @@ PEOPLE_SCENE_QUERIES: dict[str, tuple[str, ...]] = {
         "friends group city square",
         "portrait courtyard plaza asia",
     ),
+    "tree_pole_pillar": (
+        "portrait leaning against tree",
+        "woman leaning tree trunk portrait",
+        "man leaning tree outdoor portrait",
+        "street portrait leaning pole",
+        "portrait lamp post street",
+        "man standing beside street pole",
+        "woman standing tree trunk park",
+        "portrait leaning pillar column",
+        "asian portrait tree trunk outdoor",
+        "couple leaning tree trunk park",
+        "street fashion utility pole",
+        "full body portrait tree trunk",
+    ),
 }
 
 YOUTUBE_CC_QUERIES: tuple[str, ...] = (

@@ -12,24 +12,41 @@
     "indoor_window",
     "corridor_arch",
     "night_city",
-    "open_plaza"
+    "open_plaza",
+    "tree_pole_pillar",
+    "doorway_shopfront",
+    "vehicle_motorbike_side",
+    "crosswalk_intersection",
+    "garden_flowers",
+    "rooftop_skyline",
+    "mirror_elevator_indoor",
+    "bookstore_workspace"
   ],
   "shot_scales": {
     "FULL_BODY": {
       "index": 0,
-      "zoom_range": [0.5, 1.1],
+      "zoom_range": [
+        0.5,
+        1.1
+      ],
       "hint_code": 0.0,
       "display_name_vi": "Toàn thân"
     },
     "HALF_BODY": {
       "index": 1,
-      "zoom_range": [1.1, 1.8],
+      "zoom_range": [
+        1.1,
+        1.8
+      ],
       "hint_code": 0.5,
       "display_name_vi": "Bán thân"
     },
     "PORTRAIT_CLOSEUP": {
       "index": 2,
-      "zoom_range": [1.6, 3.0],
+      "zoom_range": [
+        1.6,
+        3.0
+      ],
       "hint_code": 1.0,
       "display_name_vi": "Chân dung cận"
     }
@@ -49,21 +66,66 @@
     "fuji_classic_jade"
   ],
   "skeleton_connections": [
-    ["head", "neck"],
-    ["neck", "l_shoulder"],
-    ["neck", "r_shoulder"],
-    ["l_shoulder", "r_shoulder"],
-    ["l_shoulder", "l_elbow"],
-    ["l_elbow", "l_wrist"],
-    ["r_shoulder", "r_elbow"],
-    ["r_elbow", "r_wrist"],
-    ["l_shoulder", "l_hip"],
-    ["r_shoulder", "r_hip"],
-    ["l_hip", "r_hip"],
-    ["l_hip", "l_knee"],
-    ["l_knee", "l_ankle"],
-    ["r_hip", "r_knee"],
-    ["r_knee", "r_ankle"]
+    [
+      "head",
+      "neck"
+    ],
+    [
+      "neck",
+      "l_shoulder"
+    ],
+    [
+      "neck",
+      "r_shoulder"
+    ],
+    [
+      "l_shoulder",
+      "r_shoulder"
+    ],
+    [
+      "l_shoulder",
+      "l_elbow"
+    ],
+    [
+      "l_elbow",
+      "l_wrist"
+    ],
+    [
+      "r_shoulder",
+      "r_elbow"
+    ],
+    [
+      "r_elbow",
+      "r_wrist"
+    ],
+    [
+      "l_shoulder",
+      "l_hip"
+    ],
+    [
+      "r_shoulder",
+      "r_hip"
+    ],
+    [
+      "l_hip",
+      "r_hip"
+    ],
+    [
+      "l_hip",
+      "l_knee"
+    ],
+    [
+      "l_knee",
+      "l_ankle"
+    ],
+    [
+      "r_hip",
+      "r_knee"
+    ],
+    [
+      "r_knee",
+      "r_ankle"
+    ]
   ],
   "poses": [
     {
@@ -72,26 +134,87 @@
       "category": "HER",
       "shot_scale": "FULL_BODY",
       "display_name_vi": "Đứng nghiêng",
-      "ideal_zoom_range": [0.7, 1.1],
-      "ideal_pitch_range_deg": [-6.0, 4.0],
-      "compatible_scenes": ["street_walkway", "wall_facade", "open_plaza", "corridor_arch", "night_city"],
-      "default_anchor": {"cx": 0.50, "cy": 0.54, "h": 0.72},
+      "ideal_zoom_range": [
+        0.7,
+        1.1
+      ],
+      "ideal_pitch_range_deg": [
+        -6.0,
+        4.0
+      ],
+      "compatible_scenes": [
+        "street_walkway",
+        "wall_facade",
+        "open_plaza",
+        "corridor_arch",
+        "night_city",
+        "tree_pole_pillar",
+        "doorway_shopfront",
+        "rooftop_skyline"
+      ],
+      "default_anchor": {
+        "cx": 0.5,
+        "cy": 0.54,
+        "h": 0.72
+      },
       "skeleton_points": [
         {
-          "head": [0.50, 0.21],
-          "neck": [0.50, 0.27],
-          "l_shoulder": [0.43, 0.30],
-          "r_shoulder": [0.57, 0.29],
-          "l_elbow": [0.39, 0.41],
-          "r_elbow": [0.63, 0.39],
-          "l_wrist": [0.44, 0.49],
-          "r_wrist": [0.56, 0.47],
-          "l_hip": [0.45, 0.51],
-          "r_hip": [0.56, 0.50],
-          "l_knee": [0.46, 0.70],
-          "r_knee": [0.55, 0.69],
-          "l_ankle": [0.47, 0.88],
-          "r_ankle": [0.53, 0.87]
+          "head": [
+            0.5,
+            0.21
+          ],
+          "neck": [
+            0.5,
+            0.27
+          ],
+          "l_shoulder": [
+            0.43,
+            0.3
+          ],
+          "r_shoulder": [
+            0.57,
+            0.29
+          ],
+          "l_elbow": [
+            0.39,
+            0.41
+          ],
+          "r_elbow": [
+            0.63,
+            0.39
+          ],
+          "l_wrist": [
+            0.44,
+            0.49
+          ],
+          "r_wrist": [
+            0.56,
+            0.47
+          ],
+          "l_hip": [
+            0.45,
+            0.51
+          ],
+          "r_hip": [
+            0.56,
+            0.5
+          ],
+          "l_knee": [
+            0.46,
+            0.7
+          ],
+          "r_knee": [
+            0.55,
+            0.69
+          ],
+          "l_ankle": [
+            0.47,
+            0.88
+          ],
+          "r_ankle": [
+            0.53,
+            0.87
+          ]
         }
       ]
     },
@@ -101,26 +224,84 @@
       "category": "HER",
       "shot_scale": "FULL_BODY",
       "display_name_vi": "Ngồi thả chân",
-      "ideal_zoom_range": [0.7, 1.1],
-      "ideal_pitch_range_deg": [-8.0, 3.0],
-      "compatible_scenes": ["ledge_bench", "stairs_steps", "waterfront_beach", "park_foliage", "cafe_table"],
-      "default_anchor": {"cx": 0.50, "cy": 0.56, "h": 0.62},
+      "ideal_zoom_range": [
+        0.7,
+        1.1
+      ],
+      "ideal_pitch_range_deg": [
+        -8.0,
+        3.0
+      ],
+      "compatible_scenes": [
+        "ledge_bench",
+        "stairs_steps",
+        "waterfront_beach",
+        "park_foliage",
+        "cafe_table"
+      ],
+      "default_anchor": {
+        "cx": 0.5,
+        "cy": 0.56,
+        "h": 0.62
+      },
       "skeleton_points": [
         {
-          "head": [0.49, 0.28],
-          "neck": [0.49, 0.34],
-          "l_shoulder": [0.43, 0.36],
-          "r_shoulder": [0.56, 0.36],
-          "l_elbow": [0.39, 0.47],
-          "r_elbow": [0.60, 0.47],
-          "l_wrist": [0.42, 0.57],
-          "r_wrist": [0.57, 0.57],
-          "l_hip": [0.45, 0.55],
-          "r_hip": [0.55, 0.55],
-          "l_knee": [0.43, 0.69],
-          "r_knee": [0.57, 0.67],
-          "l_ankle": [0.44, 0.85],
-          "r_ankle": [0.56, 0.83]
+          "head": [
+            0.49,
+            0.28
+          ],
+          "neck": [
+            0.49,
+            0.34
+          ],
+          "l_shoulder": [
+            0.43,
+            0.36
+          ],
+          "r_shoulder": [
+            0.56,
+            0.36
+          ],
+          "l_elbow": [
+            0.39,
+            0.47
+          ],
+          "r_elbow": [
+            0.6,
+            0.47
+          ],
+          "l_wrist": [
+            0.42,
+            0.57
+          ],
+          "r_wrist": [
+            0.57,
+            0.57
+          ],
+          "l_hip": [
+            0.45,
+            0.55
+          ],
+          "r_hip": [
+            0.55,
+            0.55
+          ],
+          "l_knee": [
+            0.43,
+            0.69
+          ],
+          "r_knee": [
+            0.57,
+            0.67
+          ],
+          "l_ankle": [
+            0.44,
+            0.85
+          ],
+          "r_ankle": [
+            0.56,
+            0.83
+          ]
         }
       ]
     },
@@ -130,26 +311,87 @@
       "category": "HER",
       "shot_scale": "FULL_BODY",
       "display_name_vi": "Ngoái lại",
-      "ideal_zoom_range": [0.7, 1.1],
-      "ideal_pitch_range_deg": [-5.0, 5.0],
-      "compatible_scenes": ["street_walkway", "corridor_arch", "park_foliage", "waterfront_beach", "night_city"],
-      "default_anchor": {"cx": 0.50, "cy": 0.54, "h": 0.72},
+      "ideal_zoom_range": [
+        0.7,
+        1.1
+      ],
+      "ideal_pitch_range_deg": [
+        -5.0,
+        5.0
+      ],
+      "compatible_scenes": [
+        "street_walkway",
+        "corridor_arch",
+        "park_foliage",
+        "waterfront_beach",
+        "night_city",
+        "tree_pole_pillar",
+        "crosswalk_intersection",
+        "garden_flowers"
+      ],
+      "default_anchor": {
+        "cx": 0.5,
+        "cy": 0.54,
+        "h": 0.72
+      },
       "skeleton_points": [
         {
-          "head": [0.48, 0.21],
-          "neck": [0.50, 0.27],
-          "l_shoulder": [0.43, 0.30],
-          "r_shoulder": [0.58, 0.30],
-          "l_elbow": [0.41, 0.42],
-          "r_elbow": [0.61, 0.41],
-          "l_wrist": [0.42, 0.52],
-          "r_wrist": [0.55, 0.43],
-          "l_hip": [0.45, 0.51],
-          "r_hip": [0.55, 0.51],
-          "l_knee": [0.45, 0.70],
-          "r_knee": [0.55, 0.69],
-          "l_ankle": [0.44, 0.88],
-          "r_ankle": [0.56, 0.86]
+          "head": [
+            0.48,
+            0.21
+          ],
+          "neck": [
+            0.5,
+            0.27
+          ],
+          "l_shoulder": [
+            0.43,
+            0.3
+          ],
+          "r_shoulder": [
+            0.58,
+            0.3
+          ],
+          "l_elbow": [
+            0.41,
+            0.42
+          ],
+          "r_elbow": [
+            0.61,
+            0.41
+          ],
+          "l_wrist": [
+            0.42,
+            0.52
+          ],
+          "r_wrist": [
+            0.55,
+            0.43
+          ],
+          "l_hip": [
+            0.45,
+            0.51
+          ],
+          "r_hip": [
+            0.55,
+            0.51
+          ],
+          "l_knee": [
+            0.45,
+            0.7
+          ],
+          "r_knee": [
+            0.55,
+            0.69
+          ],
+          "l_ankle": [
+            0.44,
+            0.88
+          ],
+          "r_ankle": [
+            0.56,
+            0.86
+          ]
         }
       ]
     },
@@ -159,26 +401,88 @@
       "category": "HIM",
       "shot_scale": "FULL_BODY",
       "display_name_vi": "Tay túi quần",
-      "ideal_zoom_range": [0.7, 1.1],
-      "ideal_pitch_range_deg": [-7.0, 3.0],
-      "compatible_scenes": ["street_walkway", "wall_facade", "open_plaza", "night_city", "corridor_arch"],
-      "default_anchor": {"cx": 0.50, "cy": 0.53, "h": 0.74},
+      "ideal_zoom_range": [
+        0.7,
+        1.1
+      ],
+      "ideal_pitch_range_deg": [
+        -7.0,
+        3.0
+      ],
+      "compatible_scenes": [
+        "street_walkway",
+        "wall_facade",
+        "open_plaza",
+        "night_city",
+        "corridor_arch",
+        "tree_pole_pillar",
+        "doorway_shopfront",
+        "vehicle_motorbike_side",
+        "rooftop_skyline"
+      ],
+      "default_anchor": {
+        "cx": 0.5,
+        "cy": 0.53,
+        "h": 0.74
+      },
       "skeleton_points": [
         {
-          "head": [0.50, 0.19],
-          "neck": [0.50, 0.25],
-          "l_shoulder": [0.41, 0.28],
-          "r_shoulder": [0.59, 0.28],
-          "l_elbow": [0.38, 0.40],
-          "r_elbow": [0.62, 0.40],
-          "l_wrist": [0.43, 0.50],
-          "r_wrist": [0.57, 0.50],
-          "l_hip": [0.45, 0.50],
-          "r_hip": [0.55, 0.50],
-          "l_knee": [0.45, 0.69],
-          "r_knee": [0.56, 0.69],
-          "l_ankle": [0.45, 0.88],
-          "r_ankle": [0.57, 0.88]
+          "head": [
+            0.5,
+            0.19
+          ],
+          "neck": [
+            0.5,
+            0.25
+          ],
+          "l_shoulder": [
+            0.41,
+            0.28
+          ],
+          "r_shoulder": [
+            0.59,
+            0.28
+          ],
+          "l_elbow": [
+            0.38,
+            0.4
+          ],
+          "r_elbow": [
+            0.62,
+            0.4
+          ],
+          "l_wrist": [
+            0.43,
+            0.5
+          ],
+          "r_wrist": [
+            0.57,
+            0.5
+          ],
+          "l_hip": [
+            0.45,
+            0.5
+          ],
+          "r_hip": [
+            0.55,
+            0.5
+          ],
+          "l_knee": [
+            0.45,
+            0.69
+          ],
+          "r_knee": [
+            0.56,
+            0.69
+          ],
+          "l_ankle": [
+            0.45,
+            0.88
+          ],
+          "r_ankle": [
+            0.57,
+            0.88
+          ]
         }
       ]
     },
@@ -188,26 +492,83 @@
       "category": "HIM",
       "shot_scale": "FULL_BODY",
       "display_name_vi": "Ngồi bậc thềm",
-      "ideal_zoom_range": [0.7, 1.1],
-      "ideal_pitch_range_deg": [-8.0, 4.0],
-      "compatible_scenes": ["stairs_steps", "ledge_bench", "wall_facade", "open_plaza"],
-      "default_anchor": {"cx": 0.50, "cy": 0.57, "h": 0.62},
+      "ideal_zoom_range": [
+        0.7,
+        1.1
+      ],
+      "ideal_pitch_range_deg": [
+        -8.0,
+        4.0
+      ],
+      "compatible_scenes": [
+        "stairs_steps",
+        "ledge_bench",
+        "wall_facade",
+        "open_plaza"
+      ],
+      "default_anchor": {
+        "cx": 0.5,
+        "cy": 0.57,
+        "h": 0.62
+      },
       "skeleton_points": [
         {
-          "head": [0.50, 0.28],
-          "neck": [0.50, 0.34],
-          "l_shoulder": [0.41, 0.37],
-          "r_shoulder": [0.59, 0.37],
-          "l_elbow": [0.38, 0.49],
-          "r_elbow": [0.62, 0.49],
-          "l_wrist": [0.43, 0.57],
-          "r_wrist": [0.57, 0.57],
-          "l_hip": [0.45, 0.55],
-          "r_hip": [0.55, 0.55],
-          "l_knee": [0.40, 0.69],
-          "r_knee": [0.60, 0.67],
-          "l_ankle": [0.43, 0.85],
-          "r_ankle": [0.58, 0.84]
+          "head": [
+            0.5,
+            0.28
+          ],
+          "neck": [
+            0.5,
+            0.34
+          ],
+          "l_shoulder": [
+            0.41,
+            0.37
+          ],
+          "r_shoulder": [
+            0.59,
+            0.37
+          ],
+          "l_elbow": [
+            0.38,
+            0.49
+          ],
+          "r_elbow": [
+            0.62,
+            0.49
+          ],
+          "l_wrist": [
+            0.43,
+            0.57
+          ],
+          "r_wrist": [
+            0.57,
+            0.57
+          ],
+          "l_hip": [
+            0.45,
+            0.55
+          ],
+          "r_hip": [
+            0.55,
+            0.55
+          ],
+          "l_knee": [
+            0.4,
+            0.69
+          ],
+          "r_knee": [
+            0.6,
+            0.67
+          ],
+          "l_ankle": [
+            0.43,
+            0.85
+          ],
+          "r_ankle": [
+            0.58,
+            0.84
+          ]
         }
       ]
     },
@@ -217,42 +578,144 @@
       "category": "DUO",
       "shot_scale": "FULL_BODY",
       "display_name_vi": "Nắm tay",
-      "ideal_zoom_range": [0.5, 1.0],
-      "ideal_pitch_range_deg": [-6.0, 4.0],
-      "compatible_scenes": ["street_walkway", "waterfront_beach", "park_foliage", "open_plaza", "night_city"],
-      "default_anchor": {"cx": 0.50, "cy": 0.53, "h": 0.72},
+      "ideal_zoom_range": [
+        0.5,
+        1.0
+      ],
+      "ideal_pitch_range_deg": [
+        -6.0,
+        4.0
+      ],
+      "compatible_scenes": [
+        "street_walkway",
+        "waterfront_beach",
+        "park_foliage",
+        "open_plaza",
+        "night_city",
+        "crosswalk_intersection",
+        "garden_flowers"
+      ],
+      "default_anchor": {
+        "cx": 0.5,
+        "cy": 0.53,
+        "h": 0.72
+      },
       "skeleton_points": [
         {
-          "head": [0.38, 0.20],
-          "neck": [0.38, 0.26],
-          "l_shoulder": [0.31, 0.29],
-          "r_shoulder": [0.45, 0.29],
-          "l_elbow": [0.29, 0.40],
-          "r_elbow": [0.48, 0.40],
-          "l_wrist": [0.30, 0.50],
-          "r_wrist": [0.50, 0.49],
-          "l_hip": [0.34, 0.50],
-          "r_hip": [0.42, 0.50],
-          "l_knee": [0.34, 0.69],
-          "r_knee": [0.42, 0.69],
-          "l_ankle": [0.34, 0.87],
-          "r_ankle": [0.42, 0.87]
+          "head": [
+            0.38,
+            0.2
+          ],
+          "neck": [
+            0.38,
+            0.26
+          ],
+          "l_shoulder": [
+            0.31,
+            0.29
+          ],
+          "r_shoulder": [
+            0.45,
+            0.29
+          ],
+          "l_elbow": [
+            0.29,
+            0.4
+          ],
+          "r_elbow": [
+            0.48,
+            0.4
+          ],
+          "l_wrist": [
+            0.3,
+            0.5
+          ],
+          "r_wrist": [
+            0.5,
+            0.49
+          ],
+          "l_hip": [
+            0.34,
+            0.5
+          ],
+          "r_hip": [
+            0.42,
+            0.5
+          ],
+          "l_knee": [
+            0.34,
+            0.69
+          ],
+          "r_knee": [
+            0.42,
+            0.69
+          ],
+          "l_ankle": [
+            0.34,
+            0.87
+          ],
+          "r_ankle": [
+            0.42,
+            0.87
+          ]
         },
         {
-          "head": [0.62, 0.23],
-          "neck": [0.62, 0.28],
-          "l_shoulder": [0.56, 0.31],
-          "r_shoulder": [0.68, 0.31],
-          "l_elbow": [0.53, 0.41],
-          "r_elbow": [0.71, 0.41],
-          "l_wrist": [0.50, 0.49],
-          "r_wrist": [0.70, 0.51],
-          "l_hip": [0.58, 0.51],
-          "r_hip": [0.66, 0.51],
-          "l_knee": [0.58, 0.69],
-          "r_knee": [0.66, 0.69],
-          "l_ankle": [0.58, 0.87],
-          "r_ankle": [0.66, 0.87]
+          "head": [
+            0.62,
+            0.23
+          ],
+          "neck": [
+            0.62,
+            0.28
+          ],
+          "l_shoulder": [
+            0.56,
+            0.31
+          ],
+          "r_shoulder": [
+            0.68,
+            0.31
+          ],
+          "l_elbow": [
+            0.53,
+            0.41
+          ],
+          "r_elbow": [
+            0.71,
+            0.41
+          ],
+          "l_wrist": [
+            0.5,
+            0.49
+          ],
+          "r_wrist": [
+            0.7,
+            0.51
+          ],
+          "l_hip": [
+            0.58,
+            0.51
+          ],
+          "r_hip": [
+            0.66,
+            0.51
+          ],
+          "l_knee": [
+            0.58,
+            0.69
+          ],
+          "r_knee": [
+            0.66,
+            0.69
+          ],
+          "l_ankle": [
+            0.58,
+            0.87
+          ],
+          "r_ankle": [
+            0.66,
+            0.87
+          ]
         }
       ]
     },
@@ -262,42 +725,145 @@
       "category": "DUO",
       "shot_scale": "FULL_BODY",
       "display_name_vi": "Tựa vai",
-      "ideal_zoom_range": [0.6, 1.1],
-      "ideal_pitch_range_deg": [-5.0, 5.0],
-      "compatible_scenes": ["wall_facade", "railing_balcony", "waterfront_beach", "park_foliage", "corridor_arch"],
-      "default_anchor": {"cx": 0.50, "cy": 0.53, "h": 0.72},
+      "ideal_zoom_range": [
+        0.6,
+        1.1
+      ],
+      "ideal_pitch_range_deg": [
+        -5.0,
+        5.0
+      ],
+      "compatible_scenes": [
+        "wall_facade",
+        "railing_balcony",
+        "waterfront_beach",
+        "park_foliage",
+        "corridor_arch",
+        "tree_pole_pillar",
+        "rooftop_skyline",
+        "doorway_shopfront"
+      ],
+      "default_anchor": {
+        "cx": 0.5,
+        "cy": 0.53,
+        "h": 0.72
+      },
       "skeleton_points": [
         {
-          "head": [0.41, 0.20],
-          "neck": [0.41, 0.26],
-          "l_shoulder": [0.34, 0.29],
-          "r_shoulder": [0.48, 0.29],
-          "l_elbow": [0.32, 0.40],
-          "r_elbow": [0.50, 0.40],
-          "l_wrist": [0.35, 0.50],
-          "r_wrist": [0.52, 0.49],
-          "l_hip": [0.37, 0.50],
-          "r_hip": [0.45, 0.50],
-          "l_knee": [0.37, 0.69],
-          "r_knee": [0.45, 0.69],
-          "l_ankle": [0.37, 0.87],
-          "r_ankle": [0.45, 0.87]
+          "head": [
+            0.41,
+            0.2
+          ],
+          "neck": [
+            0.41,
+            0.26
+          ],
+          "l_shoulder": [
+            0.34,
+            0.29
+          ],
+          "r_shoulder": [
+            0.48,
+            0.29
+          ],
+          "l_elbow": [
+            0.32,
+            0.4
+          ],
+          "r_elbow": [
+            0.5,
+            0.4
+          ],
+          "l_wrist": [
+            0.35,
+            0.5
+          ],
+          "r_wrist": [
+            0.52,
+            0.49
+          ],
+          "l_hip": [
+            0.37,
+            0.5
+          ],
+          "r_hip": [
+            0.45,
+            0.5
+          ],
+          "l_knee": [
+            0.37,
+            0.69
+          ],
+          "r_knee": [
+            0.45,
+            0.69
+          ],
+          "l_ankle": [
+            0.37,
+            0.87
+          ],
+          "r_ankle": [
+            0.45,
+            0.87
+          ]
         },
         {
-          "head": [0.54, 0.24],
-          "neck": [0.57, 0.29],
-          "l_shoulder": [0.51, 0.32],
-          "r_shoulder": [0.64, 0.32],
-          "l_elbow": [0.49, 0.42],
-          "r_elbow": [0.66, 0.42],
-          "l_wrist": [0.47, 0.50],
-          "r_wrist": [0.65, 0.51],
-          "l_hip": [0.54, 0.51],
-          "r_hip": [0.62, 0.51],
-          "l_knee": [0.54, 0.69],
-          "r_knee": [0.62, 0.69],
-          "l_ankle": [0.54, 0.87],
-          "r_ankle": [0.62, 0.87]
+          "head": [
+            0.54,
+            0.24
+          ],
+          "neck": [
+            0.57,
+            0.29
+          ],
+          "l_shoulder": [
+            0.51,
+            0.32
+          ],
+          "r_shoulder": [
+            0.64,
+            0.32
+          ],
+          "l_elbow": [
+            0.49,
+            0.42
+          ],
+          "r_elbow": [
+            0.66,
+            0.42
+          ],
+          "l_wrist": [
+            0.47,
+            0.5
+          ],
+          "r_wrist": [
+            0.65,
+            0.51
+          ],
+          "l_hip": [
+            0.54,
+            0.51
+          ],
+          "r_hip": [
+            0.62,
+            0.51
+          ],
+          "l_knee": [
+            0.54,
+            0.69
+          ],
+          "r_knee": [
+            0.62,
+            0.69
+          ],
+          "l_ankle": [
+            0.54,
+            0.87
+          ],
+          "r_ankle": [
+            0.62,
+            0.87
+          ]
         }
       ]
     },
@@ -307,58 +873,203 @@
       "category": "CREW",
       "shot_scale": "FULL_BODY",
       "display_name_vi": "Nhóm 3 người",
-      "ideal_zoom_range": [0.5, 1.0],
-      "ideal_pitch_range_deg": [-5.0, 4.0],
-      "compatible_scenes": ["open_plaza", "street_walkway", "stairs_steps", "park_foliage", "waterfront_beach"],
-      "default_anchor": {"cx": 0.50, "cy": 0.54, "h": 0.70},
+      "ideal_zoom_range": [
+        0.5,
+        1.0
+      ],
+      "ideal_pitch_range_deg": [
+        -5.0,
+        4.0
+      ],
+      "compatible_scenes": [
+        "open_plaza",
+        "street_walkway",
+        "stairs_steps",
+        "park_foliage",
+        "waterfront_beach",
+        "rooftop_skyline",
+        "doorway_shopfront",
+        "crosswalk_intersection"
+      ],
+      "default_anchor": {
+        "cx": 0.5,
+        "cy": 0.54,
+        "h": 0.7
+      },
       "skeleton_points": [
         {
-          "head": [0.26, 0.23],
-          "neck": [0.26, 0.28],
-          "l_shoulder": [0.20, 0.31],
-          "r_shoulder": [0.32, 0.31],
-          "l_elbow": [0.18, 0.41],
-          "r_elbow": [0.34, 0.41],
-          "l_wrist": [0.20, 0.50],
-          "r_wrist": [0.34, 0.49],
-          "l_hip": [0.22, 0.51],
-          "r_hip": [0.30, 0.51],
-          "l_knee": [0.22, 0.69],
-          "r_knee": [0.30, 0.69],
-          "l_ankle": [0.22, 0.86],
-          "r_ankle": [0.30, 0.86]
+          "head": [
+            0.26,
+            0.23
+          ],
+          "neck": [
+            0.26,
+            0.28
+          ],
+          "l_shoulder": [
+            0.2,
+            0.31
+          ],
+          "r_shoulder": [
+            0.32,
+            0.31
+          ],
+          "l_elbow": [
+            0.18,
+            0.41
+          ],
+          "r_elbow": [
+            0.34,
+            0.41
+          ],
+          "l_wrist": [
+            0.2,
+            0.5
+          ],
+          "r_wrist": [
+            0.34,
+            0.49
+          ],
+          "l_hip": [
+            0.22,
+            0.51
+          ],
+          "r_hip": [
+            0.3,
+            0.51
+          ],
+          "l_knee": [
+            0.22,
+            0.69
+          ],
+          "r_knee": [
+            0.3,
+            0.69
+          ],
+          "l_ankle": [
+            0.22,
+            0.86
+          ],
+          "r_ankle": [
+            0.3,
+            0.86
+          ]
         },
         {
-          "head": [0.50, 0.20],
-          "neck": [0.50, 0.26],
-          "l_shoulder": [0.43, 0.29],
-          "r_shoulder": [0.57, 0.29],
-          "l_elbow": [0.41, 0.40],
-          "r_elbow": [0.59, 0.40],
-          "l_wrist": [0.43, 0.50],
-          "r_wrist": [0.57, 0.50],
-          "l_hip": [0.46, 0.50],
-          "r_hip": [0.54, 0.50],
-          "l_knee": [0.46, 0.69],
-          "r_knee": [0.54, 0.69],
-          "l_ankle": [0.46, 0.87],
-          "r_ankle": [0.54, 0.87]
+          "head": [
+            0.5,
+            0.2
+          ],
+          "neck": [
+            0.5,
+            0.26
+          ],
+          "l_shoulder": [
+            0.43,
+            0.29
+          ],
+          "r_shoulder": [
+            0.57,
+            0.29
+          ],
+          "l_elbow": [
+            0.41,
+            0.4
+          ],
+          "r_elbow": [
+            0.59,
+            0.4
+          ],
+          "l_wrist": [
+            0.43,
+            0.5
+          ],
+          "r_wrist": [
+            0.57,
+            0.5
+          ],
+          "l_hip": [
+            0.46,
+            0.5
+          ],
+          "r_hip": [
+            0.54,
+            0.5
+          ],
+          "l_knee": [
+            0.46,
+            0.69
+          ],
+          "r_knee": [
+            0.54,
+            0.69
+          ],
+          "l_ankle": [
+            0.46,
+            0.87
+          ],
+          "r_ankle": [
+            0.54,
+            0.87
+          ]
         },
         {
-          "head": [0.74, 0.23],
-          "neck": [0.74, 0.28],
-          "l_shoulder": [0.68, 0.31],
-          "r_shoulder": [0.80, 0.31],
-          "l_elbow": [0.66, 0.41],
-          "r_elbow": [0.82, 0.41],
-          "l_wrist": [0.66, 0.49],
-          "r_wrist": [0.80, 0.50],
-          "l_hip": [0.70, 0.51],
-          "r_hip": [0.78, 0.51],
-          "l_knee": [0.70, 0.69],
-          "r_knee": [0.78, 0.69],
-          "l_ankle": [0.70, 0.86],
-          "r_ankle": [0.78, 0.86]
+          "head": [
+            0.74,
+            0.23
+          ],
+          "neck": [
+            0.74,
+            0.28
+          ],
+          "l_shoulder": [
+            0.68,
+            0.31
+          ],
+          "r_shoulder": [
+            0.8,
+            0.31
+          ],
+          "l_elbow": [
+            0.66,
+            0.41
+          ],
+          "r_elbow": [
+            0.82,
+            0.41
+          ],
+          "l_wrist": [
+            0.66,
+            0.49
+          ],
+          "r_wrist": [
+            0.8,
+            0.5
+          ],
+          "l_hip": [
+            0.7,
+            0.51
+          ],
+          "r_hip": [
+            0.78,
+            0.51
+          ],
+          "l_knee": [
+            0.7,
+            0.69
+          ],
+          "r_knee": [
+            0.78,
+            0.69
+          ],
+          "l_ankle": [
+            0.7,
+            0.86
+          ],
+          "r_ankle": [
+            0.78,
+            0.86
+          ]
         }
       ]
     },
@@ -368,22 +1079,67 @@
       "category": "HER",
       "shot_scale": "HALF_BODY",
       "display_name_vi": "Chống cằm bàn cafe",
-      "ideal_zoom_range": [1.1, 1.8],
-      "ideal_pitch_range_deg": [-4.0, 6.0],
-      "compatible_scenes": ["cafe_table", "indoor_window", "railing_balcony"],
-      "default_anchor": {"cx": 0.50, "cy": 0.52, "h": 0.66},
+      "ideal_zoom_range": [
+        1.1,
+        1.8
+      ],
+      "ideal_pitch_range_deg": [
+        -4.0,
+        6.0
+      ],
+      "compatible_scenes": [
+        "cafe_table",
+        "indoor_window",
+        "railing_balcony",
+        "bookstore_workspace"
+      ],
+      "default_anchor": {
+        "cx": 0.5,
+        "cy": 0.52,
+        "h": 0.66
+      },
       "skeleton_points": [
         {
-          "head": [0.50, 0.27],
-          "neck": [0.50, 0.36],
-          "l_shoulder": [0.39, 0.41],
-          "r_shoulder": [0.61, 0.41],
-          "l_elbow": [0.36, 0.64],
-          "r_elbow": [0.63, 0.64],
-          "l_wrist": [0.45, 0.34],
-          "r_wrist": [0.55, 0.66],
-          "l_hip": [0.42, 0.78],
-          "r_hip": [0.58, 0.78]
+          "head": [
+            0.5,
+            0.27
+          ],
+          "neck": [
+            0.5,
+            0.36
+          ],
+          "l_shoulder": [
+            0.39,
+            0.41
+          ],
+          "r_shoulder": [
+            0.61,
+            0.41
+          ],
+          "l_elbow": [
+            0.36,
+            0.64
+          ],
+          "r_elbow": [
+            0.63,
+            0.64
+          ],
+          "l_wrist": [
+            0.45,
+            0.34
+          ],
+          "r_wrist": [
+            0.55,
+            0.66
+          ],
+          "l_hip": [
+            0.42,
+            0.78
+          ],
+          "r_hip": [
+            0.58,
+            0.78
+          ]
         }
       ]
     },
@@ -393,22 +1149,68 @@
       "category": "HER",
       "shot_scale": "HALF_BODY",
       "display_name_vi": "Tựa lan can",
-      "ideal_zoom_range": [1.1, 1.8],
-      "ideal_pitch_range_deg": [-5.0, 5.0],
-      "compatible_scenes": ["railing_balcony", "waterfront_beach", "indoor_window", "night_city"],
-      "default_anchor": {"cx": 0.50, "cy": 0.52, "h": 0.68},
+      "ideal_zoom_range": [
+        1.1,
+        1.8
+      ],
+      "ideal_pitch_range_deg": [
+        -5.0,
+        5.0
+      ],
+      "compatible_scenes": [
+        "railing_balcony",
+        "waterfront_beach",
+        "indoor_window",
+        "night_city",
+        "rooftop_skyline"
+      ],
+      "default_anchor": {
+        "cx": 0.5,
+        "cy": 0.52,
+        "h": 0.68
+      },
       "skeleton_points": [
         {
-          "head": [0.48, 0.25],
-          "neck": [0.49, 0.34],
-          "l_shoulder": [0.38, 0.39],
-          "r_shoulder": [0.60, 0.38],
-          "l_elbow": [0.33, 0.56],
-          "r_elbow": [0.64, 0.55],
-          "l_wrist": [0.41, 0.65],
-          "r_wrist": [0.58, 0.64],
-          "l_hip": [0.42, 0.76],
-          "r_hip": [0.58, 0.76]
+          "head": [
+            0.48,
+            0.25
+          ],
+          "neck": [
+            0.49,
+            0.34
+          ],
+          "l_shoulder": [
+            0.38,
+            0.39
+          ],
+          "r_shoulder": [
+            0.6,
+            0.38
+          ],
+          "l_elbow": [
+            0.33,
+            0.56
+          ],
+          "r_elbow": [
+            0.64,
+            0.55
+          ],
+          "l_wrist": [
+            0.41,
+            0.65
+          ],
+          "r_wrist": [
+            0.58,
+            0.64
+          ],
+          "l_hip": [
+            0.42,
+            0.76
+          ],
+          "r_hip": [
+            0.58,
+            0.76
+          ]
         }
       ]
     },
@@ -418,16 +1220,46 @@
       "category": "HER",
       "shot_scale": "PORTRAIT_CLOSEUP",
       "display_name_vi": "Chân dung góc nghiêng",
-      "ideal_zoom_range": [1.6, 2.8],
-      "ideal_pitch_range_deg": [-3.0, 5.0],
-      "compatible_scenes": ["indoor_window", "cafe_table", "wall_facade", "park_foliage", "night_city"],
-      "default_anchor": {"cx": 0.50, "cy": 0.48, "h": 0.64},
+      "ideal_zoom_range": [
+        1.6,
+        2.8
+      ],
+      "ideal_pitch_range_deg": [
+        -3.0,
+        5.0
+      ],
+      "compatible_scenes": [
+        "indoor_window",
+        "cafe_table",
+        "wall_facade",
+        "park_foliage",
+        "night_city",
+        "garden_flowers",
+        "bookstore_workspace"
+      ],
+      "default_anchor": {
+        "cx": 0.5,
+        "cy": 0.48,
+        "h": 0.64
+      },
       "skeleton_points": [
         {
-          "head": [0.48, 0.32],
-          "neck": [0.50, 0.49],
-          "l_shoulder": [0.34, 0.60],
-          "r_shoulder": [0.66, 0.58]
+          "head": [
+            0.48,
+            0.32
+          ],
+          "neck": [
+            0.5,
+            0.49
+          ],
+          "l_shoulder": [
+            0.34,
+            0.6
+          ],
+          "r_shoulder": [
+            0.66,
+            0.58
+          ]
         }
       ]
     },
@@ -437,18 +1269,54 @@
       "category": "HER",
       "shot_scale": "PORTRAIT_CLOSEUP",
       "display_name_vi": "Chân dung vuốt tóc",
-      "ideal_zoom_range": [1.6, 2.8],
-      "ideal_pitch_range_deg": [-3.0, 5.0],
-      "compatible_scenes": ["indoor_window", "cafe_table", "waterfront_beach", "park_foliage", "railing_balcony"],
-      "default_anchor": {"cx": 0.50, "cy": 0.48, "h": 0.66},
+      "ideal_zoom_range": [
+        1.6,
+        2.8
+      ],
+      "ideal_pitch_range_deg": [
+        -3.0,
+        5.0
+      ],
+      "compatible_scenes": [
+        "indoor_window",
+        "cafe_table",
+        "waterfront_beach",
+        "park_foliage",
+        "railing_balcony",
+        "rooftop_skyline",
+        "garden_flowers"
+      ],
+      "default_anchor": {
+        "cx": 0.5,
+        "cy": 0.48,
+        "h": 0.66
+      },
       "skeleton_points": [
         {
-          "head": [0.50, 0.32],
-          "neck": [0.50, 0.49],
-          "l_shoulder": [0.34, 0.59],
-          "r_shoulder": [0.66, 0.59],
-          "r_elbow": [0.74, 0.46],
-          "r_wrist": [0.58, 0.28]
+          "head": [
+            0.5,
+            0.32
+          ],
+          "neck": [
+            0.5,
+            0.49
+          ],
+          "l_shoulder": [
+            0.34,
+            0.59
+          ],
+          "r_shoulder": [
+            0.66,
+            0.59
+          ],
+          "r_elbow": [
+            0.74,
+            0.46
+          ],
+          "r_wrist": [
+            0.58,
+            0.28
+          ]
         }
       ]
     },
@@ -458,22 +1326,67 @@
       "category": "HIM",
       "shot_scale": "HALF_BODY",
       "display_name_vi": "Ngồi tựa bàn",
-      "ideal_zoom_range": [1.1, 1.8],
-      "ideal_pitch_range_deg": [-4.0, 6.0],
-      "compatible_scenes": ["cafe_table", "indoor_window", "night_city"],
-      "default_anchor": {"cx": 0.50, "cy": 0.53, "h": 0.66},
+      "ideal_zoom_range": [
+        1.1,
+        1.8
+      ],
+      "ideal_pitch_range_deg": [
+        -4.0,
+        6.0
+      ],
+      "compatible_scenes": [
+        "cafe_table",
+        "indoor_window",
+        "night_city",
+        "bookstore_workspace"
+      ],
+      "default_anchor": {
+        "cx": 0.5,
+        "cy": 0.53,
+        "h": 0.66
+      },
       "skeleton_points": [
         {
-          "head": [0.50, 0.26],
-          "neck": [0.50, 0.35],
-          "l_shoulder": [0.36, 0.40],
-          "r_shoulder": [0.64, 0.40],
-          "l_elbow": [0.34, 0.61],
-          "r_elbow": [0.66, 0.61],
-          "l_wrist": [0.46, 0.67],
-          "r_wrist": [0.54, 0.67],
-          "l_hip": [0.41, 0.78],
-          "r_hip": [0.59, 0.78]
+          "head": [
+            0.5,
+            0.26
+          ],
+          "neck": [
+            0.5,
+            0.35
+          ],
+          "l_shoulder": [
+            0.36,
+            0.4
+          ],
+          "r_shoulder": [
+            0.64,
+            0.4
+          ],
+          "l_elbow": [
+            0.34,
+            0.61
+          ],
+          "r_elbow": [
+            0.66,
+            0.61
+          ],
+          "l_wrist": [
+            0.46,
+            0.67
+          ],
+          "r_wrist": [
+            0.54,
+            0.67
+          ],
+          "l_hip": [
+            0.41,
+            0.78
+          ],
+          "r_hip": [
+            0.59,
+            0.78
+          ]
         }
       ]
     },
@@ -483,22 +1396,68 @@
       "category": "HIM",
       "shot_scale": "HALF_BODY",
       "display_name_vi": "Tựa lan can nhìn xa",
-      "ideal_zoom_range": [1.1, 1.8],
-      "ideal_pitch_range_deg": [-5.0, 5.0],
-      "compatible_scenes": ["railing_balcony", "waterfront_beach", "street_walkway", "night_city"],
-      "default_anchor": {"cx": 0.50, "cy": 0.52, "h": 0.68},
+      "ideal_zoom_range": [
+        1.1,
+        1.8
+      ],
+      "ideal_pitch_range_deg": [
+        -5.0,
+        5.0
+      ],
+      "compatible_scenes": [
+        "railing_balcony",
+        "waterfront_beach",
+        "street_walkway",
+        "night_city",
+        "rooftop_skyline"
+      ],
+      "default_anchor": {
+        "cx": 0.5,
+        "cy": 0.52,
+        "h": 0.68
+      },
       "skeleton_points": [
         {
-          "head": [0.52, 0.25],
-          "neck": [0.50, 0.34],
-          "l_shoulder": [0.37, 0.39],
-          "r_shoulder": [0.63, 0.39],
-          "l_elbow": [0.33, 0.56],
-          "r_elbow": [0.67, 0.55],
-          "l_wrist": [0.41, 0.64],
-          "r_wrist": [0.60, 0.63],
-          "l_hip": [0.41, 0.76],
-          "r_hip": [0.59, 0.76]
+          "head": [
+            0.52,
+            0.25
+          ],
+          "neck": [
+            0.5,
+            0.34
+          ],
+          "l_shoulder": [
+            0.37,
+            0.39
+          ],
+          "r_shoulder": [
+            0.63,
+            0.39
+          ],
+          "l_elbow": [
+            0.33,
+            0.56
+          ],
+          "r_elbow": [
+            0.67,
+            0.55
+          ],
+          "l_wrist": [
+            0.41,
+            0.64
+          ],
+          "r_wrist": [
+            0.6,
+            0.63
+          ],
+          "l_hip": [
+            0.41,
+            0.76
+          ],
+          "r_hip": [
+            0.59,
+            0.76
+          ]
         }
       ]
     },
@@ -508,16 +1467,46 @@
       "category": "HIM",
       "shot_scale": "PORTRAIT_CLOSEUP",
       "display_name_vi": "Chân dung nam 3/4",
-      "ideal_zoom_range": [1.6, 2.8],
-      "ideal_pitch_range_deg": [-3.0, 5.0],
-      "compatible_scenes": ["indoor_window", "wall_facade", "cafe_table", "night_city", "corridor_arch"],
-      "default_anchor": {"cx": 0.50, "cy": 0.48, "h": 0.65},
+      "ideal_zoom_range": [
+        1.6,
+        2.8
+      ],
+      "ideal_pitch_range_deg": [
+        -3.0,
+        5.0
+      ],
+      "compatible_scenes": [
+        "indoor_window",
+        "wall_facade",
+        "cafe_table",
+        "night_city",
+        "corridor_arch",
+        "bookstore_workspace",
+        "doorway_shopfront"
+      ],
+      "default_anchor": {
+        "cx": 0.5,
+        "cy": 0.48,
+        "h": 0.65
+      },
       "skeleton_points": [
         {
-          "head": [0.49, 0.31],
-          "neck": [0.50, 0.48],
-          "l_shoulder": [0.32, 0.58],
-          "r_shoulder": [0.67, 0.59]
+          "head": [
+            0.49,
+            0.31
+          ],
+          "neck": [
+            0.5,
+            0.48
+          ],
+          "l_shoulder": [
+            0.32,
+            0.58
+          ],
+          "r_shoulder": [
+            0.67,
+            0.59
+          ]
         }
       ]
     },
@@ -527,34 +1516,113 @@
       "category": "DUO",
       "shot_scale": "HALF_BODY",
       "display_name_vi": "Cặp đôi bán thân",
-      "ideal_zoom_range": [1.1, 1.7],
-      "ideal_pitch_range_deg": [-4.0, 4.0],
-      "compatible_scenes": ["railing_balcony", "indoor_window", "park_foliage", "waterfront_beach", "night_city"],
-      "default_anchor": {"cx": 0.50, "cy": 0.53, "h": 0.66},
+      "ideal_zoom_range": [
+        1.1,
+        1.7
+      ],
+      "ideal_pitch_range_deg": [
+        -4.0,
+        4.0
+      ],
+      "compatible_scenes": [
+        "railing_balcony",
+        "indoor_window",
+        "park_foliage",
+        "waterfront_beach",
+        "night_city",
+        "rooftop_skyline",
+        "garden_flowers",
+        "mirror_elevator_indoor"
+      ],
+      "default_anchor": {
+        "cx": 0.5,
+        "cy": 0.53,
+        "h": 0.66
+      },
       "skeleton_points": [
         {
-          "head": [0.40, 0.25],
-          "neck": [0.40, 0.34],
-          "l_shoulder": [0.29, 0.39],
-          "r_shoulder": [0.50, 0.39],
-          "l_elbow": [0.27, 0.56],
-          "r_elbow": [0.54, 0.53],
-          "l_wrist": [0.34, 0.64],
-          "r_wrist": [0.62, 0.50],
-          "l_hip": [0.33, 0.76],
-          "r_hip": [0.47, 0.76]
+          "head": [
+            0.4,
+            0.25
+          ],
+          "neck": [
+            0.4,
+            0.34
+          ],
+          "l_shoulder": [
+            0.29,
+            0.39
+          ],
+          "r_shoulder": [
+            0.5,
+            0.39
+          ],
+          "l_elbow": [
+            0.27,
+            0.56
+          ],
+          "r_elbow": [
+            0.54,
+            0.53
+          ],
+          "l_wrist": [
+            0.34,
+            0.64
+          ],
+          "r_wrist": [
+            0.62,
+            0.5
+          ],
+          "l_hip": [
+            0.33,
+            0.76
+          ],
+          "r_hip": [
+            0.47,
+            0.76
+          ]
         },
         {
-          "head": [0.59, 0.29],
-          "neck": [0.59, 0.38],
-          "l_shoulder": [0.50, 0.42],
-          "r_shoulder": [0.69, 0.42],
-          "l_elbow": [0.47, 0.56],
-          "r_elbow": [0.72, 0.58],
-          "l_wrist": [0.42, 0.52],
-          "r_wrist": [0.64, 0.66],
-          "l_hip": [0.53, 0.77],
-          "r_hip": [0.66, 0.77]
+          "head": [
+            0.59,
+            0.29
+          ],
+          "neck": [
+            0.59,
+            0.38
+          ],
+          "l_shoulder": [
+            0.5,
+            0.42
+          ],
+          "r_shoulder": [
+            0.69,
+            0.42
+          ],
+          "l_elbow": [
+            0.47,
+            0.56
+          ],
+          "r_elbow": [
+            0.72,
+            0.58
+          ],
+          "l_wrist": [
+            0.42,
+            0.52
+          ],
+          "r_wrist": [
+            0.64,
+            0.66
+          ],
+          "l_hip": [
+            0.53,
+            0.77
+          ],
+          "r_hip": [
+            0.66,
+            0.77
+          ]
         }
       ]
     },
@@ -564,22 +1632,63 @@
       "category": "DUO",
       "shot_scale": "PORTRAIT_CLOSEUP",
       "display_name_vi": "Chân dung đôi cận mặt",
-      "ideal_zoom_range": [1.6, 2.6],
-      "ideal_pitch_range_deg": [-3.0, 4.0],
-      "compatible_scenes": ["indoor_window", "cafe_table", "park_foliage", "waterfront_beach"],
-      "default_anchor": {"cx": 0.50, "cy": 0.49, "h": 0.60},
+      "ideal_zoom_range": [
+        1.6,
+        2.6
+      ],
+      "ideal_pitch_range_deg": [
+        -3.0,
+        4.0
+      ],
+      "compatible_scenes": [
+        "indoor_window",
+        "cafe_table",
+        "park_foliage",
+        "waterfront_beach",
+        "garden_flowers",
+        "rooftop_skyline"
+      ],
+      "default_anchor": {
+        "cx": 0.5,
+        "cy": 0.49,
+        "h": 0.6
+      },
       "skeleton_points": [
         {
-          "head": [0.41, 0.34],
-          "neck": [0.40, 0.50],
-          "l_shoulder": [0.24, 0.62],
-          "r_shoulder": [0.52, 0.62]
+          "head": [
+            0.41,
+            0.34
+          ],
+          "neck": [
+            0.4,
+            0.5
+          ],
+          "l_shoulder": [
+            0.24,
+            0.62
+          ],
+          "r_shoulder": [
+            0.52,
+            0.62
+          ]
         },
         {
-          "head": [0.58, 0.37],
-          "neck": [0.59, 0.52],
-          "l_shoulder": [0.48, 0.64],
-          "r_shoulder": [0.75, 0.63]
+          "head": [
+            0.58,
+            0.37
+          ],
+          "neck": [
+            0.59,
+            0.52
+          ],
+          "l_shoulder": [
+            0.48,
+            0.64
+          ],
+          "r_shoulder": [
+            0.75,
+            0.63
+          ]
         }
       ]
     },
@@ -589,36 +1698,3406 @@
       "category": "CREW",
       "shot_scale": "HALF_BODY",
       "display_name_vi": "Nhóm ngồi bàn",
-      "ideal_zoom_range": [1.1, 1.6],
-      "ideal_pitch_range_deg": [-4.0, 6.0],
-      "compatible_scenes": ["cafe_table", "indoor_window", "night_city", "open_plaza"],
-      "default_anchor": {"cx": 0.50, "cy": 0.54, "h": 0.62},
+      "ideal_zoom_range": [
+        1.1,
+        1.6
+      ],
+      "ideal_pitch_range_deg": [
+        -4.0,
+        6.0
+      ],
+      "compatible_scenes": [
+        "cafe_table",
+        "indoor_window",
+        "night_city",
+        "open_plaza",
+        "rooftop_skyline",
+        "bookstore_workspace"
+      ],
+      "default_anchor": {
+        "cx": 0.5,
+        "cy": 0.54,
+        "h": 0.62
+      },
       "skeleton_points": [
         {
-          "head": [0.23, 0.31],
-          "neck": [0.24, 0.40],
-          "l_shoulder": [0.14, 0.45],
-          "r_shoulder": [0.33, 0.45],
-          "r_elbow": [0.37, 0.56],
-          "r_wrist": [0.43, 0.49]
+          "head": [
+            0.23,
+            0.31
+          ],
+          "neck": [
+            0.24,
+            0.4
+          ],
+          "l_shoulder": [
+            0.14,
+            0.45
+          ],
+          "r_shoulder": [
+            0.33,
+            0.45
+          ],
+          "r_elbow": [
+            0.37,
+            0.56
+          ],
+          "r_wrist": [
+            0.43,
+            0.49
+          ]
         },
         {
-          "head": [0.50, 0.28],
-          "neck": [0.50, 0.37],
-          "l_shoulder": [0.40, 0.42],
-          "r_shoulder": [0.60, 0.42],
-          "l_elbow": [0.39, 0.55],
-          "r_elbow": [0.61, 0.55],
-          "l_wrist": [0.46, 0.48],
-          "r_wrist": [0.54, 0.48]
+          "head": [
+            0.5,
+            0.28
+          ],
+          "neck": [
+            0.5,
+            0.37
+          ],
+          "l_shoulder": [
+            0.4,
+            0.42
+          ],
+          "r_shoulder": [
+            0.6,
+            0.42
+          ],
+          "l_elbow": [
+            0.39,
+            0.55
+          ],
+          "r_elbow": [
+            0.61,
+            0.55
+          ],
+          "l_wrist": [
+            0.46,
+            0.48
+          ],
+          "r_wrist": [
+            0.54,
+            0.48
+          ]
         },
         {
-          "head": [0.77, 0.31],
-          "neck": [0.76, 0.40],
-          "l_shoulder": [0.67, 0.45],
-          "r_shoulder": [0.86, 0.45],
-          "l_elbow": [0.63, 0.56],
-          "l_wrist": [0.57, 0.49]
+          "head": [
+            0.77,
+            0.31
+          ],
+          "neck": [
+            0.76,
+            0.4
+          ],
+          "l_shoulder": [
+            0.67,
+            0.45
+          ],
+          "r_shoulder": [
+            0.86,
+            0.45
+          ],
+          "l_elbow": [
+            0.63,
+            0.56
+          ],
+          "l_wrist": [
+            0.57,
+            0.49
+          ]
+        }
+      ]
+    },
+    {
+      "id": "her_tree_pole_lean",
+      "index": 18,
+      "category": "HER",
+      "shot_scale": "FULL_BODY",
+      "display_name_vi": "Tựa gốc cây / cột",
+      "ideal_zoom_range": [
+        0.7,
+        1.15
+      ],
+      "ideal_pitch_range_deg": [
+        -7.0,
+        3.0
+      ],
+      "compatible_scenes": [
+        "tree_pole_pillar",
+        "park_foliage",
+        "street_walkway",
+        "wall_facade",
+        "corridor_arch"
+      ],
+      "default_anchor": {
+        "cx": 0.43,
+        "cy": 0.54,
+        "h": 0.72
+      },
+      "skeleton_points": [
+        {
+          "head": [
+            0.45,
+            0.21
+          ],
+          "neck": [
+            0.46,
+            0.27
+          ],
+          "l_shoulder": [
+            0.39,
+            0.3
+          ],
+          "r_shoulder": [
+            0.53,
+            0.31
+          ],
+          "l_elbow": [
+            0.36,
+            0.41
+          ],
+          "r_elbow": [
+            0.58,
+            0.42
+          ],
+          "l_wrist": [
+            0.38,
+            0.5
+          ],
+          "r_wrist": [
+            0.54,
+            0.5
+          ],
+          "l_hip": [
+            0.43,
+            0.51
+          ],
+          "r_hip": [
+            0.53,
+            0.51
+          ],
+          "l_knee": [
+            0.44,
+            0.7
+          ],
+          "r_knee": [
+            0.55,
+            0.69
+          ],
+          "l_ankle": [
+            0.45,
+            0.88
+          ],
+          "r_ankle": [
+            0.51,
+            0.87
+          ]
+        }
+      ]
+    },
+    {
+      "id": "him_tree_pole_lean",
+      "index": 19,
+      "category": "HIM",
+      "shot_scale": "FULL_BODY",
+      "display_name_vi": "Tựa cột / gốc cây",
+      "ideal_zoom_range": [
+        0.7,
+        1.15
+      ],
+      "ideal_pitch_range_deg": [
+        -7.0,
+        3.0
+      ],
+      "compatible_scenes": [
+        "tree_pole_pillar",
+        "street_walkway",
+        "park_foliage",
+        "wall_facade",
+        "night_city",
+        "corridor_arch"
+      ],
+      "default_anchor": {
+        "cx": 0.57,
+        "cy": 0.53,
+        "h": 0.74
+      },
+      "skeleton_points": [
+        {
+          "head": [
+            0.54,
+            0.19
+          ],
+          "neck": [
+            0.54,
+            0.25
+          ],
+          "l_shoulder": [
+            0.45,
+            0.29
+          ],
+          "r_shoulder": [
+            0.62,
+            0.28
+          ],
+          "l_elbow": [
+            0.41,
+            0.41
+          ],
+          "r_elbow": [
+            0.64,
+            0.4
+          ],
+          "l_wrist": [
+            0.45,
+            0.5
+          ],
+          "r_wrist": [
+            0.61,
+            0.49
+          ],
+          "l_hip": [
+            0.47,
+            0.5
+          ],
+          "r_hip": [
+            0.57,
+            0.5
+          ],
+          "l_knee": [
+            0.46,
+            0.69
+          ],
+          "r_knee": [
+            0.57,
+            0.69
+          ],
+          "l_ankle": [
+            0.49,
+            0.88
+          ],
+          "r_ankle": [
+            0.56,
+            0.88
+          ]
+        }
+      ]
+    },
+    {
+      "id": "her_low_angle_stride",
+      "index": 20,
+      "category": "HER",
+      "shot_scale": "FULL_BODY",
+      "display_name_vi": "Sải bước góc thấp",
+      "ideal_zoom_range": [
+        0.6,
+        1.05
+      ],
+      "ideal_pitch_range_deg": [
+        3.0,
+        10.0
+      ],
+      "compatible_scenes": [
+        "street_walkway",
+        "open_plaza",
+        "corridor_arch",
+        "stairs_steps",
+        "wall_facade",
+        "waterfront_beach",
+        "crosswalk_intersection",
+        "rooftop_skyline"
+      ],
+      "default_anchor": {
+        "cx": 0.5,
+        "cy": 0.54,
+        "h": 0.74
+      },
+      "skeleton_points": [
+        {
+          "head": [
+            0.5,
+            0.18
+          ],
+          "neck": [
+            0.5,
+            0.24
+          ],
+          "l_shoulder": [
+            0.44,
+            0.27
+          ],
+          "r_shoulder": [
+            0.56,
+            0.27
+          ],
+          "l_elbow": [
+            0.4,
+            0.38
+          ],
+          "r_elbow": [
+            0.6,
+            0.39
+          ],
+          "l_wrist": [
+            0.38,
+            0.47
+          ],
+          "r_wrist": [
+            0.62,
+            0.48
+          ],
+          "l_hip": [
+            0.46,
+            0.47
+          ],
+          "r_hip": [
+            0.55,
+            0.47
+          ],
+          "l_knee": [
+            0.42,
+            0.69
+          ],
+          "r_knee": [
+            0.57,
+            0.67
+          ],
+          "l_ankle": [
+            0.39,
+            0.91
+          ],
+          "r_ankle": [
+            0.58,
+            0.86
+          ]
+        }
+      ]
+    },
+    {
+      "id": "him_low_angle_stride",
+      "index": 21,
+      "category": "HIM",
+      "shot_scale": "FULL_BODY",
+      "display_name_vi": "Bước dài góc thấp",
+      "ideal_zoom_range": [
+        0.6,
+        1.05
+      ],
+      "ideal_pitch_range_deg": [
+        3.0,
+        10.0
+      ],
+      "compatible_scenes": [
+        "street_walkway",
+        "open_plaza",
+        "corridor_arch",
+        "wall_facade",
+        "stairs_steps",
+        "night_city",
+        "crosswalk_intersection",
+        "rooftop_skyline"
+      ],
+      "default_anchor": {
+        "cx": 0.5,
+        "cy": 0.54,
+        "h": 0.75
+      },
+      "skeleton_points": [
+        {
+          "head": [
+            0.5,
+            0.17
+          ],
+          "neck": [
+            0.5,
+            0.23
+          ],
+          "l_shoulder": [
+            0.42,
+            0.27
+          ],
+          "r_shoulder": [
+            0.58,
+            0.27
+          ],
+          "l_elbow": [
+            0.39,
+            0.38
+          ],
+          "r_elbow": [
+            0.61,
+            0.39
+          ],
+          "l_wrist": [
+            0.43,
+            0.48
+          ],
+          "r_wrist": [
+            0.62,
+            0.49
+          ],
+          "l_hip": [
+            0.45,
+            0.48
+          ],
+          "r_hip": [
+            0.55,
+            0.48
+          ],
+          "l_knee": [
+            0.41,
+            0.7
+          ],
+          "r_knee": [
+            0.57,
+            0.68
+          ],
+          "l_ankle": [
+            0.38,
+            0.91
+          ],
+          "r_ankle": [
+            0.58,
+            0.87
+          ]
+        }
+      ]
+    },
+    {
+      "id": "her_pov_hand_reach",
+      "index": 22,
+      "category": "HER",
+      "shot_scale": "HALF_BODY",
+      "display_name_vi": "Vươn tay chiều sâu",
+      "ideal_zoom_range": [
+        0.8,
+        1.35
+      ],
+      "ideal_pitch_range_deg": [
+        -3.0,
+        5.0
+      ],
+      "compatible_scenes": [
+        "street_walkway",
+        "waterfront_beach",
+        "park_foliage",
+        "night_city",
+        "cafe_table",
+        "railing_balcony",
+        "garden_flowers",
+        "rooftop_skyline"
+      ],
+      "default_anchor": {
+        "cx": 0.5,
+        "cy": 0.52,
+        "h": 0.68
+      },
+      "skeleton_points": [
+        {
+          "head": [
+            0.52,
+            0.25
+          ],
+          "neck": [
+            0.52,
+            0.34
+          ],
+          "l_shoulder": [
+            0.41,
+            0.39
+          ],
+          "r_shoulder": [
+            0.62,
+            0.4
+          ],
+          "l_elbow": [
+            0.36,
+            0.53
+          ],
+          "r_elbow": [
+            0.65,
+            0.56
+          ],
+          "l_wrist": [
+            0.31,
+            0.64
+          ],
+          "r_wrist": [
+            0.61,
+            0.7
+          ],
+          "l_hip": [
+            0.45,
+            0.78
+          ],
+          "r_hip": [
+            0.59,
+            0.78
+          ]
+        }
+      ]
+    },
+    {
+      "id": "her_high_angle_look_up",
+      "index": 23,
+      "category": "HER",
+      "shot_scale": "HALF_BODY",
+      "display_name_vi": "Ngước nhìn góc cao",
+      "ideal_zoom_range": [
+        1.0,
+        1.55
+      ],
+      "ideal_pitch_range_deg": [
+        -14.0,
+        -5.0
+      ],
+      "compatible_scenes": [
+        "stairs_steps",
+        "cafe_table",
+        "open_plaza",
+        "ledge_bench",
+        "indoor_window"
+      ],
+      "default_anchor": {
+        "cx": 0.5,
+        "cy": 0.5,
+        "h": 0.66
+      },
+      "skeleton_points": [
+        {
+          "head": [
+            0.5,
+            0.26
+          ],
+          "neck": [
+            0.5,
+            0.36
+          ],
+          "l_shoulder": [
+            0.38,
+            0.41
+          ],
+          "r_shoulder": [
+            0.62,
+            0.41
+          ],
+          "l_elbow": [
+            0.37,
+            0.59
+          ],
+          "r_elbow": [
+            0.63,
+            0.59
+          ],
+          "l_wrist": [
+            0.42,
+            0.72
+          ],
+          "r_wrist": [
+            0.58,
+            0.72
+          ],
+          "l_hip": [
+            0.44,
+            0.79
+          ],
+          "r_hip": [
+            0.56,
+            0.79
+          ]
+        }
+      ]
+    },
+    {
+      "id": "him_wall_depth_lean",
+      "index": 24,
+      "category": "HIM",
+      "shot_scale": "FULL_BODY",
+      "display_name_vi": "Tựa tường chiều sâu",
+      "ideal_zoom_range": [
+        0.8,
+        1.25
+      ],
+      "ideal_pitch_range_deg": [
+        -2.0,
+        6.0
+      ],
+      "compatible_scenes": [
+        "corridor_arch",
+        "wall_facade",
+        "street_walkway",
+        "night_city",
+        "tree_pole_pillar",
+        "doorway_shopfront"
+      ],
+      "default_anchor": {
+        "cx": 0.58,
+        "cy": 0.53,
+        "h": 0.73
+      },
+      "skeleton_points": [
+        {
+          "head": [
+            0.54,
+            0.2
+          ],
+          "neck": [
+            0.54,
+            0.26
+          ],
+          "l_shoulder": [
+            0.46,
+            0.3
+          ],
+          "r_shoulder": [
+            0.62,
+            0.29
+          ],
+          "l_elbow": [
+            0.43,
+            0.42
+          ],
+          "r_elbow": [
+            0.64,
+            0.41
+          ],
+          "l_wrist": [
+            0.46,
+            0.5
+          ],
+          "r_wrist": [
+            0.6,
+            0.5
+          ],
+          "l_hip": [
+            0.48,
+            0.51
+          ],
+          "r_hip": [
+            0.58,
+            0.51
+          ],
+          "l_knee": [
+            0.47,
+            0.7
+          ],
+          "r_knee": [
+            0.6,
+            0.67
+          ],
+          "l_ankle": [
+            0.48,
+            0.88
+          ],
+          "r_ankle": [
+            0.63,
+            0.83
+          ]
+        }
+      ]
+    },
+    {
+      "id": "duo_pov_follow_me",
+      "index": 25,
+      "category": "DUO",
+      "shot_scale": "FULL_BODY",
+      "display_name_vi": "Nắm tay dẫn lối",
+      "ideal_zoom_range": [
+        0.6,
+        1.1
+      ],
+      "ideal_pitch_range_deg": [
+        -3.0,
+        5.0
+      ],
+      "compatible_scenes": [
+        "corridor_arch",
+        "waterfront_beach",
+        "street_walkway",
+        "park_foliage",
+        "stairs_steps",
+        "crosswalk_intersection",
+        "garden_flowers"
+      ],
+      "default_anchor": {
+        "cx": 0.5,
+        "cy": 0.53,
+        "h": 0.72
+      },
+      "skeleton_points": [
+        {
+          "head": [
+            0.5,
+            0.21
+          ],
+          "neck": [
+            0.5,
+            0.27
+          ],
+          "l_shoulder": [
+            0.44,
+            0.31
+          ],
+          "r_shoulder": [
+            0.56,
+            0.31
+          ],
+          "l_elbow": [
+            0.41,
+            0.42
+          ],
+          "r_elbow": [
+            0.57,
+            0.46
+          ],
+          "l_wrist": [
+            0.4,
+            0.51
+          ],
+          "r_wrist": [
+            0.53,
+            0.63
+          ],
+          "l_hip": [
+            0.46,
+            0.51
+          ],
+          "r_hip": [
+            0.54,
+            0.51
+          ],
+          "l_knee": [
+            0.46,
+            0.7
+          ],
+          "r_knee": [
+            0.54,
+            0.7
+          ],
+          "l_ankle": [
+            0.46,
+            0.86
+          ],
+          "r_ankle": [
+            0.54,
+            0.86
+          ]
+        }
+      ]
+    },
+    {
+      "id": "her_cafe_hold_cup",
+      "index": 26,
+      "category": "HER",
+      "shot_scale": "HALF_BODY",
+      "display_name_vi": "Cầm ly cafe",
+      "ideal_zoom_range": [
+        1.1,
+        1.7
+      ],
+      "ideal_pitch_range_deg": [
+        -5.0,
+        4.0
+      ],
+      "compatible_scenes": [
+        "cafe_table",
+        "indoor_window",
+        "doorway_shopfront",
+        "bookstore_workspace"
+      ],
+      "default_anchor": {
+        "cx": 0.5,
+        "cy": 0.51,
+        "h": 0.65
+      },
+      "skeleton_points": [
+        {
+          "head": [
+            0.5,
+            0.25
+          ],
+          "neck": [
+            0.5,
+            0.35
+          ],
+          "l_shoulder": [
+            0.39,
+            0.4
+          ],
+          "r_shoulder": [
+            0.61,
+            0.4
+          ],
+          "l_elbow": [
+            0.36,
+            0.57
+          ],
+          "r_elbow": [
+            0.64,
+            0.57
+          ],
+          "l_wrist": [
+            0.44,
+            0.5
+          ],
+          "r_wrist": [
+            0.56,
+            0.52
+          ],
+          "l_hip": [
+            0.43,
+            0.78
+          ],
+          "r_hip": [
+            0.57,
+            0.78
+          ]
+        }
+      ]
+    },
+    {
+      "id": "him_cafe_hold_cup",
+      "index": 27,
+      "category": "HIM",
+      "shot_scale": "HALF_BODY",
+      "display_name_vi": "Nam cầm ly",
+      "ideal_zoom_range": [
+        1.1,
+        1.7
+      ],
+      "ideal_pitch_range_deg": [
+        -5.0,
+        4.0
+      ],
+      "compatible_scenes": [
+        "cafe_table",
+        "doorway_shopfront",
+        "rooftop_skyline",
+        "bookstore_workspace"
+      ],
+      "default_anchor": {
+        "cx": 0.5,
+        "cy": 0.51,
+        "h": 0.66
+      },
+      "skeleton_points": [
+        {
+          "head": [
+            0.5,
+            0.25
+          ],
+          "neck": [
+            0.5,
+            0.35
+          ],
+          "l_shoulder": [
+            0.39,
+            0.4
+          ],
+          "r_shoulder": [
+            0.61,
+            0.4
+          ],
+          "l_elbow": [
+            0.36,
+            0.57
+          ],
+          "r_elbow": [
+            0.64,
+            0.57
+          ],
+          "l_wrist": [
+            0.44,
+            0.5
+          ],
+          "r_wrist": [
+            0.56,
+            0.52
+          ],
+          "l_hip": [
+            0.43,
+            0.78
+          ],
+          "r_hip": [
+            0.57,
+            0.78
+          ]
+        }
+      ]
+    },
+    {
+      "id": "her_doorway_peek_lean",
+      "index": 28,
+      "category": "HER",
+      "shot_scale": "FULL_BODY",
+      "display_name_vi": "Tựa khung cửa",
+      "ideal_zoom_range": [
+        0.75,
+        1.15
+      ],
+      "ideal_pitch_range_deg": [
+        -3.0,
+        5.0
+      ],
+      "compatible_scenes": [
+        "doorway_shopfront",
+        "corridor_arch",
+        "wall_facade",
+        "indoor_window"
+      ],
+      "default_anchor": {
+        "cx": 0.44,
+        "cy": 0.53,
+        "h": 0.72
+      },
+      "skeleton_points": [
+        {
+          "head": [
+            0.5,
+            0.19
+          ],
+          "neck": [
+            0.5,
+            0.25
+          ],
+          "l_shoulder": [
+            0.43,
+            0.29
+          ],
+          "r_shoulder": [
+            0.57,
+            0.29
+          ],
+          "l_elbow": [
+            0.4,
+            0.4
+          ],
+          "r_elbow": [
+            0.6,
+            0.4
+          ],
+          "l_wrist": [
+            0.43,
+            0.49
+          ],
+          "r_wrist": [
+            0.57,
+            0.49
+          ],
+          "l_hip": [
+            0.45,
+            0.5
+          ],
+          "r_hip": [
+            0.55,
+            0.5
+          ],
+          "l_knee": [
+            0.45,
+            0.7
+          ],
+          "r_knee": [
+            0.55,
+            0.69
+          ],
+          "l_ankle": [
+            0.46,
+            0.88
+          ],
+          "r_ankle": [
+            0.54,
+            0.87
+          ]
+        }
+      ]
+    },
+    {
+      "id": "him_doorway_frame_lean",
+      "index": 29,
+      "category": "HIM",
+      "shot_scale": "FULL_BODY",
+      "display_name_vi": "Nam tựa cửa",
+      "ideal_zoom_range": [
+        0.75,
+        1.15
+      ],
+      "ideal_pitch_range_deg": [
+        -3.0,
+        5.0
+      ],
+      "compatible_scenes": [
+        "doorway_shopfront",
+        "corridor_arch",
+        "wall_facade"
+      ],
+      "default_anchor": {
+        "cx": 0.56,
+        "cy": 0.53,
+        "h": 0.73
+      },
+      "skeleton_points": [
+        {
+          "head": [
+            0.5,
+            0.19
+          ],
+          "neck": [
+            0.5,
+            0.25
+          ],
+          "l_shoulder": [
+            0.43,
+            0.29
+          ],
+          "r_shoulder": [
+            0.57,
+            0.29
+          ],
+          "l_elbow": [
+            0.4,
+            0.4
+          ],
+          "r_elbow": [
+            0.6,
+            0.4
+          ],
+          "l_wrist": [
+            0.43,
+            0.49
+          ],
+          "r_wrist": [
+            0.57,
+            0.49
+          ],
+          "l_hip": [
+            0.45,
+            0.5
+          ],
+          "r_hip": [
+            0.55,
+            0.5
+          ],
+          "l_knee": [
+            0.45,
+            0.7
+          ],
+          "r_knee": [
+            0.55,
+            0.69
+          ],
+          "l_ankle": [
+            0.46,
+            0.88
+          ],
+          "r_ankle": [
+            0.54,
+            0.87
+          ]
+        }
+      ]
+    },
+    {
+      "id": "her_reading_book_cafe",
+      "index": 30,
+      "category": "HER",
+      "shot_scale": "HALF_BODY",
+      "display_name_vi": "Đọc sách cafe",
+      "ideal_zoom_range": [
+        1.15,
+        1.75
+      ],
+      "ideal_pitch_range_deg": [
+        -6.0,
+        3.0
+      ],
+      "compatible_scenes": [
+        "bookstore_workspace",
+        "cafe_table",
+        "indoor_window",
+        "ledge_bench"
+      ],
+      "default_anchor": {
+        "cx": 0.5,
+        "cy": 0.51,
+        "h": 0.65
+      },
+      "skeleton_points": [
+        {
+          "head": [
+            0.5,
+            0.25
+          ],
+          "neck": [
+            0.5,
+            0.35
+          ],
+          "l_shoulder": [
+            0.39,
+            0.4
+          ],
+          "r_shoulder": [
+            0.61,
+            0.4
+          ],
+          "l_elbow": [
+            0.36,
+            0.57
+          ],
+          "r_elbow": [
+            0.64,
+            0.57
+          ],
+          "l_wrist": [
+            0.44,
+            0.5
+          ],
+          "r_wrist": [
+            0.56,
+            0.52
+          ],
+          "l_hip": [
+            0.43,
+            0.78
+          ],
+          "r_hip": [
+            0.57,
+            0.78
+          ]
+        }
+      ]
+    },
+    {
+      "id": "him_bookstore_browse",
+      "index": 31,
+      "category": "HIM",
+      "shot_scale": "HALF_BODY",
+      "display_name_vi": "Nam xem sách",
+      "ideal_zoom_range": [
+        1.15,
+        1.75
+      ],
+      "ideal_pitch_range_deg": [
+        -5.0,
+        4.0
+      ],
+      "compatible_scenes": [
+        "bookstore_workspace",
+        "indoor_window",
+        "cafe_table"
+      ],
+      "default_anchor": {
+        "cx": 0.5,
+        "cy": 0.51,
+        "h": 0.66
+      },
+      "skeleton_points": [
+        {
+          "head": [
+            0.5,
+            0.25
+          ],
+          "neck": [
+            0.5,
+            0.35
+          ],
+          "l_shoulder": [
+            0.39,
+            0.4
+          ],
+          "r_shoulder": [
+            0.61,
+            0.4
+          ],
+          "l_elbow": [
+            0.36,
+            0.57
+          ],
+          "r_elbow": [
+            0.64,
+            0.57
+          ],
+          "l_wrist": [
+            0.44,
+            0.5
+          ],
+          "r_wrist": [
+            0.56,
+            0.52
+          ],
+          "l_hip": [
+            0.43,
+            0.78
+          ],
+          "r_hip": [
+            0.57,
+            0.78
+          ]
+        }
+      ]
+    },
+    {
+      "id": "her_window_daydream",
+      "index": 32,
+      "category": "HER",
+      "shot_scale": "HALF_BODY",
+      "display_name_vi": "Chống tay cửa sổ",
+      "ideal_zoom_range": [
+        1.1,
+        1.7
+      ],
+      "ideal_pitch_range_deg": [
+        -4.0,
+        4.0
+      ],
+      "compatible_scenes": [
+        "indoor_window",
+        "cafe_table",
+        "bookstore_workspace"
+      ],
+      "default_anchor": {
+        "cx": 0.48,
+        "cy": 0.51,
+        "h": 0.65
+      },
+      "skeleton_points": [
+        {
+          "head": [
+            0.5,
+            0.25
+          ],
+          "neck": [
+            0.5,
+            0.35
+          ],
+          "l_shoulder": [
+            0.39,
+            0.4
+          ],
+          "r_shoulder": [
+            0.61,
+            0.4
+          ],
+          "l_elbow": [
+            0.36,
+            0.57
+          ],
+          "r_elbow": [
+            0.64,
+            0.57
+          ],
+          "l_wrist": [
+            0.44,
+            0.5
+          ],
+          "r_wrist": [
+            0.56,
+            0.52
+          ],
+          "l_hip": [
+            0.43,
+            0.78
+          ],
+          "r_hip": [
+            0.57,
+            0.78
+          ]
+        }
+      ]
+    },
+    {
+      "id": "her_crosswalk_stride",
+      "index": 33,
+      "category": "HER",
+      "shot_scale": "FULL_BODY",
+      "display_name_vi": "Bước qua đường",
+      "ideal_zoom_range": [
+        0.7,
+        1.1
+      ],
+      "ideal_pitch_range_deg": [
+        -2.0,
+        6.0
+      ],
+      "compatible_scenes": [
+        "crosswalk_intersection",
+        "street_walkway",
+        "open_plaza"
+      ],
+      "default_anchor": {
+        "cx": 0.5,
+        "cy": 0.54,
+        "h": 0.72
+      },
+      "skeleton_points": [
+        {
+          "head": [
+            0.5,
+            0.19
+          ],
+          "neck": [
+            0.5,
+            0.25
+          ],
+          "l_shoulder": [
+            0.43,
+            0.29
+          ],
+          "r_shoulder": [
+            0.57,
+            0.29
+          ],
+          "l_elbow": [
+            0.4,
+            0.4
+          ],
+          "r_elbow": [
+            0.6,
+            0.4
+          ],
+          "l_wrist": [
+            0.43,
+            0.49
+          ],
+          "r_wrist": [
+            0.57,
+            0.49
+          ],
+          "l_hip": [
+            0.45,
+            0.5
+          ],
+          "r_hip": [
+            0.55,
+            0.5
+          ],
+          "l_knee": [
+            0.45,
+            0.7
+          ],
+          "r_knee": [
+            0.55,
+            0.69
+          ],
+          "l_ankle": [
+            0.46,
+            0.88
+          ],
+          "r_ankle": [
+            0.54,
+            0.87
+          ]
+        }
+      ]
+    },
+    {
+      "id": "him_crosswalk_stride",
+      "index": 34,
+      "category": "HIM",
+      "shot_scale": "FULL_BODY",
+      "display_name_vi": "Nam qua đường",
+      "ideal_zoom_range": [
+        0.7,
+        1.1
+      ],
+      "ideal_pitch_range_deg": [
+        -2.0,
+        6.0
+      ],
+      "compatible_scenes": [
+        "crosswalk_intersection",
+        "street_walkway",
+        "open_plaza",
+        "night_city"
+      ],
+      "default_anchor": {
+        "cx": 0.5,
+        "cy": 0.54,
+        "h": 0.73
+      },
+      "skeleton_points": [
+        {
+          "head": [
+            0.5,
+            0.19
+          ],
+          "neck": [
+            0.5,
+            0.25
+          ],
+          "l_shoulder": [
+            0.43,
+            0.29
+          ],
+          "r_shoulder": [
+            0.57,
+            0.29
+          ],
+          "l_elbow": [
+            0.4,
+            0.4
+          ],
+          "r_elbow": [
+            0.6,
+            0.4
+          ],
+          "l_wrist": [
+            0.43,
+            0.49
+          ],
+          "r_wrist": [
+            0.57,
+            0.49
+          ],
+          "l_hip": [
+            0.45,
+            0.5
+          ],
+          "r_hip": [
+            0.55,
+            0.5
+          ],
+          "l_knee": [
+            0.45,
+            0.7
+          ],
+          "r_knee": [
+            0.55,
+            0.69
+          ],
+          "l_ankle": [
+            0.46,
+            0.88
+          ],
+          "r_ankle": [
+            0.54,
+            0.87
+          ]
+        }
+      ]
+    },
+    {
+      "id": "her_motorbike_hip_lean",
+      "index": 35,
+      "category": "HER",
+      "shot_scale": "FULL_BODY",
+      "display_name_vi": "Tựa bên xe",
+      "ideal_zoom_range": [
+        0.8,
+        1.2
+      ],
+      "ideal_pitch_range_deg": [
+        -2.0,
+        5.0
+      ],
+      "compatible_scenes": [
+        "vehicle_motorbike_side",
+        "street_walkway",
+        "doorway_shopfront",
+        "night_city"
+      ],
+      "default_anchor": {
+        "cx": 0.47,
+        "cy": 0.53,
+        "h": 0.71
+      },
+      "skeleton_points": [
+        {
+          "head": [
+            0.5,
+            0.19
+          ],
+          "neck": [
+            0.5,
+            0.25
+          ],
+          "l_shoulder": [
+            0.43,
+            0.29
+          ],
+          "r_shoulder": [
+            0.57,
+            0.29
+          ],
+          "l_elbow": [
+            0.4,
+            0.4
+          ],
+          "r_elbow": [
+            0.6,
+            0.4
+          ],
+          "l_wrist": [
+            0.43,
+            0.49
+          ],
+          "r_wrist": [
+            0.57,
+            0.49
+          ],
+          "l_hip": [
+            0.45,
+            0.5
+          ],
+          "r_hip": [
+            0.55,
+            0.5
+          ],
+          "l_knee": [
+            0.45,
+            0.7
+          ],
+          "r_knee": [
+            0.55,
+            0.69
+          ],
+          "l_ankle": [
+            0.46,
+            0.88
+          ],
+          "r_ankle": [
+            0.54,
+            0.87
+          ]
+        }
+      ]
+    },
+    {
+      "id": "him_motorbike_sit_cool",
+      "index": 36,
+      "category": "HIM",
+      "shot_scale": "FULL_BODY",
+      "display_name_vi": "Ngồi yên xe",
+      "ideal_zoom_range": [
+        0.8,
+        1.2
+      ],
+      "ideal_pitch_range_deg": [
+        -2.0,
+        5.0
+      ],
+      "compatible_scenes": [
+        "vehicle_motorbike_side",
+        "street_walkway",
+        "night_city"
+      ],
+      "default_anchor": {
+        "cx": 0.52,
+        "cy": 0.54,
+        "h": 0.7
+      },
+      "skeleton_points": [
+        {
+          "head": [
+            0.5,
+            0.19
+          ],
+          "neck": [
+            0.5,
+            0.25
+          ],
+          "l_shoulder": [
+            0.43,
+            0.29
+          ],
+          "r_shoulder": [
+            0.57,
+            0.29
+          ],
+          "l_elbow": [
+            0.4,
+            0.4
+          ],
+          "r_elbow": [
+            0.6,
+            0.4
+          ],
+          "l_wrist": [
+            0.43,
+            0.49
+          ],
+          "r_wrist": [
+            0.57,
+            0.49
+          ],
+          "l_hip": [
+            0.45,
+            0.5
+          ],
+          "r_hip": [
+            0.55,
+            0.5
+          ],
+          "l_knee": [
+            0.45,
+            0.7
+          ],
+          "r_knee": [
+            0.55,
+            0.69
+          ],
+          "l_ankle": [
+            0.46,
+            0.88
+          ],
+          "r_ankle": [
+            0.54,
+            0.87
+          ]
+        }
+      ]
+    },
+    {
+      "id": "her_street_bag_ootd",
+      "index": 37,
+      "category": "HER",
+      "shot_scale": "FULL_BODY",
+      "display_name_vi": "Dáng OOTD phố",
+      "ideal_zoom_range": [
+        0.75,
+        1.15
+      ],
+      "ideal_pitch_range_deg": [
+        -2.0,
+        6.0
+      ],
+      "compatible_scenes": [
+        "street_walkway",
+        "wall_facade",
+        "doorway_shopfront",
+        "open_plaza"
+      ],
+      "default_anchor": {
+        "cx": 0.5,
+        "cy": 0.54,
+        "h": 0.72
+      },
+      "skeleton_points": [
+        {
+          "head": [
+            0.5,
+            0.19
+          ],
+          "neck": [
+            0.5,
+            0.25
+          ],
+          "l_shoulder": [
+            0.43,
+            0.29
+          ],
+          "r_shoulder": [
+            0.57,
+            0.29
+          ],
+          "l_elbow": [
+            0.4,
+            0.4
+          ],
+          "r_elbow": [
+            0.6,
+            0.4
+          ],
+          "l_wrist": [
+            0.43,
+            0.49
+          ],
+          "r_wrist": [
+            0.57,
+            0.49
+          ],
+          "l_hip": [
+            0.45,
+            0.5
+          ],
+          "r_hip": [
+            0.55,
+            0.5
+          ],
+          "l_knee": [
+            0.45,
+            0.7
+          ],
+          "r_knee": [
+            0.55,
+            0.69
+          ],
+          "l_ankle": [
+            0.46,
+            0.88
+          ],
+          "r_ankle": [
+            0.54,
+            0.87
+          ]
+        }
+      ]
+    },
+    {
+      "id": "him_jacket_over_shoulder",
+      "index": 38,
+      "category": "HIM",
+      "shot_scale": "FULL_BODY",
+      "display_name_vi": "Khoác áo qua vai",
+      "ideal_zoom_range": [
+        0.75,
+        1.15
+      ],
+      "ideal_pitch_range_deg": [
+        -2.0,
+        6.0
+      ],
+      "compatible_scenes": [
+        "street_walkway",
+        "wall_facade",
+        "rooftop_skyline",
+        "night_city",
+        "open_plaza"
+      ],
+      "default_anchor": {
+        "cx": 0.5,
+        "cy": 0.54,
+        "h": 0.73
+      },
+      "skeleton_points": [
+        {
+          "head": [
+            0.5,
+            0.19
+          ],
+          "neck": [
+            0.5,
+            0.25
+          ],
+          "l_shoulder": [
+            0.43,
+            0.29
+          ],
+          "r_shoulder": [
+            0.57,
+            0.29
+          ],
+          "l_elbow": [
+            0.4,
+            0.4
+          ],
+          "r_elbow": [
+            0.6,
+            0.4
+          ],
+          "l_wrist": [
+            0.43,
+            0.49
+          ],
+          "r_wrist": [
+            0.57,
+            0.49
+          ],
+          "l_hip": [
+            0.45,
+            0.5
+          ],
+          "r_hip": [
+            0.55,
+            0.5
+          ],
+          "l_knee": [
+            0.45,
+            0.7
+          ],
+          "r_knee": [
+            0.55,
+            0.69
+          ],
+          "l_ankle": [
+            0.46,
+            0.88
+          ],
+          "r_ankle": [
+            0.54,
+            0.87
+          ]
+        }
+      ]
+    },
+    {
+      "id": "her_wall_cross_legs",
+      "index": 39,
+      "category": "HER",
+      "shot_scale": "FULL_BODY",
+      "display_name_vi": "Tựa tường bắt chéo",
+      "ideal_zoom_range": [
+        0.75,
+        1.15
+      ],
+      "ideal_pitch_range_deg": [
+        -2.0,
+        6.0
+      ],
+      "compatible_scenes": [
+        "wall_facade",
+        "doorway_shopfront",
+        "corridor_arch",
+        "tree_pole_pillar"
+      ],
+      "default_anchor": {
+        "cx": 0.5,
+        "cy": 0.54,
+        "h": 0.73
+      },
+      "skeleton_points": [
+        {
+          "head": [
+            0.5,
+            0.19
+          ],
+          "neck": [
+            0.5,
+            0.25
+          ],
+          "l_shoulder": [
+            0.43,
+            0.29
+          ],
+          "r_shoulder": [
+            0.57,
+            0.29
+          ],
+          "l_elbow": [
+            0.4,
+            0.4
+          ],
+          "r_elbow": [
+            0.6,
+            0.4
+          ],
+          "l_wrist": [
+            0.43,
+            0.49
+          ],
+          "r_wrist": [
+            0.57,
+            0.49
+          ],
+          "l_hip": [
+            0.45,
+            0.5
+          ],
+          "r_hip": [
+            0.55,
+            0.5
+          ],
+          "l_knee": [
+            0.45,
+            0.7
+          ],
+          "r_knee": [
+            0.55,
+            0.69
+          ],
+          "l_ankle": [
+            0.46,
+            0.88
+          ],
+          "r_ankle": [
+            0.54,
+            0.87
+          ]
+        }
+      ]
+    },
+    {
+      "id": "him_arms_crossed_wall",
+      "index": 40,
+      "category": "HIM",
+      "shot_scale": "HALF_BODY",
+      "display_name_vi": "Khoanh tay nam",
+      "ideal_zoom_range": [
+        1.1,
+        1.7
+      ],
+      "ideal_pitch_range_deg": [
+        -3.0,
+        5.0
+      ],
+      "compatible_scenes": [
+        "wall_facade",
+        "night_city",
+        "rooftop_skyline",
+        "doorway_shopfront"
+      ],
+      "default_anchor": {
+        "cx": 0.5,
+        "cy": 0.51,
+        "h": 0.67
+      },
+      "skeleton_points": [
+        {
+          "head": [
+            0.5,
+            0.25
+          ],
+          "neck": [
+            0.5,
+            0.35
+          ],
+          "l_shoulder": [
+            0.39,
+            0.4
+          ],
+          "r_shoulder": [
+            0.61,
+            0.4
+          ],
+          "l_elbow": [
+            0.36,
+            0.57
+          ],
+          "r_elbow": [
+            0.64,
+            0.57
+          ],
+          "l_wrist": [
+            0.44,
+            0.5
+          ],
+          "r_wrist": [
+            0.56,
+            0.52
+          ],
+          "l_hip": [
+            0.43,
+            0.78
+          ],
+          "r_hip": [
+            0.57,
+            0.78
+          ]
+        }
+      ]
+    },
+    {
+      "id": "her_flower_crouch_touch",
+      "index": 41,
+      "category": "HER",
+      "shot_scale": "FULL_BODY",
+      "display_name_vi": "Ngồi bên hoa",
+      "ideal_zoom_range": [
+        0.85,
+        1.3
+      ],
+      "ideal_pitch_range_deg": [
+        -8.0,
+        2.0
+      ],
+      "compatible_scenes": [
+        "garden_flowers",
+        "park_foliage",
+        "street_walkway"
+      ],
+      "default_anchor": {
+        "cx": 0.48,
+        "cy": 0.55,
+        "h": 0.62
+      },
+      "skeleton_points": [
+        {
+          "head": [
+            0.5,
+            0.26
+          ],
+          "neck": [
+            0.5,
+            0.34
+          ],
+          "l_shoulder": [
+            0.42,
+            0.39
+          ],
+          "r_shoulder": [
+            0.58,
+            0.39
+          ],
+          "l_elbow": [
+            0.39,
+            0.53
+          ],
+          "r_elbow": [
+            0.61,
+            0.53
+          ],
+          "l_wrist": [
+            0.45,
+            0.61
+          ],
+          "r_wrist": [
+            0.55,
+            0.61
+          ],
+          "l_hip": [
+            0.44,
+            0.64
+          ],
+          "r_hip": [
+            0.56,
+            0.64
+          ],
+          "l_knee": [
+            0.39,
+            0.57
+          ],
+          "r_knee": [
+            0.61,
+            0.57
+          ],
+          "l_ankle": [
+            0.45,
+            0.84
+          ],
+          "r_ankle": [
+            0.55,
+            0.84
+          ]
+        }
+      ]
+    },
+    {
+      "id": "her_flower_smell_closeup",
+      "index": 42,
+      "category": "HER",
+      "shot_scale": "PORTRAIT_CLOSEUP",
+      "display_name_vi": "Chân dung bên hoa",
+      "ideal_zoom_range": [
+        1.6,
+        2.6
+      ],
+      "ideal_pitch_range_deg": [
+        -4.0,
+        4.0
+      ],
+      "compatible_scenes": [
+        "garden_flowers",
+        "park_foliage",
+        "waterfront_beach"
+      ],
+      "default_anchor": {
+        "cx": 0.5,
+        "cy": 0.49,
+        "h": 0.63
+      },
+      "skeleton_points": [
+        {
+          "head": [
+            0.5,
+            0.32
+          ],
+          "neck": [
+            0.5,
+            0.49
+          ],
+          "l_shoulder": [
+            0.34,
+            0.6
+          ],
+          "r_shoulder": [
+            0.66,
+            0.59
+          ],
+          "l_wrist": [
+            0.45,
+            0.44
+          ]
+        }
+      ]
+    },
+    {
+      "id": "her_stairs_sit_knees",
+      "index": 43,
+      "category": "HER",
+      "shot_scale": "FULL_BODY",
+      "display_name_vi": "Ngồi bậc ôm gối",
+      "ideal_zoom_range": [
+        0.8,
+        1.25
+      ],
+      "ideal_pitch_range_deg": [
+        -4.0,
+        4.0
+      ],
+      "compatible_scenes": [
+        "stairs_steps",
+        "ledge_bench",
+        "doorway_shopfront"
+      ],
+      "default_anchor": {
+        "cx": 0.5,
+        "cy": 0.53,
+        "h": 0.68
+      },
+      "skeleton_points": [
+        {
+          "head": [
+            0.5,
+            0.19
+          ],
+          "neck": [
+            0.5,
+            0.25
+          ],
+          "l_shoulder": [
+            0.43,
+            0.29
+          ],
+          "r_shoulder": [
+            0.57,
+            0.29
+          ],
+          "l_elbow": [
+            0.4,
+            0.4
+          ],
+          "r_elbow": [
+            0.6,
+            0.4
+          ],
+          "l_wrist": [
+            0.43,
+            0.49
+          ],
+          "r_wrist": [
+            0.57,
+            0.49
+          ],
+          "l_hip": [
+            0.45,
+            0.5
+          ],
+          "r_hip": [
+            0.55,
+            0.5
+          ],
+          "l_knee": [
+            0.45,
+            0.7
+          ],
+          "r_knee": [
+            0.55,
+            0.69
+          ],
+          "l_ankle": [
+            0.46,
+            0.88
+          ],
+          "r_ankle": [
+            0.54,
+            0.87
+          ]
+        }
+      ]
+    },
+    {
+      "id": "him_stairs_elbow_knee",
+      "index": 44,
+      "category": "HIM",
+      "shot_scale": "FULL_BODY",
+      "display_name_vi": "Nam ngồi bậc",
+      "ideal_zoom_range": [
+        0.8,
+        1.25
+      ],
+      "ideal_pitch_range_deg": [
+        -4.0,
+        4.0
+      ],
+      "compatible_scenes": [
+        "stairs_steps",
+        "ledge_bench",
+        "rooftop_skyline"
+      ],
+      "default_anchor": {
+        "cx": 0.5,
+        "cy": 0.53,
+        "h": 0.69
+      },
+      "skeleton_points": [
+        {
+          "head": [
+            0.5,
+            0.19
+          ],
+          "neck": [
+            0.5,
+            0.25
+          ],
+          "l_shoulder": [
+            0.43,
+            0.29
+          ],
+          "r_shoulder": [
+            0.57,
+            0.29
+          ],
+          "l_elbow": [
+            0.4,
+            0.4
+          ],
+          "r_elbow": [
+            0.6,
+            0.4
+          ],
+          "l_wrist": [
+            0.43,
+            0.49
+          ],
+          "r_wrist": [
+            0.57,
+            0.49
+          ],
+          "l_hip": [
+            0.45,
+            0.5
+          ],
+          "r_hip": [
+            0.55,
+            0.5
+          ],
+          "l_knee": [
+            0.45,
+            0.7
+          ],
+          "r_knee": [
+            0.55,
+            0.69
+          ],
+          "l_ankle": [
+            0.46,
+            0.88
+          ],
+          "r_ankle": [
+            0.54,
+            0.87
+          ]
+        }
+      ]
+    },
+    {
+      "id": "her_rooftop_breeze_arms",
+      "index": 45,
+      "category": "HER",
+      "shot_scale": "HALF_BODY",
+      "display_name_vi": "Đón gió tầng cao",
+      "ideal_zoom_range": [
+        1.05,
+        1.65
+      ],
+      "ideal_pitch_range_deg": [
+        -2.0,
+        6.0
+      ],
+      "compatible_scenes": [
+        "rooftop_skyline",
+        "waterfront_beach",
+        "railing_balcony",
+        "open_plaza"
+      ],
+      "default_anchor": {
+        "cx": 0.5,
+        "cy": 0.5,
+        "h": 0.66
+      },
+      "skeleton_points": [
+        {
+          "head": [
+            0.5,
+            0.25
+          ],
+          "neck": [
+            0.5,
+            0.35
+          ],
+          "l_shoulder": [
+            0.39,
+            0.4
+          ],
+          "r_shoulder": [
+            0.61,
+            0.4
+          ],
+          "l_elbow": [
+            0.36,
+            0.57
+          ],
+          "r_elbow": [
+            0.64,
+            0.57
+          ],
+          "l_wrist": [
+            0.44,
+            0.5
+          ],
+          "r_wrist": [
+            0.56,
+            0.52
+          ],
+          "l_hip": [
+            0.43,
+            0.78
+          ],
+          "r_hip": [
+            0.57,
+            0.78
+          ]
+        }
+      ]
+    },
+    {
+      "id": "him_rooftop_railing_lean",
+      "index": 46,
+      "category": "HIM",
+      "shot_scale": "FULL_BODY",
+      "display_name_vi": "Nam sân thượng",
+      "ideal_zoom_range": [
+        0.75,
+        1.2
+      ],
+      "ideal_pitch_range_deg": [
+        -2.0,
+        6.0
+      ],
+      "compatible_scenes": [
+        "rooftop_skyline",
+        "railing_balcony",
+        "waterfront_beach",
+        "night_city"
+      ],
+      "default_anchor": {
+        "cx": 0.52,
+        "cy": 0.53,
+        "h": 0.72
+      },
+      "skeleton_points": [
+        {
+          "head": [
+            0.5,
+            0.19
+          ],
+          "neck": [
+            0.5,
+            0.25
+          ],
+          "l_shoulder": [
+            0.43,
+            0.29
+          ],
+          "r_shoulder": [
+            0.57,
+            0.29
+          ],
+          "l_elbow": [
+            0.4,
+            0.4
+          ],
+          "r_elbow": [
+            0.6,
+            0.4
+          ],
+          "l_wrist": [
+            0.43,
+            0.49
+          ],
+          "r_wrist": [
+            0.57,
+            0.49
+          ],
+          "l_hip": [
+            0.45,
+            0.5
+          ],
+          "r_hip": [
+            0.55,
+            0.5
+          ],
+          "l_knee": [
+            0.45,
+            0.7
+          ],
+          "r_knee": [
+            0.55,
+            0.69
+          ],
+          "l_ankle": [
+            0.46,
+            0.88
+          ],
+          "r_ankle": [
+            0.54,
+            0.87
+          ]
+        }
+      ]
+    },
+    {
+      "id": "her_beach_hat_breeze",
+      "index": 47,
+      "category": "HER",
+      "shot_scale": "HALF_BODY",
+      "display_name_vi": "Giữ vành mũ gió",
+      "ideal_zoom_range": [
+        1.05,
+        1.65
+      ],
+      "ideal_pitch_range_deg": [
+        -3.0,
+        5.0
+      ],
+      "compatible_scenes": [
+        "waterfront_beach",
+        "park_foliage",
+        "open_plaza",
+        "rooftop_skyline",
+        "garden_flowers"
+      ],
+      "default_anchor": {
+        "cx": 0.5,
+        "cy": 0.5,
+        "h": 0.66
+      },
+      "skeleton_points": [
+        {
+          "head": [
+            0.5,
+            0.25
+          ],
+          "neck": [
+            0.5,
+            0.35
+          ],
+          "l_shoulder": [
+            0.39,
+            0.4
+          ],
+          "r_shoulder": [
+            0.61,
+            0.4
+          ],
+          "l_elbow": [
+            0.36,
+            0.57
+          ],
+          "r_elbow": [
+            0.64,
+            0.57
+          ],
+          "l_wrist": [
+            0.44,
+            0.5
+          ],
+          "r_wrist": [
+            0.56,
+            0.52
+          ],
+          "l_hip": [
+            0.43,
+            0.78
+          ],
+          "r_hip": [
+            0.57,
+            0.78
+          ]
+        }
+      ]
+    },
+    {
+      "id": "her_bench_side_stretch",
+      "index": 48,
+      "category": "HER",
+      "shot_scale": "FULL_BODY",
+      "display_name_vi": "Ngồi ghế duỗi chân",
+      "ideal_zoom_range": [
+        0.75,
+        1.2
+      ],
+      "ideal_pitch_range_deg": [
+        -4.0,
+        3.0
+      ],
+      "compatible_scenes": [
+        "ledge_bench",
+        "park_foliage",
+        "open_plaza",
+        "garden_flowers"
+      ],
+      "default_anchor": {
+        "cx": 0.5,
+        "cy": 0.54,
+        "h": 0.68
+      },
+      "skeleton_points": [
+        {
+          "head": [
+            0.5,
+            0.19
+          ],
+          "neck": [
+            0.5,
+            0.25
+          ],
+          "l_shoulder": [
+            0.43,
+            0.29
+          ],
+          "r_shoulder": [
+            0.57,
+            0.29
+          ],
+          "l_elbow": [
+            0.4,
+            0.4
+          ],
+          "r_elbow": [
+            0.6,
+            0.4
+          ],
+          "l_wrist": [
+            0.43,
+            0.49
+          ],
+          "r_wrist": [
+            0.57,
+            0.49
+          ],
+          "l_hip": [
+            0.45,
+            0.5
+          ],
+          "r_hip": [
+            0.55,
+            0.5
+          ],
+          "l_knee": [
+            0.45,
+            0.7
+          ],
+          "r_knee": [
+            0.55,
+            0.69
+          ],
+          "l_ankle": [
+            0.46,
+            0.88
+          ],
+          "r_ankle": [
+            0.54,
+            0.87
+          ]
+        }
+      ]
+    },
+    {
+      "id": "him_street_crouch_cool",
+      "index": 49,
+      "category": "HIM",
+      "shot_scale": "FULL_BODY",
+      "display_name_vi": "Nam ngồi xổm cool",
+      "ideal_zoom_range": [
+        0.85,
+        1.3
+      ],
+      "ideal_pitch_range_deg": [
+        -6.0,
+        4.0
+      ],
+      "compatible_scenes": [
+        "street_walkway",
+        "night_city",
+        "wall_facade",
+        "vehicle_motorbike_side"
+      ],
+      "default_anchor": {
+        "cx": 0.5,
+        "cy": 0.55,
+        "h": 0.62
+      },
+      "skeleton_points": [
+        {
+          "head": [
+            0.5,
+            0.26
+          ],
+          "neck": [
+            0.5,
+            0.34
+          ],
+          "l_shoulder": [
+            0.42,
+            0.39
+          ],
+          "r_shoulder": [
+            0.58,
+            0.39
+          ],
+          "l_elbow": [
+            0.39,
+            0.53
+          ],
+          "r_elbow": [
+            0.61,
+            0.53
+          ],
+          "l_wrist": [
+            0.45,
+            0.61
+          ],
+          "r_wrist": [
+            0.55,
+            0.61
+          ],
+          "l_hip": [
+            0.44,
+            0.64
+          ],
+          "r_hip": [
+            0.56,
+            0.64
+          ],
+          "l_knee": [
+            0.39,
+            0.57
+          ],
+          "r_knee": [
+            0.61,
+            0.57
+          ],
+          "l_ankle": [
+            0.45,
+            0.84
+          ],
+          "r_ankle": [
+            0.55,
+            0.84
+          ]
+        }
+      ]
+    },
+    {
+      "id": "her_mirror_phone_ootd",
+      "index": 50,
+      "category": "HER",
+      "shot_scale": "HALF_BODY",
+      "display_name_vi": "Chụp gương OOTD",
+      "ideal_zoom_range": [
+        1.0,
+        1.55
+      ],
+      "ideal_pitch_range_deg": [
+        -4.0,
+        4.0
+      ],
+      "compatible_scenes": [
+        "mirror_elevator_indoor",
+        "indoor_window",
+        "doorway_shopfront"
+      ],
+      "default_anchor": {
+        "cx": 0.5,
+        "cy": 0.51,
+        "h": 0.67
+      },
+      "skeleton_points": [
+        {
+          "head": [
+            0.5,
+            0.25
+          ],
+          "neck": [
+            0.5,
+            0.35
+          ],
+          "l_shoulder": [
+            0.39,
+            0.4
+          ],
+          "r_shoulder": [
+            0.61,
+            0.4
+          ],
+          "l_elbow": [
+            0.36,
+            0.57
+          ],
+          "r_elbow": [
+            0.64,
+            0.57
+          ],
+          "l_wrist": [
+            0.44,
+            0.5
+          ],
+          "r_wrist": [
+            0.56,
+            0.52
+          ],
+          "l_hip": [
+            0.43,
+            0.78
+          ],
+          "r_hip": [
+            0.57,
+            0.78
+          ]
+        }
+      ]
+    },
+    {
+      "id": "him_mirror_casual_fit",
+      "index": 51,
+      "category": "HIM",
+      "shot_scale": "HALF_BODY",
+      "display_name_vi": "Nam chụp gương",
+      "ideal_zoom_range": [
+        1.0,
+        1.55
+      ],
+      "ideal_pitch_range_deg": [
+        -4.0,
+        4.0
+      ],
+      "compatible_scenes": [
+        "mirror_elevator_indoor",
+        "indoor_window",
+        "corridor_arch"
+      ],
+      "default_anchor": {
+        "cx": 0.5,
+        "cy": 0.51,
+        "h": 0.68
+      },
+      "skeleton_points": [
+        {
+          "head": [
+            0.5,
+            0.25
+          ],
+          "neck": [
+            0.5,
+            0.35
+          ],
+          "l_shoulder": [
+            0.39,
+            0.4
+          ],
+          "r_shoulder": [
+            0.61,
+            0.4
+          ],
+          "l_elbow": [
+            0.36,
+            0.57
+          ],
+          "r_elbow": [
+            0.64,
+            0.57
+          ],
+          "l_wrist": [
+            0.44,
+            0.5
+          ],
+          "r_wrist": [
+            0.56,
+            0.52
+          ],
+          "l_hip": [
+            0.43,
+            0.78
+          ],
+          "r_hip": [
+            0.57,
+            0.78
+          ]
+        }
+      ]
+    },
+    {
+      "id": "duo_back_to_back_cool",
+      "index": 52,
+      "category": "DUO",
+      "shot_scale": "HALF_BODY",
+      "display_name_vi": "Đôi tựa lưng",
+      "ideal_zoom_range": [
+        1.0,
+        1.55
+      ],
+      "ideal_pitch_range_deg": [
+        -3.0,
+        5.0
+      ],
+      "compatible_scenes": [
+        "wall_facade",
+        "night_city",
+        "rooftop_skyline",
+        "street_walkway",
+        "vehicle_motorbike_side"
+      ],
+      "default_anchor": {
+        "cx": 0.5,
+        "cy": 0.51,
+        "h": 0.68
+      },
+      "skeleton_points": [
+        {
+          "head": [
+            0.39,
+            0.26
+          ],
+          "neck": [
+            0.4,
+            0.35
+          ],
+          "l_shoulder": [
+            0.31,
+            0.41
+          ],
+          "r_shoulder": [
+            0.48,
+            0.41
+          ],
+          "l_elbow": [
+            0.29,
+            0.58
+          ],
+          "r_elbow": [
+            0.49,
+            0.58
+          ],
+          "l_hip": [
+            0.34,
+            0.78
+          ],
+          "r_hip": [
+            0.46,
+            0.78
+          ]
+        },
+        {
+          "head": [
+            0.61,
+            0.25
+          ],
+          "neck": [
+            0.6,
+            0.34
+          ],
+          "l_shoulder": [
+            0.52,
+            0.4
+          ],
+          "r_shoulder": [
+            0.69,
+            0.4
+          ],
+          "l_elbow": [
+            0.51,
+            0.57
+          ],
+          "r_elbow": [
+            0.71,
+            0.57
+          ],
+          "l_hip": [
+            0.54,
+            0.78
+          ],
+          "r_hip": [
+            0.66,
+            0.78
+          ]
+        }
+      ]
+    },
+    {
+      "id": "duo_bench_sit_chat",
+      "index": 53,
+      "category": "DUO",
+      "shot_scale": "FULL_BODY",
+      "display_name_vi": "Đôi ngồi ghế",
+      "ideal_zoom_range": [
+        0.7,
+        1.15
+      ],
+      "ideal_pitch_range_deg": [
+        -4.0,
+        3.0
+      ],
+      "compatible_scenes": [
+        "ledge_bench",
+        "stairs_steps",
+        "park_foliage",
+        "waterfront_beach",
+        "garden_flowers"
+      ],
+      "default_anchor": {
+        "cx": 0.5,
+        "cy": 0.54,
+        "h": 0.69
+      },
+      "skeleton_points": [
+        {
+          "head": [
+            0.39,
+            0.21
+          ],
+          "neck": [
+            0.39,
+            0.27
+          ],
+          "l_shoulder": [
+            0.33,
+            0.31
+          ],
+          "r_shoulder": [
+            0.46,
+            0.31
+          ],
+          "l_elbow": [
+            0.31,
+            0.42
+          ],
+          "r_elbow": [
+            0.48,
+            0.42
+          ],
+          "l_wrist": [
+            0.33,
+            0.51
+          ],
+          "r_wrist": [
+            0.49,
+            0.5
+          ],
+          "l_hip": [
+            0.35,
+            0.52
+          ],
+          "r_hip": [
+            0.44,
+            0.52
+          ],
+          "l_knee": [
+            0.35,
+            0.7
+          ],
+          "r_knee": [
+            0.44,
+            0.7
+          ],
+          "l_ankle": [
+            0.35,
+            0.87
+          ],
+          "r_ankle": [
+            0.44,
+            0.87
+          ]
+        },
+        {
+          "head": [
+            0.61,
+            0.2
+          ],
+          "neck": [
+            0.61,
+            0.26
+          ],
+          "l_shoulder": [
+            0.54,
+            0.3
+          ],
+          "r_shoulder": [
+            0.67,
+            0.3
+          ],
+          "l_elbow": [
+            0.52,
+            0.41
+          ],
+          "r_elbow": [
+            0.69,
+            0.41
+          ],
+          "l_wrist": [
+            0.51,
+            0.5
+          ],
+          "r_wrist": [
+            0.67,
+            0.5
+          ],
+          "l_hip": [
+            0.56,
+            0.51
+          ],
+          "r_hip": [
+            0.65,
+            0.51
+          ],
+          "l_knee": [
+            0.56,
+            0.7
+          ],
+          "r_knee": [
+            0.65,
+            0.7
+          ],
+          "l_ankle": [
+            0.56,
+            0.87
+          ],
+          "r_ankle": [
+            0.65,
+            0.87
+          ]
+        }
+      ]
+    },
+    {
+      "id": "duo_walking_look_each",
+      "index": 54,
+      "category": "DUO",
+      "shot_scale": "FULL_BODY",
+      "display_name_vi": "Đôi dạo phố",
+      "ideal_zoom_range": [
+        0.65,
+        1.1
+      ],
+      "ideal_pitch_range_deg": [
+        -2.0,
+        5.0
+      ],
+      "compatible_scenes": [
+        "crosswalk_intersection",
+        "street_walkway",
+        "waterfront_beach",
+        "park_foliage",
+        "open_plaza"
+      ],
+      "default_anchor": {
+        "cx": 0.5,
+        "cy": 0.54,
+        "h": 0.72
+      },
+      "skeleton_points": [
+        {
+          "head": [
+            0.39,
+            0.21
+          ],
+          "neck": [
+            0.39,
+            0.27
+          ],
+          "l_shoulder": [
+            0.33,
+            0.31
+          ],
+          "r_shoulder": [
+            0.46,
+            0.31
+          ],
+          "l_elbow": [
+            0.31,
+            0.42
+          ],
+          "r_elbow": [
+            0.48,
+            0.42
+          ],
+          "l_wrist": [
+            0.33,
+            0.51
+          ],
+          "r_wrist": [
+            0.49,
+            0.5
+          ],
+          "l_hip": [
+            0.35,
+            0.52
+          ],
+          "r_hip": [
+            0.44,
+            0.52
+          ],
+          "l_knee": [
+            0.35,
+            0.7
+          ],
+          "r_knee": [
+            0.44,
+            0.7
+          ],
+          "l_ankle": [
+            0.35,
+            0.87
+          ],
+          "r_ankle": [
+            0.44,
+            0.87
+          ]
+        },
+        {
+          "head": [
+            0.61,
+            0.2
+          ],
+          "neck": [
+            0.61,
+            0.26
+          ],
+          "l_shoulder": [
+            0.54,
+            0.3
+          ],
+          "r_shoulder": [
+            0.67,
+            0.3
+          ],
+          "l_elbow": [
+            0.52,
+            0.41
+          ],
+          "r_elbow": [
+            0.69,
+            0.41
+          ],
+          "l_wrist": [
+            0.51,
+            0.5
+          ],
+          "r_wrist": [
+            0.67,
+            0.5
+          ],
+          "l_hip": [
+            0.56,
+            0.51
+          ],
+          "r_hip": [
+            0.65,
+            0.51
+          ],
+          "l_knee": [
+            0.56,
+            0.7
+          ],
+          "r_knee": [
+            0.65,
+            0.7
+          ],
+          "l_ankle": [
+            0.56,
+            0.87
+          ],
+          "r_ankle": [
+            0.65,
+            0.87
+          ]
+        }
+      ]
+    },
+    {
+      "id": "crew_four_v_formation",
+      "index": 55,
+      "category": "CREW",
+      "shot_scale": "FULL_BODY",
+      "display_name_vi": "Nhóm đội hình V",
+      "ideal_zoom_range": [
+        0.5,
+        1.0
+      ],
+      "ideal_pitch_range_deg": [
+        -4.0,
+        4.0
+      ],
+      "compatible_scenes": [
+        "open_plaza",
+        "rooftop_skyline",
+        "waterfront_beach",
+        "stairs_steps",
+        "street_walkway",
+        "doorway_shopfront"
+      ],
+      "default_anchor": {
+        "cx": 0.5,
+        "cy": 0.54,
+        "h": 0.7
+      },
+      "skeleton_points": [
+        {
+          "head": [
+            0.2,
+            0.23
+          ],
+          "neck": [
+            0.2,
+            0.29
+          ],
+          "l_shoulder": [
+            0.15,
+            0.32
+          ],
+          "r_shoulder": [
+            0.25,
+            0.32
+          ],
+          "l_hip": [
+            0.16,
+            0.52
+          ],
+          "r_hip": [
+            0.24,
+            0.52
+          ],
+          "l_knee": [
+            0.16,
+            0.7
+          ],
+          "r_knee": [
+            0.24,
+            0.7
+          ],
+          "l_ankle": [
+            0.16,
+            0.86
+          ],
+          "r_ankle": [
+            0.24,
+            0.86
+          ]
+        },
+        {
+          "head": [
+            0.4,
+            0.2
+          ],
+          "neck": [
+            0.4,
+            0.26
+          ],
+          "l_shoulder": [
+            0.35,
+            0.3
+          ],
+          "r_shoulder": [
+            0.45,
+            0.3
+          ],
+          "l_hip": [
+            0.36,
+            0.51
+          ],
+          "r_hip": [
+            0.44,
+            0.51
+          ],
+          "l_knee": [
+            0.36,
+            0.7
+          ],
+          "r_knee": [
+            0.44,
+            0.7
+          ],
+          "l_ankle": [
+            0.36,
+            0.87
+          ],
+          "r_ankle": [
+            0.44,
+            0.87
+          ]
+        },
+        {
+          "head": [
+            0.6,
+            0.2
+          ],
+          "neck": [
+            0.6,
+            0.26
+          ],
+          "l_shoulder": [
+            0.55,
+            0.3
+          ],
+          "r_shoulder": [
+            0.65,
+            0.3
+          ],
+          "l_hip": [
+            0.56,
+            0.51
+          ],
+          "r_hip": [
+            0.64,
+            0.51
+          ],
+          "l_knee": [
+            0.56,
+            0.7
+          ],
+          "r_knee": [
+            0.64,
+            0.7
+          ],
+          "l_ankle": [
+            0.56,
+            0.87
+          ],
+          "r_ankle": [
+            0.64,
+            0.87
+          ]
+        },
+        {
+          "head": [
+            0.8,
+            0.23
+          ],
+          "neck": [
+            0.8,
+            0.29
+          ],
+          "l_shoulder": [
+            0.75,
+            0.32
+          ],
+          "r_shoulder": [
+            0.85,
+            0.32
+          ],
+          "l_hip": [
+            0.76,
+            0.52
+          ],
+          "r_hip": [
+            0.84,
+            0.52
+          ],
+          "l_knee": [
+            0.76,
+            0.7
+          ],
+          "r_knee": [
+            0.84,
+            0.7
+          ],
+          "l_ankle": [
+            0.76,
+            0.86
+          ],
+          "r_ankle": [
+            0.84,
+            0.86
+          ]
         }
       ]
     }

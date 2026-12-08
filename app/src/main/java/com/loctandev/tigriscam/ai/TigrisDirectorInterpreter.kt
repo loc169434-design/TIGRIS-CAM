@@ -25,7 +25,8 @@ data class TigrisDirectorRawOutput(
     val poseLogits: FloatArray,
     val filterLogits: FloatArray,
     val cameraReg: FloatArray,
-    val inferenceLatencyMs: Float
+    val inferenceLatencyMs: Float,
+    val anchorHeatmap: FloatArray? = null
 )
 
 /**
@@ -58,19 +59,18 @@ class TigrisDirectorInterpreter(
     private val argbPixelsScratch = IntArray(INPUT_WIDTH * INPUT_HEIGHT)
     private val telemetryScratch = FloatArray(TELEMETRY_DIM)
 
-    private val sceneOutputBuffer = Array(1) { FloatArray(SCENE_CLASS_COUNT) }
+    private val sceneOutputScratch = FloatArray(SCENE_CLASS_COUNT)
+    private val rawSceneOutputBuffer: Array<FloatArray>
+    private val modelSceneClassCount: Int
     private val shotScaleOutputBuffer = Array(1) { FloatArray(SHOT_SCALE_CLASS_COUNT) }
-    private val poseOutputBuffer = Array(1) { FloatArray(POSE_CLASS_COUNT) }
+    private val rawPoseOutputBuffer: Array<FloatArray>
+    private val poseOutputScratch = FloatArray(POSE_CLASS_COUNT)
+    private val modelPoseClassCount: Int
     private val filterOutputBuffer = Array(1) { FloatArray(FILTER_CLASS_COUNT) }
     private val cameraRegOutputBuffer = Array(1) { FloatArray(CAMERA_REG_DIM) }
-    private val outputMap: Map<Int, Any> =
-        mapOf(
-            0 to sceneOutputBuffer,
-            1 to shotScaleOutputBuffer,
-            2 to poseOutputBuffer,
-            3 to filterOutputBuffer,
-            4 to cameraRegOutputBuffer
-        )
+    private val anchorHeatmapOutputBuffer = Array(1) { FloatArray(ANCHOR_HEATMAP_DIM) }
+    private val hasHeatmapOutput: Boolean
+    private val outputMap: Map<Int, Any>
 
     @Volatile
     private var isClosed = false
@@ -106,6 +106,34 @@ class TigrisDirectorInterpreter(
         inputObjects =
             Array(2) { index ->
                 if (index == imageInputIndex) imageInputBuffer else telemetryInputBuffer
+            }
+
+        modelSceneClassCount = interpreter.getOutputTensor(0).numElements().coerceAtLeast(1)
+        rawSceneOutputBuffer = Array(1) { FloatArray(modelSceneClassCount) }
+        modelPoseClassCount = interpreter.getOutputTensor(2).numElements().coerceAtLeast(1)
+        rawPoseOutputBuffer = Array(1) { FloatArray(modelPoseClassCount) }
+
+        hasHeatmapOutput =
+            interpreter.outputTensorCount >= 6 &&
+            interpreter.getOutputTensor(5).numElements() == ANCHOR_HEATMAP_DIM
+        outputMap =
+            if (hasHeatmapOutput) {
+                mapOf(
+                    0 to rawSceneOutputBuffer,
+                    1 to shotScaleOutputBuffer,
+                    2 to rawPoseOutputBuffer,
+                    3 to filterOutputBuffer,
+                    4 to cameraRegOutputBuffer,
+                    5 to anchorHeatmapOutputBuffer
+                )
+            } else {
+                mapOf(
+                    0 to rawSceneOutputBuffer,
+                    1 to shotScaleOutputBuffer,
+                    2 to rawPoseOutputBuffer,
+                    3 to filterOutputBuffer,
+                    4 to cameraRegOutputBuffer
+                )
             }
     }
 
@@ -143,13 +171,31 @@ class TigrisDirectorInterpreter(
             interpreter.runForMultipleInputsOutputs(inputObjects, outputMap)
             val latencyMs = (System.nanoTime() - startNs) / 1_000_000f
 
+            val resolvedSceneLogits = if (modelSceneClassCount == SCENE_CLASS_COUNT) {
+                rawSceneOutputBuffer[0]
+            } else {
+                sceneOutputScratch.fill(-6.0f)
+                val copyLen = minOf(modelSceneClassCount, SCENE_CLASS_COUNT)
+                rawSceneOutputBuffer[0].copyInto(sceneOutputScratch, endIndex = copyLen)
+                sceneOutputScratch
+            }
+            val resolvedPoseLogits = if (modelPoseClassCount == POSE_CLASS_COUNT) {
+                rawPoseOutputBuffer[0]
+            } else {
+                poseOutputScratch.fill(-6.0f)
+                val copyLen = minOf(modelPoseClassCount, POSE_CLASS_COUNT)
+                rawPoseOutputBuffer[0].copyInto(poseOutputScratch, endIndex = copyLen)
+                poseOutputScratch
+            }
+
             return TigrisDirectorRawOutput(
-                sceneLogits = sceneOutputBuffer[0],
+                sceneLogits = resolvedSceneLogits,
                 shotScaleLogits = shotScaleOutputBuffer[0],
-                poseLogits = poseOutputBuffer[0],
+                poseLogits = resolvedPoseLogits,
                 filterLogits = filterOutputBuffer[0],
                 cameraReg = cameraRegOutputBuffer[0],
-                inferenceLatencyMs = latencyMs
+                inferenceLatencyMs = latencyMs,
+                anchorHeatmap = if (hasHeatmapOutput) anchorHeatmapOutputBuffer[0] else null
             )
         }
     }
@@ -180,11 +226,12 @@ class TigrisDirectorInterpreter(
         const val INPUT_HEIGHT = 224
         const val INPUT_CHANNELS = 3
         const val TELEMETRY_DIM = 7
-        const val SCENE_CLASS_COUNT = 12
+        const val SCENE_CLASS_COUNT = 20
         const val SHOT_SCALE_CLASS_COUNT = 3
-        const val POSE_CLASS_COUNT = 18
+        const val POSE_CLASS_COUNT = 56
         const val FILTER_CLASS_COUNT = 6
         const val CAMERA_REG_DIM = 6
+        const val ANCHOR_HEATMAP_DIM = 49
 
         const val IMAGE_FLOAT_COUNT = INPUT_CHANNELS * INPUT_HEIGHT * INPUT_WIDTH
         const val IMAGE_BUFFER_BYTES = IMAGE_FLOAT_COUNT * Float.SIZE_BYTES

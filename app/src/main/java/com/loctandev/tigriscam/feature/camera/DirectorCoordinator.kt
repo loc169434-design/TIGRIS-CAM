@@ -19,6 +19,8 @@ interface DirectorCoordinator : Closeable {
 
     fun setSelectedPoseId(poseId: String?)
 
+    fun setPreferredSubjectGroupCode(groupCode: Int?) = Unit
+
     fun analyzeFrame(
         bitmap224: Bitmap,
         pitchDeg: Float,

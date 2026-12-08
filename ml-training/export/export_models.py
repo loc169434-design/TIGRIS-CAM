@@ -43,8 +43,10 @@ from common.paths import (
 )
 from common.timing import ensure_ssl_certs, get_logger
 from models.tigris_director_net import (
+    ANCHOR_HEATMAP_DIM,
     DEFAULT_BACKBONE,
     FILTER_CLASSES,
+    HEATMAP_GRID,
     OUTPUT_NAMES,
     POSE_CLASSES,
     SCENE_CLASSES,
@@ -615,6 +617,11 @@ def export_release_bundle(
                     "anchor_cy",
                     "anchor_h",
                 ],
+            },
+            "anchor_heatmap": {
+                "shape": [1, ANCHOR_HEATMAP_DIM],
+                "grid": [HEATMAP_GRID, HEATMAP_GRID],
+                "dtype": "float32",
             },
         },
         "classes": {

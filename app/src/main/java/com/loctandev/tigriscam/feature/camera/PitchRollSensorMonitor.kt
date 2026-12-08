@@ -13,11 +13,42 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlin.math.asin
+import kotlin.math.atan2
+import kotlin.math.hypot
 
-private const val ROTATION_VECTOR_SMOOTHING_ALPHA = 0.22f
+private const val ROTATION_VECTOR_SMOOTHING_ALPHA = 0.36f
 private const val RADIANS_TO_DEGREES = 180.0 / Math.PI
 private const val MATRIX_SIZE = 9
-private const val ORIENTATION_ARRAY_SIZE = 3
+private const val ZENITH_XY_EPSILON = 0.14f
+
+/**
+ * Extracts gimbal-lock-free upright portrait camera elevation (`pitchDegrees`) and horizon tilt
+ * (`rollDegrees`) from a 3x3 world-to-device rotation matrix (`R[6..8]` = World Up unit vector
+ * `(Ux, Uy, Uz)` in device coordinates):
+ * - `pitchDegrees`: `0°` when holding phone upright pointing level at horizon, `+` when tilting
+ *   back camera upward toward sky/trees, `-` when tilting downward toward tables/ground (`±90°`
+ *   when resting flat on a desk).
+ * - `rollDegrees`: `0°` when top of phone points vertically toward zenith, `+` when tilted
+ *   clockwise (right edge lower).
+ */
+internal fun computeUprightCameraPitchRoll(rotationMatrix: FloatArray): Pair<Float, Float> {
+    if (rotationMatrix.size < MATRIX_SIZE) return 0f to 0f
+    val ux = rotationMatrix[6]
+    val uy = rotationMatrix[7]
+    val uz = rotationMatrix[8]
+
+    val pitchRad = asin((-uz).coerceIn(-1.0f, 1.0f).toDouble())
+    val pitchDegrees = (pitchRad * RADIANS_TO_DEGREES).toFloat()
+
+    val xyNorm = hypot(ux.toDouble(), uy.toDouble()).toFloat()
+    val rollDegrees = if (xyNorm < ZENITH_XY_EPSILON) {
+        0f
+    } else {
+        (atan2(-ux.toDouble(), uy.toDouble()) * RADIANS_TO_DEGREES).toFloat()
+    }
+    return pitchDegrees to rollDegrees
+}
 
 /**
  * Pure smoothing helper combining a new pitch/roll reading with prior filtered values.
@@ -66,7 +97,6 @@ fun ObservePitchRollAngles(
                 onDispose {}
             } else {
                 val rotationMatrix = FloatArray(MATRIX_SIZE)
-                val orientationAngles = FloatArray(ORIENTATION_ARRAY_SIZE)
                 var hasPreviousReading = false
                 var lastPitch = 0f
                 var lastRoll = 0f
@@ -76,10 +106,7 @@ fun ObservePitchRollAngles(
                     override fun onSensorChanged(event: SensorEvent) {
                         if (event.sensor.type != Sensor.TYPE_ROTATION_VECTOR) return
                         SensorManager.getRotationMatrixFromVector(rotationMatrix, event.values)
-                        SensorManager.getOrientation(rotationMatrix, orientationAngles)
-
-                        val rawPitch = (orientationAngles[1] * RADIANS_TO_DEGREES).toFloat()
-                        val rawRoll = (orientationAngles[2] * RADIANS_TO_DEGREES).toFloat()
+                        val (rawPitch, rawRoll) = computeUprightCameraPitchRoll(rotationMatrix)
                         val (smoothedPitch, smoothedRoll) = smoothPitchRollDegrees(
                             rawPitchDegrees = rawPitch,
                             rawRollDegrees = rawRoll,
@@ -101,7 +128,7 @@ fun ObservePitchRollAngles(
                         isRegistered = sensorManager.registerListener(
                             listener,
                             rotationSensor,
-                            SensorManager.SENSOR_DELAY_UI
+                            SensorManager.SENSOR_DELAY_GAME
                         )
                         if (!isRegistered) {
                             currentCallback(0f, 0f, false)

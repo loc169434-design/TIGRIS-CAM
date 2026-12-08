@@ -4,8 +4,10 @@ import android.content.Context
 import android.graphics.Bitmap
 import com.loctandev.tigriscam.BuildConfig
 import com.loctandev.tigriscam.ai.AutoShutterMode
+import com.loctandev.tigriscam.ai.DeepSceneDirector
 import com.loctandev.tigriscam.ai.DirectorFrameOutput
 import com.loctandev.tigriscam.ai.OnDeviceDirectorEngine
+import com.loctandev.tigriscam.ai.RemoteDirectorAnalyzer
 import com.loctandev.tigriscam.camera.DefaultTigrisCameraController
 import com.loctandev.tigriscam.camera.TigrisCameraController
 import com.loctandev.tigriscam.data.filter.DefaultFilterRepository
@@ -28,6 +30,7 @@ interface TigrisContainer {
     val filterRepository: FilterRepository
     val poseTemplateRepository: PoseTemplateRepository
     val filterThumbnailRenderer: FilterThumbnailRenderer
+    val deepSceneDirector: DeepSceneDirector
 
     fun createCameraController(): TigrisCameraController
 
@@ -46,6 +49,10 @@ class DefaultDirectorCoordinator(private val engine: OnDeviceDirectorEngine) : D
 
     override fun setSelectedPoseId(poseId: String?) {
         engine.setSelectedPoseId(poseId)
+    }
+
+    override fun setPreferredSubjectGroupCode(groupCode: Int?) {
+        engine.setPreferredSubjectGroupCode(groupCode)
     }
 
     override fun analyzeFrame(
@@ -93,6 +100,10 @@ class DefaultTigrisContainer(context: Context) : TigrisContainer {
 
     override val filterThumbnailRenderer: FilterThumbnailRenderer by lazy {
         FilterThumbnailRenderer()
+    }
+
+    override val deepSceneDirector: DeepSceneDirector by lazy {
+        RemoteDirectorAnalyzer(baseUrl = filterVaultBaseUrl)
     }
 
     override fun createCameraController(): TigrisCameraController =

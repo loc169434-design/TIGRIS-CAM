@@ -76,6 +76,7 @@ DAYTIME_OUTDOOR_SCENES = {
     "park_foliage",
     "waterfront_beach",
     "open_plaza",
+    "tree_pole_pillar",
 }
 
 EXCLUDED_TITLE_OR_TAG_SUBSTRINGS: tuple[str, ...] = (
@@ -453,6 +454,16 @@ OPENVERSE_SCENE_QUERIES: dict[str, tuple[str, ...]] = {
         "nguyen hue walking street",
         "ba dinh square hanoi",
     ),
+    "tree_pole_pillar": (
+        "vietnam utility pole street",
+        "hanoi electric wires pole",
+        "saigon street pole",
+        "vietnam tree trunk park",
+        "hanoi street trees sidewalk",
+        "da lat pine tree",
+        "vietnam temple pillar column",
+        "hoi an lantern pole street",
+    ),
 }
 
 # Crisp implicit-AND Wikimedia Commons queries (zero unparenthesized OR ambiguity) + strict Vietnam post-filter.
@@ -568,11 +579,24 @@ COMMONS_VN_SCENE_QUERIES: dict[str, tuple[str, ...]] = {
         '"Ba Dinh" Hanoi',
         '"Da Lat" square',
     ),
+    "tree_pole_pillar": (
+        "Hanoi utility pole",
+        "Saigon utility pole",
+        "Vietnam electric pole",
+        "Vietnam street lamp",
+        "Hanoi tree trunk",
+        "Vietnam banyan tree",
+        '"Da Lat" pine tree',
+        "Hue pillar column Vietnam",
+        "Hanoi sidewalk tree",
+        "Saigon street wires pole",
+    ),
 }
 
 # Keyword routing for GPS-geotagged Commons photos so each GPS photo lands in a matching scene.
 GPS_SCENE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("night_city", re.compile(r"\b(night|neon|lantern|illuminat|evening|dusk)\b")),
+    ("tree_pole_pillar", re.compile(r"\b(pole|utility pole|lamp post|lamppost|streetlight|pillar|column|tree trunk|banyan|pine tree)\b")),
     ("cafe_table", re.compile(r"\b(cafe|coffee|coffeehouse|caphe|ca phe|tea house|bistro|bakery)\b")),
     ("stairs_steps", re.compile(r"\b(stair|stairs|staircase|stairway|steps)\b")),
     ("ledge_bench", re.compile(r"\b(bench|benches|veranda|gazebo|pavilion|patio)\b")),

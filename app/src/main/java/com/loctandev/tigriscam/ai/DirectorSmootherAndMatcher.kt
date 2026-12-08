@@ -23,7 +23,8 @@ data class SmoothedDirectorHeads(
     val deltaPitchDeg: Float,
     val deltaRollDeg: Float,
     val deltaZoomLog2: Float,
-    val anchor: NormalizedAnchor
+    val anchor: NormalizedAnchor,
+    val anchorHeatmap: FloatArray? = null
 )
 
 /**
@@ -34,14 +35,27 @@ class DirectorTemporalSmoother(
     private val hysteresisMs: Long = DEFAULT_HYSTERESIS_MS
 ) {
     private var isInitialized = false
+    private var isHeatmapInitialized = false
     private val emaScene = FloatArray(DirectorTaxonomy.SCENE_CLASSES.size)
     private val emaShotScale = FloatArray(DirectorTaxonomy.SHOT_SCALE_CLASSES.size)
     private val emaPose = FloatArray(DirectorTaxonomy.POSE_CLASSES.size)
     private val emaFilter = FloatArray(DirectorTaxonomy.FILTER_CLASSES.size)
     private val emaCameraReg = FloatArray(CAMERA_REG_SIZE)
+    private val emaHeatmap = FloatArray(HEATMAP_SIZE)
 
     private var lockedTop3Indices: List<Int> = emptyList()
     private var pendingSwitchStartMs: Long? = null
+    private var sceneCutBoostPending: Boolean = false
+
+    /**
+     * Signals that the camera panned to a new scene so the next [update] snaps immediately
+     * (`alpha = 0.86f`) and bypasses Top-3 pose hysteresis lag.
+     */
+    fun notifySceneCut() {
+        sceneCutBoostPending = true
+        lockedTop3Indices = emptyList()
+        pendingSwitchStartMs = null
+    }
 
     init {
         require(alpha in 0f..1f && alpha > 0f) { "alpha must be in (0, 1], got $alpha" }
@@ -55,7 +69,8 @@ class DirectorTemporalSmoother(
         rawPoseLogits: FloatArray,
         rawFilterLogits: FloatArray,
         rawCameraReg: FloatArray,
-        timestampMs: Long
+        timestampMs: Long,
+        rawAnchorHeatmap: FloatArray? = null
     ): SmoothedDirectorHeads {
         require(rawSceneLogits.size == emaScene.size) { "Expected ${emaScene.size} scene logits" }
         require(rawShotScaleLogits.size == emaShotScale.size) {
@@ -69,12 +84,28 @@ class DirectorTemporalSmoother(
             "Expected ${emaCameraReg.size} camera reg"
         }
 
-        applyEma(rawSceneLogits, emaScene, isInitialized)
-        applyEma(rawShotScaleLogits, emaShotScale, isInitialized)
-        applyEma(rawPoseLogits, emaPose, isInitialized)
-        applyEma(rawFilterLogits, emaFilter, isInitialized)
-        applyEma(rawCameraReg, emaCameraReg, isInitialized)
+        val effectiveAlpha = if (sceneCutBoostPending) {
+            SCENE_CUT_BOOST_ALPHA
+        } else {
+            alpha
+        }
+        sceneCutBoostPending = false
+
+        applyEma(rawSceneLogits, emaScene, isInitialized, effectiveAlpha)
+        applyEma(rawShotScaleLogits, emaShotScale, isInitialized, effectiveAlpha)
+        applyEma(rawPoseLogits, emaPose, isInitialized, effectiveAlpha)
+        applyEma(rawFilterLogits, emaFilter, isInitialized, effectiveAlpha)
+        applyEma(rawCameraReg, emaCameraReg, isInitialized, effectiveAlpha)
         isInitialized = true
+
+        val smoothedHeatmap =
+            if (rawAnchorHeatmap != null && rawAnchorHeatmap.size == HEATMAP_SIZE) {
+                applyEma(rawAnchorHeatmap, emaHeatmap, isHeatmapInitialized, effectiveAlpha)
+                isHeatmapInitialized = true
+                emaHeatmap.copyOf()
+            } else {
+                null
+            }
 
         val sceneProbs = softmax(emaScene)
         val shotScaleProbs = softmax(emaShotScale)
@@ -103,20 +134,24 @@ class DirectorTemporalSmoother(
                     cx = emaCameraReg[3].coerceIn(0f, 1f),
                     cy = emaCameraReg[4].coerceIn(0f, 1f),
                     h = emaCameraReg[5].coerceIn(0f, 1f)
-                )
+                ),
+            anchorHeatmap = smoothedHeatmap
         )
     }
 
     /** Clears EMA history and pose hysteresis state. */
     fun reset() {
         isInitialized = false
+        isHeatmapInitialized = false
         emaScene.fill(0f)
         emaShotScale.fill(0f)
         emaPose.fill(0f)
         emaFilter.fill(0f)
         emaCameraReg.fill(0f)
+        emaHeatmap.fill(0f)
         lockedTop3Indices = emptyList()
         pendingSwitchStartMs = null
+        sceneCutBoostPending = false
     }
 
     private fun updatePoseHysteresis(candidateTop3: List<Int>, timestampMs: Long): List<Int> {
@@ -141,22 +176,29 @@ class DirectorTemporalSmoother(
         return lockedTop3Indices
     }
 
-    private fun applyEma(source: FloatArray, target: FloatArray, initialized: Boolean) {
+    private fun applyEma(
+        source: FloatArray,
+        target: FloatArray,
+        initialized: Boolean,
+        stepAlpha: Float = alpha
+    ) {
         if (!initialized) {
             source.copyInto(target)
             return
         }
-        val oneMinusAlpha = 1f - alpha
+        val oneMinusAlpha = 1f - stepAlpha
         for (i in target.indices) {
-            target[i] = alpha * source[i] + oneMinusAlpha * target[i]
+            target[i] = stepAlpha * source[i] + oneMinusAlpha * target[i]
         }
     }
 
     companion object {
         const val DEFAULT_EMA_ALPHA = 0.25f
+        const val SCENE_CUT_BOOST_ALPHA = 0.86f
         const val DEFAULT_HYSTERESIS_MS = 1200L
         const val TOP_POSE_COUNT = 3
         private const val CAMERA_REG_SIZE = 6
+        private const val HEATMAP_SIZE = 49
 
         fun softmax(logits: FloatArray): List<Float> {
             if (logits.isEmpty()) return emptyList()
@@ -248,15 +290,46 @@ object PoseMatchScorer {
         val normDet = normalizePoints(detPoints)
         val normTpl = normalizePoints(tplPoints)
 
-        var sqErrSum = 0f
+        var sqErrDirect = 0f
         for (i in commonKeys.indices) {
             val dx = normDet[i].x - normTpl[i].x
             val dy = normDet[i].y - normTpl[i].y
-            sqErrSum += dx * dx + dy * dy
+            sqErrDirect += dx * dx + dy * dy
         }
-        val rmsError = sqrt(sqErrSum / commonKeys.size)
+        val rmsDirect = sqrt(sqErrDirect / commonKeys.size)
+
+        // Mirror-invariant evaluation so left/right mirrored pole/tree poses score identically
+        val mirrorCommonKeys =
+            template.keys.filter { key -> mirrorJointName(key) in detectedJoints }
+        val rmsBest =
+            if (mirrorCommonKeys.size >= minRequired) {
+                val mirrorDetPoints =
+                    mirrorCommonKeys.map { key ->
+                        val pt = detectedJoints.getValue(mirrorJointName(key))
+                        CanonicalJointPoint(x = 1f - pt.x, y = pt.y)
+                    }
+                val mirrorTplPoints = mirrorCommonKeys.map { template.getValue(it) }
+                val normMirrorDet = normalizePoints(mirrorDetPoints)
+                val normMirrorTpl = normalizePoints(mirrorTplPoints)
+                var sqErrMirror = 0f
+                for (i in mirrorCommonKeys.indices) {
+                    val dx = normMirrorDet[i].x - normMirrorTpl[i].x
+                    val dy = normMirrorDet[i].y - normMirrorTpl[i].y
+                    sqErrMirror += dx * dx + dy * dy
+                }
+                min(rmsDirect, sqrt(sqErrMirror / mirrorCommonKeys.size))
+            } else {
+                rmsDirect
+            }
+
         val sigmaSq2 = 2f * POSE_MATCH_SIGMA * POSE_MATCH_SIGMA
-        return exp(-(rmsError * rmsError) / sigmaSq2).coerceIn(0f, 1f)
+        return exp(-(rmsBest * rmsBest) / sigmaSq2).coerceIn(0f, 1f)
+    }
+
+    private fun mirrorJointName(jointName: String): String = when {
+        jointName.startsWith("l_") -> "r_" + jointName.removePrefix("l_")
+        jointName.startsWith("r_") -> "l_" + jointName.removePrefix("r_")
+        else -> jointName
     }
 
     /**

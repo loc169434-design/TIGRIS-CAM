@@ -15,6 +15,7 @@ from torch.utils.data import DataLoader
 
 from common.timing import ensure_ssl_certs
 from models.tigris_director_net import (
+    ANCHOR_HEATMAP_DIM,
     DEFAULT_BACKBONE,
     FILTER_CLASSES,
     IMAGENET_MEAN,
@@ -124,6 +125,7 @@ class NaiveBaseline:
             "pose_logits": pose_logits,
             "filter_logits": filter_logits,
             "camera_reg": camera_reg,
+            "anchor_heatmap": np.full((n_samples, ANCHOR_HEATMAP_DIM), -2.0, dtype=np.float32),
         }
 
 
@@ -276,4 +278,5 @@ class LinearProbeBaseline:
             "pose_logits": pose_logits,
             "filter_logits": self.filter_probe.predict_logits(scaled_features),
             "camera_reg": camera_reg,
+            "anchor_heatmap": np.full((n_samples, ANCHOR_HEATMAP_DIM), -2.0, dtype=np.float32),
         }

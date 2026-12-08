@@ -11,7 +11,9 @@ import com.loctandev.tigriscam.camera.CameraFlashMode
 import com.loctandev.tigriscam.camera.CameraLensFacing
 import com.loctandev.tigriscam.camera.CameraZoomPreset
 import com.loctandev.tigriscam.data.filter.FilterPack
+import com.loctandev.tigriscam.data.pose.PoseCategory
 import com.loctandev.tigriscam.data.pose.PoseTemplate
+import com.loctandev.tigriscam.ui.component.SceneSpotterHint
 import com.loctandev.tigriscam.ui.theme.AtelierThemeConfig
 
 const val DEFAULT_FILTER_PACK_ID = "original"
@@ -53,11 +55,21 @@ data class CameraUiState(
     val poseTemplates: List<PoseTemplate> = emptyList(),
     val orderedPoseTemplates: List<PoseTemplate> = emptyList(),
     val aiRecommendedPoseIds: Set<String> = emptySet(),
+    val selectedPoseCategory: PoseCategory? = null,
     val selectedPoseId: String? = null,
     val selectedPoseOutline: ImageBitmap? = null,
     val poseThumbnails: Map<String, ImageBitmap> = emptyMap(),
     val poseAnchor: NormalizedAnchor = NormalizedAnchor(),
     val isPoseMatched: Boolean = false,
+    val isPoseMirrored: Boolean = false,
+    val posePerspectiveTiltXDeg: Float = 0.0f,
+    val posePerspectiveRollZDeg: Float = 0.0f,
+    val sceneSpotterHint: SceneSpotterHint? = null,
+    val isAiAutoDirectorEnabled: Boolean = false,
+    val isPoseManuallyLocked: Boolean = false,
+    val isCameraAngleMatched: Boolean = false,
+    val cameraAngleBadgeVi: String? = null,
+    val aiTargetZoomRatio: Float? = null,
     val packs: List<FilterPack> = emptyList(),
     val selectedPackId: String = DEFAULT_FILTER_PACK_ID,
     val aiRecommendedFilterId: String? = null,
@@ -85,6 +97,7 @@ data class CameraUiState(
     val foldPosture: CameraFoldPosture = CameraFoldPosture.FLAT,
     val isThemeStudioOpen: Boolean = false,
     val isAiDebugOpen: Boolean = false,
+    val isAiSceneAnalyzing: Boolean = false,
     val directorOutput: DirectorFrameOutput? = null,
     val lastSavedPhotoName: String? = null,
     val lastSavedPhotoUri: String? = null,
@@ -112,6 +125,14 @@ sealed interface CameraIntent {
     data class SelectBottomMode(val mode: CameraBottomMode) : CameraIntent
 
     data class SelectPose(val poseId: String?) : CameraIntent
+
+    data class SelectPoseCategory(val category: PoseCategory?) : CameraIntent
+
+    data object ApplySceneSpotterHint : CameraIntent
+
+    data object ToggleAiAutoDirector : CameraIntent
+
+    data object RequestAiSceneDirector : CameraIntent
 
     data class SelectFilter(val packId: String) : CameraIntent
 

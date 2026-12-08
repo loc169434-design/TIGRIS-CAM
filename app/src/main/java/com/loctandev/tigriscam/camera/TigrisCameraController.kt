@@ -120,9 +120,9 @@ object CameraControlMath {
  * Pure-JVM helpers for throttling, RGBA plane stride packing, and upright 224x224 sizing.
  */
 object FrameAnalysisMath {
-    const val ANALYSIS_TARGET_RESOLUTION = 320
+    const val ANALYSIS_TARGET_RESOLUTION = 384
     const val MODEL_INPUT_SIZE = 224
-    const val MIN_ANALYSIS_INTERVAL_MS = 90L
+    const val MIN_ANALYSIS_INTERVAL_MS = 55L
     const val RGBA_BYTES_PER_PIXEL = 4
 
     data class UprightDimensions(val width: Int, val height: Int)
@@ -174,6 +174,10 @@ object FrameAnalysisMath {
         }
         val normalized = normalizeRotationDegrees(rotationDegrees)
         val upright = computeUprightDimensions(srcWidth, srcHeight, normalized)
+        val uniformCropScale = maxOf(
+            targetWidth.toFloat() / upright.width.toFloat(),
+            targetHeight.toFloat() / upright.height.toFloat()
+        )
         return RotationScaleSpec(
             srcWidth = srcWidth,
             srcHeight = srcHeight,
@@ -182,8 +186,8 @@ object FrameAnalysisMath {
             uprightHeight = upright.height,
             targetWidth = targetWidth,
             targetHeight = targetHeight,
-            scaleX = targetWidth.toFloat() / upright.width.toFloat(),
-            scaleY = targetHeight.toFloat() / upright.height.toFloat()
+            scaleX = uniformCropScale,
+            scaleY = uniformCropScale
         )
     }
 

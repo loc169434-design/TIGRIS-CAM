@@ -70,7 +70,34 @@ private val FILM_SUFFIXES = listOf(
 private val EXACT_VIETNAMESE_OVERRIDES = mapOf(
     "Ngồi thả chân" to "Thả chân",
     "Ngồi bậc thềm" to "Bậc thềm",
-    "Nhóm ngồi bàn" to "Nhóm bàn"
+    "Nhóm ngồi bàn" to "Nhóm bàn",
+    "Tựa gốc cây / cột" to "Tựa gốc cây",
+    "Tựa cột / gốc cây" to "Tựa cột phố",
+    "Sải bước góc thấp" to "Sải góc thấp",
+    "Bước dài góc thấp" to "Nam góc thấp",
+    "Vươn tay chiều sâu" to "Vươn tay POV",
+    "Ngước nhìn góc cao" to "Góc cao Y2K",
+    "Tựa tường chiều sâu" to "Tựa tường",
+    "Nắm tay dẫn lối" to "Đôi dẫn lối",
+    "Tựa khung cửa" to "Tựa cửa quán",
+    "Đọc sách cafe" to "Đọc sách",
+    "Chống tay cửa sổ" to "Bên cửa sổ",
+    "Bước qua đường" to "Qua vạch phố",
+    "Nam qua đường" to "Nam qua phố",
+    "Dáng OOTD phố" to "OOTD phố",
+    "Khoác áo qua vai" to "Áo vắt vai",
+    "Tựa tường bắt chéo" to "Chéo chân",
+    "Khoanh tay nam" to "Khoanh tay",
+    "Chân dung bên hoa" to "Cận bên hoa",
+    "Ngồi bậc ôm gối" to "Ngồi bậc cao",
+    "Đón gió tầng cao" to "Đón gió",
+    "Nam sân thượng" to "Nam tầng cao",
+    "Giữ vành mũ gió" to "Giữ nón gió",
+    "Ngồi ghế duỗi chân" to "Ghế duỗi chân",
+    "Nam ngồi xổm cool" to "Ngồi street",
+    "Chụp gương OOTD" to "Gương OOTD",
+    "Nam chụp gương" to "Nam soi gương",
+    "Nhóm đội hình V" to "Nhóm chữ V"
 )
 
 /**

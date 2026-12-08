@@ -15,7 +15,9 @@ from torch.utils.data import Dataset
 
 from common.paths import resolve_ml_dir
 from models.tigris_director_net import (
+    ANCHOR_HEATMAP_DIM,
     FILTER_CLASSES,
+    HEATMAP_GRID,
     POSE_CLASSES,
     SCENE_CLASSES,
     SHOT_SCALE_CLASSES,
@@ -197,6 +199,27 @@ def decode_rgb_tensor(image_path: Path, image_size: tuple[int, int] = IMAGE_SIZE
     return torch.from_numpy(np.ascontiguousarray(chw))
 
 
+def build_gaussian_heatmap_7x7(
+    cx: float,
+    cy: float,
+    sigma_cells: float = 0.85,
+) -> torch.Tensor:
+    """Create a flattened `[49]` (`7x7`) 2D Gaussian spatial target in `[0, 1]` centered at `(cx, cy)`."""
+    gx = float(np.clip(cx, 0.0, 1.0)) * HEATMAP_GRID - 0.5
+    gy = float(np.clip(cy, 0.0, 1.0)) * HEATMAP_GRID - 0.5
+    inv_2sig2 = 1.0 / (2.0 * sigma_cells * sigma_cells)
+    vals = np.empty((HEATMAP_GRID, HEATMAP_GRID), dtype=np.float32)
+    for r in range(HEATMAP_GRID):
+        dy2 = (r - gy) ** 2
+        for c in range(HEATMAP_GRID):
+            dx2 = (c - gx) ** 2
+            vals[r, c] = np.exp(-(dx2 + dy2) * inv_2sig2)
+    peak = float(np.max(vals))
+    if peak > 1e-6:
+        vals /= peak
+    return torch.from_numpy(vals.reshape(ANCHOR_HEATMAP_DIM))
+
+
 class DirectorDataset(Dataset[dict[str, Any]]):
     """PyTorch Dataset reading TigrisDirectorNet manifest rows and decoding RGB tensors."""
 
@@ -227,6 +250,15 @@ class DirectorDataset(Dataset[dict[str, Any]]):
         telemetry = torch.tensor(record["telemetry"], dtype=torch.float32)
         pose_multi_hot = torch.tensor(record["pose_multi_hot"], dtype=torch.float32)
         camera_reg_target = torch.tensor(record["camera_reg_target"], dtype=torch.float32)
+        cx_t = float(record["camera_reg_target"][3])
+        cy_t = float(record["camera_reg_target"][4])
+        heatmap_target = build_gaussian_heatmap_7x7(cx_t, cy_t)
+
+        # Mask out fake synthetic center anchors from empty scenes (`is_inpainted == False` on non-user_local)
+        if "is_inpainted" in record:
+            has_real_anchor = bool(record.get("is_inpainted")) or str(record.get("source_dataset")) == "user_local"
+        else:
+            has_real_anchor = True
 
         return {
             "sample_id": str(record["sample_id"]),
@@ -238,4 +270,6 @@ class DirectorDataset(Dataset[dict[str, Any]]):
             "primary_pose_index": torch.tensor(int(record["primary_pose_index"]), dtype=torch.long),
             "filter_index": torch.tensor(int(record["filter_index"]), dtype=torch.long),
             "camera_reg_target": camera_reg_target,
+            "anchor_heatmap_target": heatmap_target,
+            "real_anchor_mask": torch.tensor(1.0 if has_real_anchor else 0.0, dtype=torch.float32),
         }

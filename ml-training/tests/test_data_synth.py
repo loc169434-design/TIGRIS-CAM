@@ -31,17 +31,19 @@ build_training_set = build_mod.build_training_set
 
 def test_scene_mappings_and_pose_targets() -> None:
     taxonomy = load_taxonomy()
-    assert len(taxonomy.scene_classes) == 12
-    assert len(taxonomy.poses) == 18
+    assert len(taxonomy.scene_classes) == 20
+    assert len(taxonomy.poses) == 56
 
     assert map_sun397_label_to_scene("coffee shop", luma=0.65) == "cafe_table"
     assert map_sun397_label_to_scene("street", luma=0.65) == "street_walkway"
     assert map_sun397_label_to_scene("street", luma=0.18) == "night_city"
+    assert map_sun397_label_to_scene("phone booth", luma=0.60) == "tree_pole_pillar"
     assert map_sun397_label_to_scene("anechoic chamber", luma=0.50) is None
 
     assert map_coco_objects_to_scene([0, 56, 60], luma=0.55) == "cafe_table"
     assert map_coco_objects_to_scene([0, 13], luma=0.55) == "ledge_bench"
     assert map_coco_objects_to_scene([0, 8], luma=0.65) == "waterfront_beach"
+    assert map_coco_objects_to_scene([0, 10], luma=0.65) == "tree_pole_pillar"
     assert map_coco_objects_to_scene([0, 2, 9], luma=0.15) == "night_city"
 
     rng = np.random.default_rng(123)
@@ -49,9 +51,9 @@ def test_scene_mappings_and_pose_targets() -> None:
         for group in taxonomy.subject_groups:
             for scale in taxonomy.shot_scale_names:
                 multi_hot, primary_idx = compute_pose_targets(taxonomy, scene, group, scale, rng)
-                assert len(multi_hot) == 18
+                assert len(multi_hot) == 56
                 assert sum(multi_hot) >= 1.0
-                assert 0 <= primary_idx < 18
+                assert 0 <= primary_idx < 56
                 assert multi_hot[primary_idx] == 1.0
 
 
@@ -210,7 +212,7 @@ def test_build_training_set_end_to_end_and_anti_leakage(tmp_path: Path) -> None:
         for row in lines:
             assert required_keys.issubset(row.keys())
             assert row["split"] == split_name
-            assert len(row["pose_multi_hot"]) == 18
+            assert len(row["pose_multi_hot"]) == len(taxonomy.poses)
             assert len(row["telemetry"]) == 7
             assert len(row["camera_reg_target"]) == 6
             assert all(0.0 < v < 1.0 for v in row["camera_reg_target"][3:])

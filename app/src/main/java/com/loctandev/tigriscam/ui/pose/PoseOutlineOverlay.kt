@@ -21,6 +21,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
@@ -28,8 +30,8 @@ import androidx.compose.ui.unit.dp
 import com.loctandev.tigriscam.ui.theme.AtelierTheme
 import kotlin.math.roundToInt
 
-private const val CROSSFADE_DURATION_MS = 200
-private const val ANCHOR_ANIMATION_DURATION_MS = 180
+private const val CROSSFADE_DURATION_MS = 110
+private const val ANCHOR_ANIMATION_DURATION_MS = 95
 internal const val POSE_MIN_HEIGHT_FRACTION = 0.36f
 internal const val POSE_MAX_HEIGHT_FRACTION = 0.64f
 internal const val POSE_MIN_ANCHOR_CY = 0.42f
@@ -134,13 +136,18 @@ fun PoseOutlineOverlay(
     heightFraction: Float = 0.54f,
     anchorCx: Float = 0.5f,
     anchorCy: Float = 0.50f,
-    isMatched: Boolean = false
+    isMatched: Boolean = false,
+    mirrorHorizontally: Boolean = false,
+    perspectiveTiltXDeg: Float = 0f,
+    perspectiveRollZDeg: Float = 0f
 ) {
     val palette = AtelierTheme.palette
     val clampedTargetHeight =
         heightFraction.coerceIn(POSE_MIN_HEIGHT_FRACTION, POSE_MAX_HEIGHT_FRACTION)
     val clampedTargetCx = anchorCx.coerceIn(POSE_MIN_ANCHOR_CX, POSE_MAX_ANCHOR_CX)
     val clampedTargetCy = anchorCy.coerceIn(POSE_MIN_ANCHOR_CY, POSE_MAX_ANCHOR_CY)
+    val clampedTiltX = perspectiveTiltXDeg.coerceIn(-10f, 10f)
+    val clampedRollZ = perspectiveRollZDeg.coerceIn(-10f, 10f)
 
     val animatedHeightFraction by animateFloatAsState(
         targetValue = clampedTargetHeight,
@@ -156,6 +163,16 @@ fun PoseOutlineOverlay(
         targetValue = clampedTargetCy,
         animationSpec = tween(durationMillis = ANCHOR_ANIMATION_DURATION_MS),
         label = "pose_outline_anchor_cy"
+    )
+    val animatedTiltX by animateFloatAsState(
+        targetValue = clampedTiltX,
+        animationSpec = tween(durationMillis = 120),
+        label = "pose_outline_tilt_x"
+    )
+    val animatedRollZ by animateFloatAsState(
+        targetValue = clampedRollZ,
+        animationSpec = tween(durationMillis = 120),
+        label = "pose_outline_roll_z"
     )
 
     val outlineTint = if (isMatched) {
@@ -215,18 +232,25 @@ fun PoseOutlineOverlay(
                         val frameBottom = (bounds.topPx + bounds.heightPx + padPx)
                             .coerceAtMost(size.height - 8.dp.toPx())
 
-                        drawOpticalCornerBrackets(
-                            left = frameLeft,
-                            top = frameTop,
-                            right = frameRight,
-                            bottom = frameBottom,
-                            color = bracketColor,
-                            armLengthPx = BRACKET_ARM_LENGTH.toPx(),
-                            cornerRadiusPx = BRACKET_CORNER_RADIUS.toPx(),
-                            strokeWidthPx = BRACKET_STROKE_WIDTH.toPx()
+                        val pivot = androidx.compose.ui.geometry.Offset(
+                            x = (frameLeft + frameRight) * 0.5f,
+                            y = (frameTop + frameBottom) * 0.5f
                         )
+                        rotate(degrees = animatedRollZ, pivot = pivot) {
+                            drawOpticalCornerBrackets(
+                                left = frameLeft,
+                                top = frameTop,
+                                right = frameRight,
+                                bottom = frameBottom,
+                                color = bracketColor,
+                                armLengthPx = BRACKET_ARM_LENGTH.toPx(),
+                                cornerRadiusPx = BRACKET_CORNER_RADIUS.toPx(),
+                                strokeWidthPx = BRACKET_STROKE_WIDTH.toPx()
+                            )
+                        }
                     }
 
+                    val mirrorScaleX = if (mirrorHorizontally) -1f else 1f
                     Image(
                         bitmap = targetOutline,
                         contentDescription = null,
@@ -237,7 +261,13 @@ fun PoseOutlineOverlay(
                                     y = baseOffset.y + shadowOffsetPx
                                 )
                             }
-                            .size(width = drawWidthDp, height = drawHeightDp),
+                            .size(width = drawWidthDp, height = drawHeightDp)
+                            .graphicsLayer {
+                                scaleX = mirrorScaleX
+                                rotationX = animatedTiltX
+                                rotationZ = animatedRollZ
+                                cameraDistance = 14f * this.density
+                            },
                         contentScale = ContentScale.Fit,
                         colorFilter = ColorFilter.tint(Color.Black.copy(alpha = SHADOW_ALPHA))
                     )
@@ -247,7 +277,13 @@ fun PoseOutlineOverlay(
                         contentDescription = null,
                         modifier = Modifier
                             .offset { baseOffset }
-                            .size(width = drawWidthDp, height = drawHeightDp),
+                            .size(width = drawWidthDp, height = drawHeightDp)
+                            .graphicsLayer {
+                                scaleX = mirrorScaleX
+                                rotationX = animatedTiltX
+                                rotationZ = animatedRollZ
+                                cameraDistance = 14f * this.density
+                            },
                         contentScale = ContentScale.Fit,
                         colorFilter = ColorFilter.tint(outlineTint)
                     )

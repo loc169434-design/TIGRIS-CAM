@@ -36,7 +36,7 @@ from export.export_models import (
     export_release_bundle,
     verify_tflite_header,
 )
-from models.tigris_director_net import OUTPUT_NAMES, TigrisDirectorNet
+from models.tigris_director_net import OUTPUT_NAMES, POSE_CLASSES, TigrisDirectorNet
 from tests.test_local_ingest import _render_sharp_pattern_frame
 from train.train_mps import (
     BEST_CHECKPOINT_FILENAME,
@@ -142,7 +142,7 @@ def test_portable_v3_npz_exists_roundtrip_and_warmstarts_small_user_local_datase
                     "shot_scale": "HALF_BODY",
                     "subject_group_code": 0,
                     "subject_group": "HER",
-                    "pose_multi_hot": [0.0] * 8 + [1.0] + [0.0] * 9,
+                    "pose_multi_hot": [0.0] * 8 + [1.0] + [0.0] * (len(POSE_CLASSES) - 9),
                     "primary_pose_index": 8,
                     "filter_index": 1,
                     "telemetry": [0.0, 1.0, 0.0, 1.0, 0.0, 0.0, 0.5],
@@ -186,7 +186,7 @@ def test_curated_aesthetic_inverse_warping_and_require_person(
         cv2.imwrite(str(cafe_dir / f"empty_broll_{idx}.jpg"), _render_sharp_pattern_frame(idx + 10))
 
     gold_pose_idx = 8  # `her_cafe_chin_rest`
-    gold_multi_hot = [0.0] * 18
+    gold_multi_hot = [0.0] * len(POSE_CLASSES)
     gold_multi_hot[gold_pose_idx] = 1.0
     gold_multi_hot[9] = 1.0
 
@@ -226,7 +226,7 @@ def test_curated_aesthetic_inverse_warping_and_require_person(
             "subject_group": "HER",
             "shot_scale": "FULL_BODY",
             "anchor": (0.50, 0.54, 0.62),
-            "pose_multi_hot": [1.0] + [0.0] * 17,
+            "pose_multi_hot": [1.0] + [0.0] * (len(POSE_CLASSES) - 1),
             "primary_pose_index": 0,
         }
 

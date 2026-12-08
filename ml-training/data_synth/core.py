@@ -207,6 +207,13 @@ SUN397_LABEL_TO_SCENE: dict[str, str] = {
     "stadium football": "open_plaza",
     "track outdoor": "open_plaza",
     "bullring": "open_plaza",
+    # 12: tree_pole_pillar (vertical street poles, lamp posts, tree trunks, columns)
+    "phone booth": "tree_pole_pillar",
+    "lighthouse": "tree_pole_pillar",
+    "tower": "tree_pole_pillar",
+    "water tower": "tree_pole_pillar",
+    "wind_mill": "tree_pole_pillar",
+    "obelisk": "tree_pole_pillar",
 }
 
 DARK_URBAN_SCENES = {
@@ -311,6 +318,9 @@ def map_coco_objects_to_scene(
         return "ledge_bench"
     if 8 in cat_set or 37 in cat_set:  # boat / surfboard
         return "waterfront_beach"
+    # Vertical roadside props: traffic light (10), fire hydrant (11), stop sign (12), parking meter (14)
+    if bool(cat_set & {10, 11, 12, 14}) and luma >= 0.30:
+        return "tree_pole_pillar"
     if luma < 0.30 and bool(cat_set & {1, 2, 3, 5, 9, 11, 12, 40, 41}):
         return "night_city"
     if bool(cat_set & {9, 11, 12, 2, 5, 3, 1}):  # street/traffic objects
@@ -613,8 +623,8 @@ def assign_filter_index(
     # 0: original, 1: tiger_gold_200, 2: obsidian_noir, 3: portra_velvet, 4: cinestill_800t, 5: fuji_classic_jade
     if scene_class == "night_city" or (luma < 0.34 and warmth < 0.02):
         return 4 if rng.random() < 0.80 else 2
-    if scene_class in {"park_foliage", "waterfront_beach"} or green_excess > 0.04:
-        return 5 if rng.random() < 0.72 else 1
+    if scene_class in {"park_foliage", "waterfront_beach", "tree_pole_pillar"} or green_excess > 0.04:
+        return 5 if rng.random() < 0.65 else 1
     if shot_scale == "PORTRAIT_CLOSEUP" and scene_class in {"cafe_table", "indoor_window"}:
         return 3 if rng.random() < 0.72 else 0
     if contrast > 0.25 and sat < 0.26 and scene_class in {"wall_facade", "corridor_arch", "stairs_steps"}:

@@ -54,8 +54,15 @@ class OnDeviceDirectorEngine internal constructor(
         sharedSelectionProvider = createSharedSelectionProvider(context.applicationContext)
     )
 
-    private val smoother = DirectorTemporalSmoother()
+    private val smoother = DirectorTemporalSmoother(
+        alpha = LIVE_EMA_ALPHA,
+        hysteresisMs = LIVE_HYSTERESIS_MS
+    )
     private val autoShutterStateMachine = AutoShutterStateMachine()
+    private val anchorTracker = AnchorMotionTracker()
+    private val previousSceneSignature = FloatArray(SCENE_SIG_CELLS * 3)
+    private val currentSceneSignature = FloatArray(SCENE_SIG_CELLS * 3)
+    private var hasPreviousSceneSignature = false
 
     private val _output = MutableStateFlow<DirectorFrameOutput?>(null)
     val output: StateFlow<DirectorFrameOutput?> = _output.asStateFlow()
@@ -81,6 +88,12 @@ class OnDeviceDirectorEngine internal constructor(
     @Volatile
     private var selectedPoseId: String? = null
 
+    @Volatile
+    private var preferredSubjectGroupCode: Int? = null
+
+    private val propScratchPixels =
+        IntArray(TigrisDirectorInterpreter.INPUT_WIDTH * TigrisDirectorInterpreter.INPUT_HEIGHT)
+
     init {
         runCatching {
             executor.execute {
@@ -96,7 +109,15 @@ class OnDeviceDirectorEngine internal constructor(
 
     /** Overrides the target pose ID used for [DirectorFrameOutput.poseMatchScore] evaluation. */
     fun setSelectedPoseId(poseId: String?) {
-        selectedPoseId = poseId
+        if (selectedPoseId != poseId) {
+            selectedPoseId = poseId
+            anchorTracker.reset()
+        }
+    }
+
+    /** Overrides the preferred subject group (`0 = HER, 1 = HIM, 2 = DUO, 3 = CREW`, or `null`). */
+    fun setPreferredSubjectGroupCode(groupCode: Int?) {
+        preferredSubjectGroupCode = groupCode?.coerceIn(0, 3)
     }
 
     /**
@@ -232,10 +253,40 @@ class OnDeviceDirectorEngine internal constructor(
 
         val totalStartNs = System.nanoTime()
 
+        val propDetection =
+            runCatching { VerticalPropAnalyzer.analyzeBitmap(bitmap224, propScratchPixels) }
+                .getOrDefault(VerticalPropDetection())
+        val isSceneCut = runCatching {
+            detectSceneCutFromPixels(
+                argbPixels = propScratchPixels,
+                width = bitmap224.width,
+                height = bitmap224.height
+            )
+        }.getOrDefault(false)
+        if (isSceneCut) {
+            smoother.notifySceneCut()
+            anchorTracker.reset()
+        }
+        val perspectiveGeometry =
+            runCatching {
+                PerspectiveGeometryAnalyzer.analyzeArgb(
+                    argbPixels = propScratchPixels,
+                    width = bitmap224.width,
+                    height = bitmap224.height
+                )
+            }.getOrDefault(PerspectiveGeometry())
+
+        val needFaceAndHand = autoShutterStateMachine.mode != AutoShutterMode.OFF
         val perception = visionAnalyzer?.let { analyzer ->
             val visionBitmap = bitmapCopier(bitmap224) ?: bitmap224
             try {
-                runCatching { analyzer.analyze(visionBitmap) }
+                runCatching {
+                    analyzer.analyze(
+                        bitmap = visionBitmap,
+                        requireFaceAndGesture = needFaceAndHand,
+                        forceObjectRefresh = isSceneCut
+                    )
+                }
                     .onFailure { error ->
                         runCatching { Log.w(TAG, "Vision perception failed", error) }
                     }
@@ -248,7 +299,11 @@ class OnDeviceDirectorEngine internal constructor(
                 }
             }
         } ?: MediaPipePerception()
-        val subjectGroupCode = DirectorTaxonomy.inferSubjectGroupCode(perception.personCount)
+        val subjectGroupCode =
+            DirectorTaxonomy.inferSubjectGroupCode(
+                personCount = perception.personCount,
+                preferredGroupCode = preferredSubjectGroupCode
+            )
         val shotScaleHint = DirectorShotScale.hintFromZoomRatio(zoomRatio)
 
         val rawOutput =
@@ -272,10 +327,41 @@ class OnDeviceDirectorEngine internal constructor(
                 rawPoseLogits = rawOutput.poseLogits,
                 rawFilterLogits = rawOutput.filterLogits,
                 rawCameraReg = rawOutput.cameraReg,
-                timestampMs = timestampMs
+                timestampMs = timestampMs,
+                rawAnchorHeatmap = rawOutput.anchorHeatmap
             )
 
-        val activePoseId = selectedPoseId ?: smoothed.topPoseIds.firstOrNull()
+        val topSceneIdx = smoothed.topSceneIndex
+        val topSceneId = DirectorTaxonomy.SCENE_CLASSES[topSceneIdx]
+        val topSceneScore = smoothed.sceneProbabilities[topSceneIdx]
+        val topShotScaleIdx = smoothed.topShotScaleIndex
+        val topFilterIdx = smoothed.topFilterIndex
+
+        val spatialSolution =
+            SpatialAffordanceSolver.solve(
+                detectedObjects = perception.detectedObjects,
+                verticalProp = propDetection,
+                neuralAnchor = smoothed.anchor,
+                anchorHeatmap49 = smoothed.anchorHeatmap,
+                neuralTopPoseIds = smoothed.topPoseIds,
+                topSceneId = topSceneId,
+                topSceneScore = topSceneScore,
+                subjectGroupCode = subjectGroupCode,
+                zoomRatio = zoomRatio
+            )
+        val tracked =
+            anchorTracker.update(
+                argbPixels = propScratchPixels,
+                width = bitmap224.width,
+                height = bitmap224.height,
+                targetAnchor = spatialSolution.anchor,
+                affordanceKind = spatialSolution.affordanceKind,
+                referenceCx = spatialSolution.effectivePropCx ?: spatialSolution.anchor.cx
+            )
+        val resolvedTopPoseIds = spatialSolution.rankedPoseIds
+        val resolvedAnchor = tracked.anchor
+
+        val activePoseId = selectedPoseId ?: resolvedTopPoseIds.firstOrNull()
         val activeTemplate = activePoseId?.let { poseTemplates[it] }
         val poseMatchScore =
             if (activeTemplate != null) {
@@ -300,26 +386,23 @@ class OnDeviceDirectorEngine internal constructor(
         lastProcessedTimestampMs = timestampMs
 
         val totalLatencyMs = (System.nanoTime() - totalStartNs) / 1_000_000f
-        val topSceneIdx = smoothed.topSceneIndex
-        val topShotScaleIdx = smoothed.topShotScaleIndex
-        val topFilterIdx = smoothed.topFilterIndex
 
         _output.value =
             DirectorFrameOutput(
                 timestampMs = timestampMs,
-                topSceneId = DirectorTaxonomy.SCENE_CLASSES[topSceneIdx],
-                topSceneScore = smoothed.sceneProbabilities[topSceneIdx],
+                topSceneId = topSceneId,
+                topSceneScore = topSceneScore,
                 sceneScores = smoothed.sceneProbabilities,
                 shotScale = DirectorShotScale.fromIndex(topShotScaleIdx),
                 shotScaleScore = smoothed.shotScaleProbabilities[topShotScaleIdx],
-                topPoseIds = smoothed.topPoseIds,
+                topPoseIds = resolvedTopPoseIds,
                 topPoseScores = smoothed.topPoseScores,
                 recommendedFilterId = DirectorTaxonomy.FILTER_CLASSES[topFilterIdx],
                 recommendedFilterScore = smoothed.filterProbabilities[topFilterIdx],
                 deltaPitchDeg = smoothed.deltaPitchDeg,
                 deltaRollDeg = smoothed.deltaRollDeg,
                 deltaZoomLog2 = smoothed.deltaZoomLog2,
-                anchor = smoothed.anchor,
+                anchor = resolvedAnchor,
                 poseMatchScore = poseMatchScore,
                 perception = perception,
                 autoShutterStatus = autoShutterStatus,
@@ -327,13 +410,55 @@ class OnDeviceDirectorEngine internal constructor(
                 aiFps = aiFps,
                 isThrottled = isThrottled,
                 modelVersion = activeModelSelection.version,
-                modelSource = activeModelSelection.source
+                modelSource = activeModelSelection.source,
+                verticalPropCx = spatialSolution.effectivePropCx ?: propDetection.propCx,
+                verticalPropScore = propDetection.propScore,
+                clutterScore = propDetection.clutterScore,
+                affordanceKind = spatialSolution.affordanceKind,
+                obstacleCoverage = spatialSolution.obstacleCoverage,
+                primaryPropLabel = spatialSolution.primaryPropLabel,
+                isWorldLocked = tracked.isWorldLocked,
+                perspectiveGeometry = perspectiveGeometry,
+                isSceneCut = isSceneCut
             )
     }
 
+    private fun detectSceneCutFromPixels(argbPixels: IntArray, width: Int, height: Int): Boolean {
+        if (width < 8 || height < 8 || argbPixels.size < width * height) return false
+        var outIdx = 0
+        for (gy in 0 until SCENE_SIG_GRID) {
+            val sy = ((gy + 0.5f) * height / SCENE_SIG_GRID).toInt().coerceIn(0, height - 1)
+            val rowOff = sy * width
+            for (gx in 0 until SCENE_SIG_GRID) {
+                val sx = ((gx + 0.5f) * width / SCENE_SIG_GRID).toInt().coerceIn(0, width - 1)
+                val px = argbPixels[rowOff + sx]
+                currentSceneSignature[outIdx++] = ((px ushr 16) and 0xFF) / 255f
+                currentSceneSignature[outIdx++] = ((px ushr 8) and 0xFF) / 255f
+                currentSceneSignature[outIdx++] = (px and 0xFF) / 255f
+            }
+        }
+        if (!hasPreviousSceneSignature) {
+            currentSceneSignature.copyInto(previousSceneSignature)
+            hasPreviousSceneSignature = true
+            return false
+        }
+        var madSum = 0f
+        for (i in currentSceneSignature.indices) {
+            madSum += kotlin.math.abs(currentSceneSignature[i] - previousSceneSignature[i])
+        }
+        val meanDiff = madSum / currentSceneSignature.size.toFloat()
+        currentSceneSignature.copyInto(previousSceneSignature)
+        return meanDiff >= SCENE_CUT_DIFF_THRESHOLD
+    }
+
     companion object {
-        const val NORMAL_INTERVAL_MS = 95L
-        const val THROTTLED_INTERVAL_MS = 250L
+        const val NORMAL_INTERVAL_MS = 55L
+        const val THROTTLED_INTERVAL_MS = 180L
+        private const val LIVE_EMA_ALPHA = 0.48f
+        private const val LIVE_HYSTERESIS_MS = 220L
+        private const val SCENE_SIG_GRID = 8
+        private const val SCENE_SIG_CELLS = SCENE_SIG_GRID * SCENE_SIG_GRID
+        private const val SCENE_CUT_DIFF_THRESHOLD = 0.082f
         private const val TAG = "OnDeviceDirectorEngine"
         private const val TAXONOMY_ASSET_PATH = "ml/taxonomy_v1.json"
 

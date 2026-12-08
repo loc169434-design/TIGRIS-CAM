@@ -20,21 +20,21 @@ class FrameAnalysisMathTest {
     }
 
     @Test
-    fun shouldAnalyzeFrame_below90MsThreshold_returnsFalse() {
+    fun shouldAnalyzeFrame_below55MsThreshold_returnsFalse() {
         assertFalse(
             FrameAnalysisMath.shouldAnalyzeFrame(
                 lastAnalyzedTimestampMs = 1_000L,
-                nowMs = 1_089L
+                nowMs = 1_054L
             )
         )
     }
 
     @Test
-    fun shouldAnalyzeFrame_atAndAbove90MsThreshold_returnsTrue() {
+    fun shouldAnalyzeFrame_atAndAbove55MsThreshold_returnsTrue() {
         assertTrue(
             FrameAnalysisMath.shouldAnalyzeFrame(
                 lastAnalyzedTimestampMs = 1_000L,
-                nowMs = 1_090L
+                nowMs = 1_055L
             )
         )
         assertTrue(
@@ -79,7 +79,7 @@ class FrameAnalysisMathTest {
     }
 
     @Test
-    fun computeRotationScaleSpec_90And270Degrees_computesSwapped224ScaleFactors() {
+    fun computeRotationScaleSpec_90And270Degrees_computesIsotropicCenterCropScaleFactors() {
         val spec90 = FrameAnalysisMath.computeRotationScaleSpec(
             srcWidth = 320,
             srcHeight = 240,
@@ -90,7 +90,7 @@ class FrameAnalysisMathTest {
         assertEquals(224, spec90.targetWidth)
         assertEquals(224, spec90.targetHeight)
         assertEquals(224f / 240f, spec90.scaleX, 1e-6f)
-        assertEquals(224f / 320f, spec90.scaleY, 1e-6f)
+        assertEquals(224f / 240f, spec90.scaleY, 1e-6f)
 
         val spec0 = FrameAnalysisMath.computeRotationScaleSpec(
             srcWidth = 320,
@@ -99,7 +99,7 @@ class FrameAnalysisMathTest {
         )
         assertEquals(320, spec0.uprightWidth)
         assertEquals(240, spec0.uprightHeight)
-        assertEquals(224f / 320f, spec0.scaleX, 1e-6f)
+        assertEquals(224f / 240f, spec0.scaleX, 1e-6f)
         assertEquals(224f / 240f, spec0.scaleY, 1e-6f)
     }
 

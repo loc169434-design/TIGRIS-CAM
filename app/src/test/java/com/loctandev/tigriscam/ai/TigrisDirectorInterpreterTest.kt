@@ -142,6 +142,7 @@ class TigrisDirectorInterpreterTest {
                 "tigris_director_fp16.tflite",
                 "tigris_director_meta.json",
                 "taxonomy_v1.json",
+                "efficientdet_lite0.tflite",
                 "pose_landmarker_lite.task",
                 "face_landmarker.task",
                 "gesture_recognizer.task"
@@ -153,7 +154,7 @@ class TigrisDirectorInterpreterTest {
 
         val taxonomyJson = File(mlDir, "taxonomy_v1.json").readText(Charsets.UTF_8)
         val poses = DirectorTaxonomy.parseTaxonomyPoses(taxonomyJson)
-        assertEquals(18, poses.size)
+        assertEquals(56, poses.size)
         assertTrue(poses.keys.containsAll(DirectorTaxonomy.POSE_CLASSES))
     }
 
@@ -176,13 +177,17 @@ class TigrisDirectorInterpreterTest {
                 bundledMetaSource = BundledModelMetaSource { metaJson },
                 baseUrl = ""
             )
-        assertEquals(5, updater.readBundledVersion())
+        assertTrue(updater.readBundledVersion() >= 9)
 
         val json = Json { ignoreUnknownKeys = true }
         val meta = json.decodeFromString(BundledMetaManifest.serializer(), metaJson)
-        assertEquals(5, meta.version)
+        assertEquals(updater.readBundledVersion(), meta.version)
         assertTrue("Expected non-blank SHA-256", Sha256Verifier.isValidHexDigest(meta.sha256))
-        assertTrue("Expected v5 TFLite >= 5 MB", tfliteFile.length() > 5_000_000L)
+        assertTrue("Expected v7 TFLite >= 5 MB", tfliteFile.length() > 5_000_000L)
+        assertTrue(
+            "Expected anchor_heatmap output in v7 meta",
+            meta.outputs.containsKey("anchor_heatmap")
+        )
         assertTrue(
             "Bundled model missing TFL3 header",
             RemoteModelUpdater.hasValidTfliteHeader(tfliteFile)
@@ -202,6 +207,7 @@ class TigrisDirectorInterpreterTest {
     private data class BundledMetaManifest(
         val version: Int,
         val sha256: String,
+        val outputs: Map<String, kotlinx.serialization.json.JsonElement> = emptyMap(),
         val classes: BundledClassesManifest
     )
 

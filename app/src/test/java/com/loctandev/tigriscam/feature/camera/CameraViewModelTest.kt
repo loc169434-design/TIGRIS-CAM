@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.colorspace.ColorSpaces
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.SavedStateHandle
 import com.loctandev.tigriscam.R
+import com.loctandev.tigriscam.ai.AffordanceKind
 import com.loctandev.tigriscam.ai.AutoShutterMode
 import com.loctandev.tigriscam.ai.AutoShutterStatus
 import com.loctandev.tigriscam.ai.AutoShutterStep
@@ -889,6 +890,61 @@ class CameraViewModelTest {
         assertTrue(fakeDirector.isClosed)
     }
 
+    @Test
+    fun aiAutoDirector_whenEnabled_autoFillsPoseZoomFilterAndRespectsManualOverride() = runTest {
+        val fakeFilterRepo = FakeFilterRepository(listOf(originalPack, tigerGoldPack))
+        val fakePoseRepo = FakePoseTemplateRepository(
+            listOf(standingPose, sittingPose, cafeChinRestPose, lookBackPose)
+        )
+        val fakeController = FakeTigrisCameraController()
+        val fakeDirector = FakeDirectorCoordinator()
+        val viewModel = createViewModel(
+            filterRepository = fakeFilterRepo,
+            poseTemplateRepository = fakePoseRepo,
+            cameraController = fakeController,
+            directorCoordinator = fakeDirector,
+            defaultAiAutoDirectorEnabled = true
+        )
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.isAiAutoDirectorEnabled)
+
+        viewModel.handleIntent(
+            CameraIntent.UpdateSensorAngles(pitchDegrees = -4.5f, rollDegrees = 0.4f)
+        )
+        fakeDirector.emitOutput(
+            sampleDirectorOutput(
+                timestampMs = 2_000L,
+                topPoseIds = listOf(cafeChinRestPose.id, standingPose.id),
+                recommendedFilterId = tigerGoldPack.id,
+                anchor = NormalizedAnchor(cx = 0.48f, cy = 0.50f, h = 0.56f)
+            ).copy(affordanceKind = AffordanceKind.TABLE_INTERACT)
+        )
+        advanceUntilIdle()
+
+        // AI automatically fills cafe pose, 1.35x focal length, and film preset!
+        assertEquals(cafeChinRestPose.id, viewModel.uiState.value.selectedPoseId)
+        assertEquals(1.35f, fakeController.controlState.value.zoomRatio, 0.06f)
+        assertEquals(tigerGoldPack.id, viewModel.uiState.value.selectedPackId)
+        assertTrue(viewModel.uiState.value.isCameraAngleMatched)
+
+        // Manual pose selection locks out auto-pose override
+        viewModel.handleIntent(CameraIntent.SelectPose(lookBackPose.id))
+        advanceUntilIdle()
+        fakeDirector.emitOutput(
+            sampleDirectorOutput(
+                timestampMs = 4_000L,
+                topPoseIds = listOf(standingPose.id)
+            )
+        )
+        advanceUntilIdle()
+        assertEquals(lookBackPose.id, viewModel.uiState.value.selectedPoseId)
+
+        // Tapping 1-tap AI director unlocks manual lock and re-configures to live scene
+        viewModel.handleIntent(CameraIntent.RequestAiSceneDirector)
+        advanceUntilIdle()
+        assertEquals(standingPose.id, viewModel.uiState.value.selectedPoseId)
+    }
+
     private fun sampleDirectorOutput(
         timestampMs: Long = 1_000L,
         topPoseIds: List<String> = listOf(standingPose.id, sittingPose.id),
@@ -928,7 +984,8 @@ class CameraViewModelTest {
         ),
         themeRepository: AtelierThemeRepository = FakeAtelierThemeRepository(),
         cameraController: TigrisCameraController = FakeTigrisCameraController(),
-        directorCoordinator: DirectorCoordinator = FakeDirectorCoordinator()
+        directorCoordinator: DirectorCoordinator = FakeDirectorCoordinator(),
+        defaultAiAutoDirectorEnabled: Boolean = false
     ): CameraViewModel = CameraViewModel(
         savedStateHandle = savedStateHandle,
         filterRepository = filterRepository,
@@ -936,7 +993,8 @@ class CameraViewModelTest {
         themeRepository = themeRepository,
         cameraController = cameraController,
         directorCoordinator = directorCoordinator,
-        computeDispatcher = testDispatcher
+        computeDispatcher = testDispatcher,
+        defaultAiAutoDirectorEnabled = defaultAiAutoDirectorEnabled
     )
 
     private class FakeFilterRepository(initialPacks: List<FilterPack>) : FilterRepository {

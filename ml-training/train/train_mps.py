@@ -14,7 +14,12 @@ import torch.nn as nn
 import torch.nn.functional as F
 from torch.utils.data import DataLoader, WeightedRandomSampler
 
-from common.paths import PORTABLE_V3_NPZ_PATH, load_weights_payload, resolve_ml_dir
+from common.paths import (
+    PORTABLE_V3_NPZ_PATH,
+    adapt_state_dict_for_model,
+    load_weights_payload,
+    resolve_ml_dir,
+)
 from common.timing import ElapsedLogger, ensure_ssl_certs
 from models.tigris_director_net import DEFAULT_BACKBONE, TigrisDirectorNet
 from train.dataset import (
@@ -39,6 +44,7 @@ class LossWeights:
     pose: float = 4.5
     filter: float = 0.6
     camera_reg: float = 5.0
+    heatmap: float = 3.5
 
 
 @dataclass(frozen=True)
@@ -116,7 +122,12 @@ def load_warmstart_weights(
     """Instantiate `TigrisDirectorNet` and load weights from either `.pt` or portable `.npz`."""
     state_dict, backbone_name, meta = load_weights_payload(weights_path, default_backbone)
     model = TigrisDirectorNet(backbone_name=backbone_name, pretrained=False)
-    model.load_state_dict(state_dict, strict=True)
+    adapted_state = adapt_state_dict_for_model(
+        model,
+        state_dict,
+        pad_new_classes_for_eval=False,
+    )
+    model.load_state_dict(adapted_state, strict=True)
     return model, meta
 
 
@@ -148,7 +159,13 @@ def build_sample_weights(
         "vnasia_commons": float(config.vnasia_weight),
         "user_local": float(config.user_local_weight),
     }
-    return [weight_by_ds.get(str(r.get("source_dataset", "")), 1.0) for r in train_records]
+    weights_out: list[float] = []
+    for rec in train_records:
+        base_w = weight_by_ds.get(str(rec.get("source_dataset", "")), 1.0)
+        if rec.get("is_inpainted") and str(rec.get("source_dataset", "")) != "user_local":
+            base_w *= 1.6
+        weights_out.append(base_w)
+    return weights_out
 
 
 def _load_manifest_if_nonempty(manifest_path: Path) -> list[dict[str, Any]]:
@@ -203,7 +220,43 @@ def compute_multitask_loss(
 
     scaled_pred = outputs["camera_reg"] / reg_scales
     scaled_target = batch["camera_reg_target"] / reg_scales
-    reg_loss = F.smooth_l1_loss(scaled_pred, scaled_target, beta=0.02)
+    pred_angles = scaled_pred[:, :3].contiguous()
+    target_angles = scaled_target[:, :3].contiguous()
+    pred_anchors = scaled_pred[:, 3:].contiguous()
+    target_anchors = scaled_target[:, 3:].contiguous()
+    angle_zoom_loss = F.smooth_l1_loss(pred_angles, target_angles, beta=0.02)
+
+    real_mask = batch.get("real_anchor_mask")
+    if real_mask is not None and float(real_mask.sum().item()) > 0.5:
+        mask_denom = torch.clamp(real_mask.sum(), min=1.0)
+        per_sample_anchor = F.smooth_l1_loss(
+            pred_anchors,
+            target_anchors,
+            beta=0.02,
+            reduction="none",
+        ).mean(dim=1)
+        anchor_box_loss = (per_sample_anchor * real_mask).sum() / mask_denom
+
+        if "anchor_heatmap" in outputs and "anchor_heatmap_target" in batch:
+            per_sample_hm = F.binary_cross_entropy_with_logits(
+                outputs["anchor_heatmap"],
+                batch["anchor_heatmap_target"],
+                reduction="none",
+            ).mean(dim=1)
+            heatmap_loss = (per_sample_hm * real_mask).sum() / mask_denom
+        else:
+            heatmap_loss = torch.zeros((), device=angle_zoom_loss.device, dtype=angle_zoom_loss.dtype)
+    else:
+        anchor_box_loss = F.smooth_l1_loss(pred_anchors, target_anchors, beta=0.02)
+        if "anchor_heatmap" in outputs and "anchor_heatmap_target" in batch:
+            heatmap_loss = F.binary_cross_entropy_with_logits(
+                outputs["anchor_heatmap"],
+                batch["anchor_heatmap_target"],
+            )
+        else:
+            heatmap_loss = torch.zeros((), device=angle_zoom_loss.device, dtype=angle_zoom_loss.dtype)
+
+    reg_loss = 0.5 * (angle_zoom_loss + anchor_box_loss)
 
     total_loss = (
         weights.scene * scene_loss
@@ -211,6 +264,7 @@ def compute_multitask_loss(
         + weights.filter * filter_loss
         + weights.pose * pose_loss
         + weights.camera_reg * reg_loss
+        + weights.heatmap * heatmap_loss
     )
     components = {
         "total": float(total_loss.detach().item()),
@@ -219,12 +273,13 @@ def compute_multitask_loss(
         "filter": float(filter_loss.detach().item()),
         "pose": float(pose_loss.detach().item()),
         "camera_reg": float(reg_loss.detach().item()),
+        "heatmap": float(heatmap_loss.detach().item()),
     }
     return total_loss, components
 
 
 def _move_batch_to_device(batch: dict[str, Any], device: torch.device) -> dict[str, torch.Tensor]:
-    tensor_keys = (
+    tensor_keys = [
         "image",
         "telemetry",
         "scene_index",
@@ -232,7 +287,10 @@ def _move_batch_to_device(batch: dict[str, Any], device: torch.device) -> dict[s
         "pose_multi_hot",
         "filter_index",
         "camera_reg_target",
-    )
+    ]
+    for opt_key in ("anchor_heatmap_target", "real_anchor_mask"):
+        if opt_key in batch:
+            tensor_keys.append(opt_key)
     return {key: batch[key].to(device) for key in tensor_keys}
 
 
@@ -275,7 +333,15 @@ def _run_epoch(
     if is_train and freeze_bn_stats:
         _set_batchnorm_eval(model)
 
-    totals = {"total": 0.0, "scene": 0.0, "shot_scale": 0.0, "filter": 0.0, "pose": 0.0, "camera_reg": 0.0}
+    totals = {
+        "total": 0.0,
+        "scene": 0.0,
+        "shot_scale": 0.0,
+        "filter": 0.0,
+        "pose": 0.0,
+        "camera_reg": 0.0,
+        "heatmap": 0.0,
+    }
     sample_count = 0
 
     context = torch.enable_grad() if is_train else torch.no_grad()

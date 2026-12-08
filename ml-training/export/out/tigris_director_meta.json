@@ -1,13 +1,13 @@
 {
   "id": "tigris_director_fp16",
   "model_name": "TigrisDirectorNet",
-  "version": 5,
-  "sha256": "73478e1607a274b5570d5e6e21a2cbb4da5fd4becd9ccdeee856ac853fe1209f",
+  "version": 9,
+  "sha256": "5d93ac1eed18cf4066737058a04a102e01401d8118b02ed6ad88a970ba30aba8",
   "model_file": "tigris_director_fp16.tflite",
   "backbone": "mobilenetv4_conv_small.e2400_r224_in1k",
   "taxonomy_version": "1.0",
-  "checkpoint_epoch": 1,
-  "checkpoint_val_loss": 3.1620114252514635,
+  "checkpoint_epoch": 3,
+  "checkpoint_val_loss": 2.283444886916782,
   "inputs": {
     "image": {
       "shape": [
@@ -44,7 +44,7 @@
     "scene_logits": {
       "shape": [
         1,
-        12
+        20
       ],
       "dtype": "float32"
     },
@@ -58,7 +58,7 @@
     "pose_logits": {
       "shape": [
         1,
-        18
+        56
       ],
       "dtype": "float32"
     },
@@ -83,6 +83,17 @@
         "anchor_cy",
         "anchor_h"
       ]
+    },
+    "anchor_heatmap": {
+      "shape": [
+        1,
+        49
+      ],
+      "grid": [
+        7,
+        7
+      ],
+      "dtype": "float32"
     }
   },
   "classes": {
@@ -98,7 +109,15 @@
       "indoor_window",
       "corridor_arch",
       "night_city",
-      "open_plaza"
+      "open_plaza",
+      "tree_pole_pillar",
+      "doorway_shopfront",
+      "vehicle_motorbike_side",
+      "crosswalk_intersection",
+      "garden_flowers",
+      "rooftop_skyline",
+      "mirror_elevator_indoor",
+      "bookstore_workspace"
     ],
     "shot_scale_classes": [
       "FULL_BODY",
@@ -123,7 +142,45 @@
       "him_portrait_three_quarter",
       "duo_halfbody_embrace",
       "duo_portrait_cheek",
-      "crew_table_toast"
+      "crew_table_toast",
+      "her_tree_pole_lean",
+      "him_tree_pole_lean",
+      "her_low_angle_stride",
+      "him_low_angle_stride",
+      "her_pov_hand_reach",
+      "her_high_angle_look_up",
+      "him_wall_depth_lean",
+      "duo_pov_follow_me",
+      "her_cafe_hold_cup",
+      "him_cafe_hold_cup",
+      "her_doorway_peek_lean",
+      "him_doorway_frame_lean",
+      "her_reading_book_cafe",
+      "him_bookstore_browse",
+      "her_window_daydream",
+      "her_crosswalk_stride",
+      "him_crosswalk_stride",
+      "her_motorbike_hip_lean",
+      "him_motorbike_sit_cool",
+      "her_street_bag_ootd",
+      "him_jacket_over_shoulder",
+      "her_wall_cross_legs",
+      "him_arms_crossed_wall",
+      "her_flower_crouch_touch",
+      "her_flower_smell_closeup",
+      "her_stairs_sit_knees",
+      "him_stairs_elbow_knee",
+      "her_rooftop_breeze_arms",
+      "him_rooftop_railing_lean",
+      "her_beach_hat_breeze",
+      "her_bench_side_stretch",
+      "him_street_crouch_cool",
+      "her_mirror_phone_ootd",
+      "him_mirror_casual_fit",
+      "duo_back_to_back_cool",
+      "duo_bench_sit_chat",
+      "duo_walking_look_each",
+      "crew_four_v_formation"
     ],
     "filter_classes": [
       "original",
@@ -137,77 +194,115 @@
   "artifacts": {
     "tflite_fp16": {
       "path": "export/out/tigris_director_fp16.tflite",
-      "bytes": 6140300,
-      "size_mb": 6.1403,
-      "sha256": "73478e1607a274b5570d5e6e21a2cbb4da5fd4becd9ccdeee856ac853fe1209f"
+      "bytes": 6236040,
+      "size_mb": 6.236,
+      "sha256": "5d93ac1eed18cf4066737058a04a102e01401d8118b02ed6ad88a970ba30aba8"
     },
     "coreml_fp16": {
-      "path": "",
-      "bytes": 0,
-      "size_mb": 0.0
+      "path": "export/out/TigrisDirector.mlpackage",
+      "bytes": 6262560,
+      "size_mb": 6.2626
     }
   },
   "parity_vs_pytorch_fp32": {
     "threshold": 0.08,
     "smoke_input": {
       "tflite_fp16": {
-        "max_abs_diff": 0.023736000061035156,
+        "max_abs_diff": 0.009536027908325195,
         "per_output_max_abs_diff": {
-          "scene_logits": 0.01715296506881714,
-          "shot_scale_logits": 0.0023374557495117188,
-          "pose_logits": 0.023736000061035156,
-          "filter_logits": 0.0031871795654296875,
-          "camera_reg": 0.002038240432739258
+          "scene_logits": 0.008034706115722656,
+          "shot_scale_logits": 0.006281137466430664,
+          "pose_logits": 0.009536027908325195,
+          "filter_logits": 0.005047798156738281,
+          "camera_reg": 0.0009596347808837891,
+          "anchor_heatmap": 0.007765769958496094
         },
         "passed": true
       },
       "coreml_fp16": {
-        "skipped": true,
-        "reason": "coremltools unavailable"
+        "max_abs_diff": 0.015425682067871094,
+        "per_output_max_abs_diff": {
+          "scene_logits": 0.015425682067871094,
+          "shot_scale_logits": 0.0056351423263549805,
+          "pose_logits": 0.014009952545166016,
+          "filter_logits": 0.0059555768966674805,
+          "camera_reg": 0.012410640716552734,
+          "anchor_heatmap": 0.00852513313293457
+        },
+        "passed": true
       },
       "onnx_fp32_pre_cleanup": {
-        "max_abs_diff": 5.7220458984375e-06,
+        "max_abs_diff": 6.67572021484375e-06,
         "per_output_max_abs_diff": {
-          "scene_logits": 2.384185791015625e-06,
-          "shot_scale_logits": 9.5367431640625e-07,
-          "pose_logits": 5.7220458984375e-06,
-          "filter_logits": 8.344650268554688e-07,
-          "camera_reg": 4.76837158203125e-07
+          "scene_logits": 6.67572021484375e-06,
+          "shot_scale_logits": 3.5762786865234375e-07,
+          "pose_logits": 3.337860107421875e-06,
+          "filter_logits": 2.1457672119140625e-06,
+          "camera_reg": 2.384185791015625e-07,
+          "anchor_heatmap": 2.1457672119140625e-06
         },
         "passed": true
       }
     },
     "heldout_test_10_samples": {
       "tflite_fp16": {
-        "max_abs_diff": 0.038623809814453125,
+        "max_abs_diff": 0.03436434268951416,
         "per_output_max_abs_diff": {
-          "scene_logits": 0.010580301284790039,
-          "shot_scale_logits": 0.016698122024536133,
-          "pose_logits": 0.038623809814453125,
-          "filter_logits": 0.006304442882537842,
-          "camera_reg": 0.0060443878173828125
+          "scene_logits": 0.03436434268951416,
+          "shot_scale_logits": 0.017465591430664062,
+          "pose_logits": 0.017748594284057617,
+          "filter_logits": 0.02107059955596924,
+          "camera_reg": 0.008568286895751953,
+          "anchor_heatmap": 0.00979161262512207
         },
-        "pose_sigmoid_max_abs_diff": 0.0025589466094970703,
+        "pose_sigmoid_max_abs_diff": 0.003328382968902588,
         "pose_top3_agreement": 1.0,
         "passed": true
       },
       "coreml_fp16": {
-        "skipped": true,
-        "reason": "coremltools unavailable"
+        "max_abs_diff": 0.06152534484863281,
+        "per_output_max_abs_diff": {
+          "scene_logits": 0.04622781276702881,
+          "shot_scale_logits": 0.019455909729003906,
+          "pose_logits": 0.03660917282104492,
+          "filter_logits": 0.02260264754295349,
+          "camera_reg": 0.06152534484863281,
+          "anchor_heatmap": 0.014988899230957031
+        },
+        "pose_sigmoid_max_abs_diff": 0.007388442754745483,
+        "pose_top3_agreement": 1.0
       }
     }
   },
   "latency_benchmark": {
-    "host": "AMD64",
-    "platform": "Windows-11-10.0.26200-SP0",
+    "host": "arm64",
+    "platform": "macOS-26.4-arm64-arm-64bit",
     "tflite_fp16_cpu_litert": {
       "runs": 30,
       "warmup": 5,
-      "p50_ms": 8.219800074584782,
-      "p95_ms": 9.328509913757442,
-      "mean_ms": 8.164843327055374,
-      "min_ms": 7.048100000247359,
-      "max_ms": 10.35520015284419
+      "p50_ms": 0.9373755001433892,
+      "p95_ms": 1.4133109001704725,
+      "mean_ms": 1.0405501666051957,
+      "min_ms": 0.9039169999596197,
+      "max_ms": 2.720000000408618
+    },
+    "coreml_fp16_coremltools": {
+      "runs": 30,
+      "warmup": 5,
+      "p50_ms": 0.41052100095839705,
+      "p95_ms": 0.6678479483525723,
+      "mean_ms": 0.4434291336413783,
+      "min_ms": 0.3268750006100163,
+      "max_ms": 1.1399579998396803
+    },
+    "pytorch_mps": {
+      "runs": 30,
+      "warmup": 5,
+      "p50_ms": 3.9357084988296265,
+      "p95_ms": 4.7969482500775475,
+      "mean_ms": 4.0320264998930115,
+      "min_ms": 3.7438750005094334,
+      "max_ms": 4.949457998009166
     }
   }
 }

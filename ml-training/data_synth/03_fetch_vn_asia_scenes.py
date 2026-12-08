@@ -209,6 +209,15 @@ VNASIA_SCENE_QUERIES: dict[str, tuple[str, ...]] = {
         "(Beijing Forbidden City OR Kyoto) courtyard square",
         "(Da Lat OR Da Nang OR Singapore) public square plaza",
     ),
+    "tree_pole_pillar": (
+        "(Hanoi OR Saigon OR Vietnam) (utility pole OR electric pole OR street lamp)",
+        "(Vietnam OR Hanoi OR Hue) (banyan tree trunk OR old tree street)",
+        "(Da Lat OR Vietnam) pine tree trunk forest",
+        "(Hanoi Phan Dinh Phung OR Hoan Kiem) street trees",
+        "(Tokyo OR Kyoto OR Osaka) utility pole street",
+        "(Taipei OR Seoul OR Bangkok) street lamp pole alley",
+        "(Hue OR Hanoi OR Hoi An) wooden pillar column",
+    ),
 }
 
 DAYTIME_OUTDOOR_SCENES = {
@@ -220,6 +229,7 @@ DAYTIME_OUTDOOR_SCENES = {
     "park_foliage",
     "waterfront_beach",
     "open_plaza",
+    "tree_pole_pillar",
 }
 
 

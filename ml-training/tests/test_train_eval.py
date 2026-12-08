@@ -169,7 +169,7 @@ def test_anti_leakage_assertion_and_train_only_scaling(tmp_path: Path) -> None:
     assert item["image"].dtype == torch.float32
     assert float(item["image"].min()) >= 0.0 and float(item["image"].max()) <= 1.0
     assert item["telemetry"].shape == (7,)
-    assert item["pose_multi_hot"].shape == (18,)
+    assert item["pose_multi_hot"].shape == (len(POSE_CLASSES),)
     assert item["camera_reg_target"].shape == (6,)
 
 

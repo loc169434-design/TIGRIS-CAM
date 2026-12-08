@@ -29,7 +29,11 @@ import numpy as np
 import torch
 from sklearn.model_selection import GroupShuffleSplit
 
-from common.paths import PORTABLE_V3_NPZ_PATH, load_weights_payload
+from common.paths import (
+    PORTABLE_V3_NPZ_PATH,
+    adapt_state_dict_for_model,
+    load_weights_payload,
+)
 from common.timing import ElapsedLogger
 from data_synth.core import (
     DEFAULT_DATA_DIR,
@@ -570,7 +574,8 @@ class AutoSceneClassifier:
             try:
                 state, backbone, _ = load_weights_payload(resolved_ckpt, DEFAULT_BACKBONE)
                 net = TigrisDirectorNet(backbone_name=backbone, pretrained=False)
-                net.load_state_dict(state, strict=True)
+                adapted = adapt_state_dict_for_model(net, state, pad_new_classes_for_eval=True)
+                net.load_state_dict(adapted, strict=True)
                 self._model = net.to(self._device).eval()
             except Exception as exc:
                 LOGGER.warning("Could not load scene weights %s (%s); using visual heuristic", resolved_ckpt, exc)
