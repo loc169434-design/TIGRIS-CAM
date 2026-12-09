@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -44,8 +45,12 @@ import com.loctandev.tigriscam.R
 import com.loctandev.tigriscam.ai.AffordanceKind
 import com.loctandev.tigriscam.ai.AutoShutterStatus
 import com.loctandev.tigriscam.ai.DirectorFrameOutput
+import com.loctandev.tigriscam.ai.LightingCondition
 import com.loctandev.tigriscam.ai.PerspectiveGeometry
 import com.loctandev.tigriscam.ai.PerspectiveSide
+import com.loctandev.tigriscam.ai.SceneLightingReport
+import com.loctandev.tigriscam.ai.SubjectCoachAction
+import com.loctandev.tigriscam.ai.SubjectPlacementFeedback
 import com.loctandev.tigriscam.ai.VerticalPropDetection
 import com.loctandev.tigriscam.camera.CameraZoomPreset
 import com.loctandev.tigriscam.data.pose.PoseCategory
@@ -136,6 +141,128 @@ fun PitchGuidancePill(deltaPitchDeg: Float, modifier: Modifier = Modifier) {
                             fontWeight = FontWeight.Medium
                         ),
                         color = palette.ivoryInk,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Compact viewfinder pill surfacing sun-glare, harsh-backlight, golden-hour, and night-neon
+ * lighting diagnosis + automatic EV rescue.
+ */
+@Composable
+fun LightingCoachPill(lighting: SceneLightingReport?, modifier: Modifier = Modifier) {
+    val palette = AtelierTheme.palette
+    val textStyles = AtelierTheme.textStyles
+    val badge = lighting?.coachingBadgeVi
+
+    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+        AnimatedVisibility(
+            visible = !badge.isNullOrBlank(),
+            enter = fadeIn(),
+            exit = fadeOut()
+        ) {
+            val cond = lighting?.condition ?: LightingCondition.BALANCED
+            val accentColor = when (cond) {
+                LightingCondition.HARSH_SUN_GLARE,
+                LightingCondition.OVEREXPOSED_WASHOUT -> Color(0xFFFFB74D)
+
+                LightingCondition.HARSH_BACKLIGHT -> Color(0xFFFF8A65)
+
+                LightingCondition.GOLDEN_HOUR_GLOW -> palette.accentPrimary
+
+                LightingCondition.LOW_LIGHT_NEON -> Color(0xFF80DEEA)
+
+                LightingCondition.BALANCED -> Color(0xFFB2DFDB)
+            }
+            val prefix = when (cond) {
+                LightingCondition.HARSH_SUN_GLARE -> "☀ "
+                LightingCondition.HARSH_BACKLIGHT -> "◐ "
+                LightingCondition.OVEREXPOSED_WASHOUT -> "▲ "
+                LightingCondition.GOLDEN_HOUR_GLOW -> "✦ "
+                LightingCondition.LOW_LIGHT_NEON -> "☾ "
+                LightingCondition.BALANCED -> "✦ "
+            }
+            ChamferedSurface(
+                shape = PILL_SHAPE,
+                color = Color(0xBA090A0E),
+                borderColor = accentColor.copy(alpha = 0.55f),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 5.dp)
+            ) {
+                Text(
+                    text = prefix + badge.orEmpty(),
+                    style = textStyles.vietnameseDirection.copy(
+                        fontSize = 11.5.sp,
+                        lineHeight = 15.sp,
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    color = accentColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Live person-in-frame alignment & pose match pill (`camera vs người`) shown above the zoom dial.
+ */
+@Composable
+fun SubjectPlacementCoachPill(feedback: SubjectPlacementFeedback, modifier: Modifier = Modifier) {
+    val palette = AtelierTheme.palette
+    val textStyles = AtelierTheme.textStyles
+
+    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+        AnimatedVisibility(
+            visible = feedback.hasPerson && !feedback.guideVi.isNullOrBlank(),
+            enter = fadeIn(),
+            exit = fadeOut()
+        ) {
+            val isMatched = feedback.action == SubjectCoachAction.POSE_MATCHED
+            val dotColor = when (feedback.action) {
+                SubjectCoachAction.POSE_MATCHED -> palette.accentPrimary
+
+                SubjectCoachAction.MOVE_LEFT,
+                SubjectCoachAction.MOVE_RIGHT -> Color(0xFF64FFDA)
+
+                SubjectCoachAction.TURN_TO_LIGHT -> Color(0xFFFFB74D)
+
+                else -> palette.ivoryInk
+            }
+            val borderColor = if (isMatched) {
+                palette.accentPrimary.copy(alpha = 0.85f)
+            } else {
+                dotColor.copy(alpha = 0.45f)
+            }
+            ChamferedSurface(
+                shape = PILL_SHAPE,
+                color = Color(0xCC08090D),
+                borderColor = borderColor,
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(dotColor)
+                    )
+                    Text(
+                        text = feedback.guideVi.orEmpty(),
+                        style = textStyles.vietnameseDirection.copy(
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp,
+                            fontWeight = if (isMatched) FontWeight.Bold else FontWeight.Medium
+                        ),
+                        color = if (isMatched) palette.accentPrimary else palette.ivoryInk,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -442,13 +569,8 @@ fun SceneCameraAngleSight(
             exit = fadeOut(),
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .then(
-                    if (applyTopInsetPadding) {
-                        Modifier.padding(top = 92.dp, start = 20.dp, end = 20.dp)
-                    } else {
-                        Modifier.padding(top = 64.dp, start = 20.dp, end = 20.dp)
-                    }
-                )
+                .let { base -> if (applyTopInsetPadding) base.statusBarsPadding() else base }
+                .padding(top = 64.dp, start = 20.dp, end = 20.dp)
         ) {
             val borderCol = if (isAngleMatched) {
                 palette.accentPrimary.copy(alpha = 0.75f)
@@ -763,6 +885,15 @@ internal fun buildTelemetryRows(
     val objectsValue = output?.perception?.detectedObjects?.take(3)?.joinToString(", ") {
         "${it.category} ${formatScorePercent(it.score)}"
     }?.ifEmpty { "NONE" } ?: "--"
+    val lightingValue = output?.lightingReport?.let { rep ->
+        String.format(
+            Locale.US,
+            "%s (%s) · EV %+.1f",
+            rep.condition.name,
+            rep.lightDirection.name,
+            rep.recommendedEv
+        )
+    } ?: "--"
     val personsValue = output?.perception?.let {
         "${it.personCount} (faces=${it.detectedFaceCount})"
     } ?: "--"
@@ -816,6 +947,17 @@ internal fun buildTelemetryRows(
             }
         ),
         TelemetryRowSpec("OBJECTS", objectsValue),
+        TelemetryRowSpec(
+            "LIGHTING / EV",
+            lightingValue,
+            if (output?.lightingReport?.condition != null &&
+                output.lightingReport.condition != LightingCondition.BALANCED
+            ) {
+                TelemetryTone.HIGHLIGHT
+            } else {
+                TelemetryTone.DEFAULT
+            }
+        ),
         TelemetryRowSpec("PERSONS", personsValue),
         TelemetryRowSpec(
             "EYES",

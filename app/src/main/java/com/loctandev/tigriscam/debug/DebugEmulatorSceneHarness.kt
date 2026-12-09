@@ -1,0 +1,303 @@
+package com.loctandev.tigriscam.debug
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Rect
+import android.os.SystemClock
+import android.util.Log
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.core.content.ContextCompat
+import com.loctandev.tigriscam.BuildConfig
+import com.loctandev.tigriscam.ai.TigrisDirectorInterpreter
+import com.loctandev.tigriscam.data.pose.PoseCategory
+import com.loctandev.tigriscam.feature.camera.CameraIntent
+import java.io.File
+import kotlin.math.pow
+import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
+
+/**
+ * Snapshot of a high-resolution test photograph injected into the debug emulator viewfinder.
+ */
+data class DebugInjectedScene(
+    val imagePath: String,
+    val fullBitmap: Bitmap,
+    val imageBitmap: ImageBitmap,
+    val simPitchDeg: Float = 2.5f,
+    val simRollDeg: Float = 0.0f,
+    val sequenceId: Long = SystemClock.elapsedRealtime()
+)
+
+/**
+ * Debug-only (`BuildConfig.DEBUG`) scene & person injection harness allowing automated Android
+ * Emulator visual verification of live `OnDeviceDirectorEngine` (`TigrisDirectorNet v9` +
+ * MediaPipe `PoseLandmarker` & `ObjectDetector` + `SceneLightingAnalyzer` + `PoseOutlineOverlay`).
+ */
+object DebugEmulatorSceneHarness {
+    const val ACTION_DEBUG_INJECT_SCENE = "com.loctandev.tigriscam.DEBUG_INJECT_SCENE"
+    private const val EXTRA_CLEAR = "clear"
+    private const val EXTRA_IMAGE_PATH = "image_path"
+    private const val EXTRA_SIM_PITCH = "sim_pitch"
+    private const val EXTRA_SIM_ROLL = "sim_roll"
+    private const val EXTRA_CATEGORY = "category"
+    private const val EXTRA_AUTO_DIRECTOR = "auto_director"
+    private const val EXTRA_OPEN_DEBUG = "open_debug"
+    private const val EXTRA_ZOOM_RATIO = "zoom_ratio"
+    private const val TAG = "DebugSceneHarness"
+
+    private val _activeScene = MutableStateFlow<DebugInjectedScene?>(null)
+    val activeScene: StateFlow<DebugInjectedScene?> = _activeScene.asStateFlow()
+
+    fun clear() {
+        _activeScene.value = null
+    }
+
+    fun registerDebugReceiver(
+        context: Context,
+        onDispatchIntent: (CameraIntent) -> Unit
+    ): BroadcastReceiver? {
+        if (!BuildConfig.DEBUG) return null
+
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context, intent: Intent) {
+                if (intent.action != ACTION_DEBUG_INJECT_SCENE) return
+
+                if (intent.getBooleanExtra(EXTRA_CLEAR, false)) {
+                    clear()
+                    return
+                }
+
+                if (intent.hasExtra(EXTRA_OPEN_DEBUG)) {
+                    val open = intent.getBooleanExtra(EXTRA_OPEN_DEBUG, false)
+                    onDispatchIntent(
+                        if (open) CameraIntent.OpenAiDebug else CameraIntent.CloseAiDebug
+                    )
+                }
+
+                if (intent.hasExtra(EXTRA_CATEGORY)) {
+                    val rawCat = intent.getStringExtra(EXTRA_CATEGORY)?.trim()?.uppercase()
+                    val category = when (rawCat) {
+                        "HER" -> PoseCategory.HER
+                        "HIM" -> PoseCategory.HIM
+                        "DUO" -> PoseCategory.DUO
+                        "CREW" -> PoseCategory.CREW
+                        else -> null
+                    }
+                    onDispatchIntent(CameraIntent.SelectPoseCategory(category))
+                }
+
+                val rawPath = intent.getStringExtra(EXTRA_IMAGE_PATH)?.trim()
+                if (!rawPath.isNullOrEmpty()) {
+                    val pitch = intent.getFloatExtra(EXTRA_SIM_PITCH, 2.5f)
+                    val roll = intent.getFloatExtra(EXTRA_SIM_ROLL, 0.0f)
+                    val hasExplicitZoom = intent.hasExtra(EXTRA_ZOOM_RATIO)
+                    val initZoom = intent.getFloatExtra(EXTRA_ZOOM_RATIO, 1.0f)
+                    val resolvedFile = resolveAccessibleFile(ctx, rawPath)
+                    if (resolvedFile == null || !resolvedFile.canRead()) {
+                        Log.w(TAG, "Cannot read injected scene file: $rawPath")
+                        return
+                    }
+                    val opts = BitmapFactory.Options().apply {
+                        inPreferredConfig = Bitmap.Config.ARGB_8888
+                    }
+                    val decoded = BitmapFactory.decodeFile(resolvedFile.absolutePath, opts)
+                    if (decoded == null) {
+                        Log.w(TAG, "Failed to decode bitmap: ${resolvedFile.absolutePath}")
+                        return
+                    }
+                    onDispatchIntent(
+                        CameraIntent.DebugResetZoomAndFilter(
+                            initialZoomRatio = initZoom,
+                            lockZoom = hasExplicitZoom
+                        )
+                    )
+                    if (intent.hasExtra(EXTRA_AUTO_DIRECTOR)) {
+                        val wantAuto = intent.getBooleanExtra(EXTRA_AUTO_DIRECTOR, true)
+                        onDispatchIntent(CameraIntent.SetAiAutoDirector(wantAuto))
+                    }
+                    if (hasExplicitZoom) {
+                        onDispatchIntent(
+                            CameraIntent.DebugResetZoomAndFilter(
+                                initialZoomRatio = initZoom,
+                                lockZoom = true
+                            )
+                        )
+                    }
+                    _activeScene.value = DebugInjectedScene(
+                        imagePath = resolvedFile.absolutePath,
+                        fullBitmap = decoded,
+                        imageBitmap = decoded.asImageBitmap(),
+                        simPitchDeg = pitch,
+                        simRollDeg = roll
+                    )
+                    onDispatchIntent(
+                        CameraIntent.UpdateSensorAngles(
+                            pitchDegrees = pitch,
+                            rollDegrees = roll,
+                            isAvailable = true
+                        )
+                    )
+                }
+            }
+        }
+
+        ContextCompat.registerReceiver(
+            context,
+            receiver,
+            IntentFilter(ACTION_DEBUG_INJECT_SCENE),
+            ContextCompat.RECEIVER_EXPORTED
+        )
+        return receiver
+    }
+
+    private fun resolveAccessibleFile(context: Context, rawPath: String): File? {
+        val direct = File(rawPath)
+        if (direct.isFile && direct.canRead()) return direct
+        val name = direct.name
+        val candidates = buildList {
+            add(File(File(context.cacheDir, "eval"), name))
+            add(File(context.cacheDir, rawPath))
+            add(File(File(context.filesDir, "eval"), name))
+            context.getExternalFilesDir(null)?.let { ext ->
+                add(File(File(ext, "eval"), name))
+                add(File(ext, rawPath))
+            }
+        }
+        return candidates.firstOrNull { it.isFile && it.canRead() }
+    }
+
+    /**
+     * Crops a zoomed `224x224` upright frame from [source] matching [zoomRatio] (`1.0x..2.4x`)
+     * so `OnDeviceDirectorEngine` sees the exact zoomed field-of-view shown in the viewfinder.
+     */
+    internal fun cropZoomedBitmap224(source: Bitmap, zoomRatio: Float): Bitmap {
+        val targetW = TigrisDirectorInterpreter.INPUT_WIDTH
+        val targetH = TigrisDirectorInterpreter.INPUT_HEIGHT
+        val effZoom = zoomRatio.coerceIn(1.0f, 2.5f)
+        val cropW = (source.width / effZoom).roundToInt().coerceIn(16, source.width)
+        val cropH = (source.height / effZoom).roundToInt().coerceIn(16, source.height)
+        val left = ((source.width - cropW) / 2).coerceAtLeast(0)
+        val top = ((source.height - cropH) / 2).coerceAtLeast(0)
+
+        val out = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        val srcRect = Rect(left, top, left + cropW, top + cropH)
+        val dstRect = Rect(0, 0, targetW, targetH)
+        canvas.drawBitmap(source, srcRect, dstRect, Paint(Paint.FILTER_BITMAP_FLAG))
+        return out
+    }
+
+    /**
+     * Builds a live viewfinder [ColorMatrix] previewing EV exposure compensation + selected film
+     * LUT stock grading on the injected scene photograph.
+     */
+    internal fun buildSimulatedExposureAndLutMatrix(evValue: Float, packId: String): ColorMatrix {
+        val evGain = 2.0f.pow((evValue * 0.34f).coerceIn(-0.65f, 0.65f))
+        val (rScale, gScale, bScale, sat) = when (packId) {
+            "tiger_gold_200" -> floatArrayOf(1.07f, 1.02f, 0.91f, 1.08f)
+            "portra_velvet" -> floatArrayOf(1.03f, 1.01f, 0.98f, 0.96f)
+            "fuji_classic_jade" -> floatArrayOf(0.96f, 1.04f, 1.02f, 1.05f)
+            "cinestill_800t" -> floatArrayOf(0.93f, 1.01f, 1.10f, 1.10f)
+            "obsidian_noir" -> floatArrayOf(1.02f, 1.02f, 1.02f, 0.0f)
+            else -> floatArrayOf(1.0f, 1.0f, 1.0f, 1.0f)
+        }
+        val colorTone = ColorMatrix(
+            floatArrayOf(
+                rScale * evGain, 0f, 0f, 0f, 0f,
+                0f, gScale * evGain, 0f, 0f, 0f,
+                0f, 0f, bScale * evGain, 0f, 0f,
+                0f, 0f, 0f, 1f, 0f
+            )
+        )
+        if (sat != 1.0f) {
+            val satMatrix = ColorMatrix().apply { setToSaturation(sat) }
+            colorTone.timesAssign(satMatrix)
+        }
+        return colorTone
+    }
+}
+
+/**
+ * Renders the injected high-resolution test photograph inside the camera viewfinder (strictly in
+ * `BuildConfig.DEBUG`) and streams `224x224` zoomed frames through the real on-device AI engine.
+ */
+@Composable
+fun DebugInjectedScenePreview(
+    scene: DebugInjectedScene,
+    zoomRatio: Float,
+    evValue: Float,
+    selectedPackId: String,
+    onIntent: (CameraIntent) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val latestZoom by rememberUpdatedState(zoomRatio)
+    val latestOnIntent by rememberUpdatedState(onIntent)
+
+    LaunchedEffect(scene.sequenceId) {
+        while (isActive) {
+            latestOnIntent(
+                CameraIntent.UpdateSensorAngles(
+                    pitchDegrees = scene.simPitchDeg,
+                    rollDegrees = scene.simRollDeg,
+                    isAvailable = true
+                )
+            )
+            val cropped224 = withContext(Dispatchers.Default) {
+                DebugEmulatorSceneHarness.cropZoomedBitmap224(
+                    source = scene.fullBitmap,
+                    zoomRatio = latestZoom
+                )
+            }
+            latestOnIntent(
+                CameraIntent.AnalyzeCameraFrame(
+                    bitmap224 = cropped224,
+                    timestampMs = SystemClock.elapsedRealtime()
+                )
+            )
+            delay(85L)
+        }
+    }
+
+    val visualZoom = zoomRatio.coerceIn(1.0f, 2.4f)
+    val colorMatrix = DebugEmulatorSceneHarness.buildSimulatedExposureAndLutMatrix(
+        evValue = evValue,
+        packId = selectedPackId
+    )
+
+    Image(
+        bitmap = scene.imageBitmap,
+        contentDescription = null,
+        contentScale = ContentScale.Crop,
+        colorFilter = ColorFilter.colorMatrix(colorMatrix),
+        modifier = modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                scaleX = visualZoom
+                scaleY = visualZoom
+            }
+    )
+}

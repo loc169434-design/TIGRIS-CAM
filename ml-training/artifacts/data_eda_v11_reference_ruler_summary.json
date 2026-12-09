@@ -1,0 +1,36 @@
+{
+  "version": "v11_reference_ruler",
+  "ref_anchor_classes": [
+    "concrete_utility_pole",
+    "street_lamp_post",
+    "doorway_entrance",
+    "ground_window_shutter",
+    "stair_riser_flight",
+    "balcony_railing_ledge",
+    "low_wall_curb_bench",
+    "scooter_motorbike",
+    "bicycle_frame",
+    "car_vehicle",
+    "standard_chair_bench",
+    "low_sidewalk_stool",
+    "cafe_work_table",
+    "crosswalk_stripe_band"
+  ],
+  "counts": {
+    "train": 18762,
+    "val": 3045,
+    "test": 3033,
+    "test_real_human_gt_untouched": 1482
+  },
+  "with_reference_ruler_ratio": {
+    "train": 0.3354,
+    "val": 0.3586,
+    "test": 0.3419
+  },
+  "empty_scenes_reference_calibrated": {
+    "train": 3041,
+    "val": 518,
+    "test": 500
+  },
+  "val_real_human_teacher_rel_err": 0.3512
+}

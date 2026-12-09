@@ -21,7 +21,11 @@ from common.paths import (
     resolve_ml_dir,
 )
 from common.timing import ElapsedLogger, ensure_ssl_certs
-from models.tigris_director_net import DEFAULT_BACKBONE, TigrisDirectorNet
+from models.tigris_director_net import (
+    DEFAULT_BACKBONE,
+    REF_CLASS_DIM,
+    TigrisDirectorNet,
+)
 from train.dataset import (
     DEFAULT_DATA_DIR,
     DirectorDataset,
@@ -37,14 +41,17 @@ DEVICE_CHOICES: tuple[str, ...] = ("auto", "cuda", "mps", "cpu")
 
 @dataclass(frozen=True)
 class LossWeights:
-    """Multi-task loss coefficients for TigrisDirectorNet."""
+    """Multi-task loss coefficients for TigrisDirectorNet v11."""
 
-    scene: float = 0.8
-    shot_scale: float = 1.0
-    pose: float = 4.5
-    filter: float = 0.6
-    camera_reg: float = 5.0
-    heatmap: float = 3.5
+    scene: float = 2.20
+    shot_scale: float = 1.15
+    pose: float = 4.20
+    filter: float = 0.55
+    camera_reg: float = 5.80
+    heatmap: float = 3.00
+    affordance: float = 1.20
+    contact: float = 2.30
+    metric_ref: float = 2.50
 
 
 @dataclass(frozen=True)
@@ -65,6 +72,7 @@ class TrainConfig:
     vietnam_open_weight: float = 1.0
     vnasia_weight: float = 1.0
     user_local_weight: float = 5.0
+    freeze_backbone_epochs: int = 0
     num_workers: int = 0
     device: str = "auto"
     seed: int = 42
@@ -226,16 +234,43 @@ def compute_multitask_loss(
     target_anchors = scaled_target[:, 3:].contiguous()
     angle_zoom_loss = F.smooth_l1_loss(pred_angles, target_angles, beta=0.02)
 
+    def _per_sample_spatial_scale_loss(
+        raw_pred_anc: torch.Tensor,
+        raw_true_anc: torch.Tensor,
+        norm_pred_anc: torch.Tensor,
+        norm_true_anc: torch.Tensor,
+    ) -> torch.Tensor:
+        # 1. Normalized coordinate SmoothL1
+        base_l1 = F.smooth_l1_loss(norm_pred_anc, norm_true_anc, beta=0.02, reduction="none").mean(dim=1)
+        # 2. Scale-invariant Log-Height Ratio loss: penalizes 2x giant errors at far distance sharply!
+        h_p = torch.clamp(raw_pred_anc[:, 2], min=0.10, max=0.98)
+        h_t = torch.clamp(raw_true_anc[:, 2], min=0.10, max=0.98)
+        log_h_err = torch.abs(torch.log(h_p) - torch.log(h_t))
+        # 3. Ground foot-point error (shoes must sit on ground plane, never float!)
+        foot_p = raw_pred_anc[:, 1] + 0.5 * h_p
+        foot_t = raw_true_anc[:, 1] + 0.5 * h_t
+        foot_err = torch.abs(foot_p - foot_t) + 0.6 * torch.abs(raw_pred_anc[:, 0] - raw_true_anc[:, 0])
+        # 4. Vertical 1D interval IoU loss on [top_y, foot_y]
+        top_p = raw_pred_anc[:, 1] - 0.5 * h_p
+        top_t = raw_true_anc[:, 1] - 0.5 * h_t
+        inter = torch.clamp(torch.minimum(foot_p, foot_t) - torch.maximum(top_p, top_t), min=0.0)
+        union = torch.clamp(torch.maximum(foot_p, foot_t) - torch.minimum(top_p, top_t), min=1e-4)
+        vert_iou_loss = 1.0 - (inter / union)
+        return 0.45 * base_l1 + 0.85 * log_h_err + 1.15 * foot_err + 0.45 * vert_iou_loss
+
+    raw_pred_anchors = outputs["camera_reg"][:, 3:].contiguous()
+    raw_target_anchors = batch["camera_reg_target"][:, 3:].contiguous()
+    per_sample_spatial = _per_sample_spatial_scale_loss(
+        raw_pred_anchors,
+        raw_target_anchors,
+        pred_anchors,
+        target_anchors,
+    )
+
     real_mask = batch.get("real_anchor_mask")
-    if real_mask is not None and float(real_mask.sum().item()) > 0.5:
+    if real_mask is not None and float(real_mask.sum().item()) > 0.25:
         mask_denom = torch.clamp(real_mask.sum(), min=1.0)
-        per_sample_anchor = F.smooth_l1_loss(
-            pred_anchors,
-            target_anchors,
-            beta=0.02,
-            reduction="none",
-        ).mean(dim=1)
-        anchor_box_loss = (per_sample_anchor * real_mask).sum() / mask_denom
+        anchor_box_loss = (per_sample_spatial * real_mask).sum() / mask_denom
 
         if "anchor_heatmap" in outputs and "anchor_heatmap_target" in batch:
             per_sample_hm = F.binary_cross_entropy_with_logits(
@@ -247,7 +282,7 @@ def compute_multitask_loss(
         else:
             heatmap_loss = torch.zeros((), device=angle_zoom_loss.device, dtype=angle_zoom_loss.dtype)
     else:
-        anchor_box_loss = F.smooth_l1_loss(pred_anchors, target_anchors, beta=0.02)
+        anchor_box_loss = per_sample_spatial.mean()
         if "anchor_heatmap" in outputs and "anchor_heatmap_target" in batch:
             heatmap_loss = F.binary_cross_entropy_with_logits(
                 outputs["anchor_heatmap"],
@@ -256,7 +291,69 @@ def compute_multitask_loss(
         else:
             heatmap_loss = torch.zeros((), device=angle_zoom_loss.device, dtype=angle_zoom_loss.dtype)
 
-    reg_loss = 0.5 * (angle_zoom_loss + anchor_box_loss)
+    # Physical Affordance + 2D Object Contact Surface supervision
+    aff_mask = batch.get("affordance_mask")
+    if "affordance_logits" in outputs and "affordance_index" in batch and aff_mask is not None and float(aff_mask.sum().item()) > 0.25:
+        per_aff = F.cross_entropy(
+            outputs["affordance_logits"],
+            batch["affordance_index"],
+            reduction="none",
+            label_smoothing=0.05,
+        )
+        affordance_loss = (per_aff * aff_mask).sum() / torch.clamp(aff_mask.sum(), min=1.0)
+    else:
+        affordance_loss = torch.zeros((), device=angle_zoom_loss.device, dtype=angle_zoom_loss.dtype)
+
+    c_mask = batch.get("contact_mask")
+    if "contact_xy" in outputs and "contact_xy_target" in batch and c_mask is not None and float(c_mask.sum().item()) > 0.25:
+        per_contact = F.smooth_l1_loss(
+            outputs["contact_xy"],
+            batch["contact_xy_target"],
+            beta=0.025,
+            reduction="none",
+        ).mean(dim=1)
+        contact_loss = (per_contact * c_mask).sum() / torch.clamp(c_mask.sum(), min=1.0)
+    else:
+        contact_loss = torch.zeros((), device=angle_zoom_loss.device, dtype=angle_zoom_loss.dtype)
+
+    # 14-class Reference-Object Metric Ruler + Horizon + Physical Distance supervision
+    metric_ref_loss = torch.zeros((), device=angle_zoom_loss.device, dtype=angle_zoom_loss.dtype)
+    if "metric_ref_out" in outputs and "ref_anchor_multi_hot" in batch:
+        pred_ref_logits = outputs["metric_ref_out"][:, :REF_CLASS_DIM].contiguous()
+        pred_ref_geom = outputs["metric_ref_out"][:, REF_CLASS_DIM:].contiguous()
+        ref_lbl_mask = batch.get("has_ref_labels")
+        if ref_lbl_mask is not None and float(ref_lbl_mask.sum().item()) > 0.25:
+            per_ref_bce = F.binary_cross_entropy_with_logits(
+                pred_ref_logits,
+                batch["ref_anchor_multi_hot"].contiguous(),
+                pos_weight=torch.full((REF_CLASS_DIM,), 3.5, device=pred_ref_logits.device, dtype=pred_ref_logits.dtype),
+                reduction="none",
+            ).mean(dim=1)
+            ref_cls_loss = (per_ref_bce * ref_lbl_mask).sum() / torch.clamp(ref_lbl_mask.sum(), min=1.0)
+        else:
+            ref_cls_loss = torch.zeros((), device=angle_zoom_loss.device, dtype=angle_zoom_loss.dtype)
+
+        # Horizon (idx 4) & distance_m (idx 5) apply on all calibrated rows; ref box [0..3] applies when has_metric_ref > 0.5
+        geom_t = batch["metric_ref_geom_target"].contiguous()
+        hor_dist_loss = F.smooth_l1_loss(
+            pred_ref_geom[:, 4:6].contiguous(),
+            geom_t[:, 4:6].contiguous(),
+            beta=0.025,
+        )
+        has_mref = batch.get("has_metric_ref")
+        if has_mref is not None and float(has_mref.sum().item()) > 0.25:
+            per_ruler = F.smooth_l1_loss(
+                pred_ref_geom[:, :4].contiguous(),
+                geom_t[:, :4].contiguous(),
+                beta=0.025,
+                reduction="none",
+            ).mean(dim=1)
+            ruler_geom_loss = (per_ruler * has_mref).sum() / torch.clamp(has_mref.sum(), min=1.0)
+        else:
+            ruler_geom_loss = torch.zeros((), device=angle_zoom_loss.device, dtype=angle_zoom_loss.dtype)
+        metric_ref_loss = 0.55 * ref_cls_loss + 0.85 * ruler_geom_loss + 0.50 * hor_dist_loss
+
+    reg_loss = 0.40 * angle_zoom_loss + 0.60 * anchor_box_loss
 
     total_loss = (
         weights.scene * scene_loss
@@ -265,6 +362,9 @@ def compute_multitask_loss(
         + weights.pose * pose_loss
         + weights.camera_reg * reg_loss
         + weights.heatmap * heatmap_loss
+        + weights.affordance * affordance_loss
+        + weights.contact * contact_loss
+        + weights.metric_ref * metric_ref_loss
     )
     components = {
         "total": float(total_loss.detach().item()),
@@ -274,6 +374,9 @@ def compute_multitask_loss(
         "pose": float(pose_loss.detach().item()),
         "camera_reg": float(reg_loss.detach().item()),
         "heatmap": float(heatmap_loss.detach().item()),
+        "affordance": float(affordance_loss.detach().item()),
+        "contact": float(contact_loss.detach().item()),
+        "metric_ref": float(metric_ref_loss.detach().item()),
     }
     return total_loss, components
 
@@ -288,27 +391,122 @@ def _move_batch_to_device(batch: dict[str, Any], device: torch.device) -> dict[s
         "filter_index",
         "camera_reg_target",
     ]
-    for opt_key in ("anchor_heatmap_target", "real_anchor_mask"):
+    for opt_key in (
+        "anchor_heatmap_target",
+        "real_anchor_mask",
+        "affordance_index",
+        "affordance_mask",
+        "contact_xy_target",
+        "contact_mask",
+        "ref_anchor_multi_hot",
+        "has_ref_labels",
+        "metric_ref_geom_target",
+        "has_metric_ref",
+    ):
         if opt_key in batch:
             tensor_keys.append(opt_key)
     return {key: batch[key].to(device) for key in tensor_keys}
 
 
 def _apply_photometric_augmentation(images: torch.Tensor) -> torch.Tensor:
-    """Apply per-sample brightness and contrast jitter around 0.5 on [B, 3, H, W] in [0, 1]."""
-    batch_size = images.shape[0]
-    brightness = torch.empty(
-        (batch_size, 1, 1, 1),
-        device=images.device,
-        dtype=images.dtype,
-    ).uniform_(-0.12, 0.12)
-    contrast = torch.empty(
-        (batch_size, 1, 1, 1),
-        device=images.device,
-        dtype=images.dtype,
-    ).uniform_(0.88, 1.12)
+    """Apply brightness/contrast jitter plus occasional synthetic sun-glare / backlight gradient."""
+    batch_size, _c, h, w = images.shape
+    brightness = torch.empty((batch_size, 1, 1, 1), device=images.device, dtype=images.dtype).uniform_(-0.14, 0.14)
+    contrast = torch.empty((batch_size, 1, 1, 1), device=images.device, dtype=images.dtype).uniform_(0.85, 1.16)
     augmented = (images - 0.5) * contrast + 0.5 + brightness
+
+    # 25% chance of harsh sun glare / sunset rim-light radial flare so scale & pose remain glare-robust
+    glare_mask = (torch.rand((batch_size, 1, 1, 1), device=images.device) < 0.25).to(images.dtype)
+    if float(glare_mask.sum().item()) > 0.5:
+        yy = torch.linspace(0.0, 1.0, h, device=images.device, dtype=images.dtype).view(1, 1, h, 1)
+        xx = torch.linspace(0.0, 1.0, w, device=images.device, dtype=images.dtype).view(1, 1, 1, w)
+        gx = torch.empty((batch_size, 1, 1, 1), device=images.device, dtype=images.dtype).uniform_(0.1, 0.9)
+        gy = torch.empty((batch_size, 1, 1, 1), device=images.device, dtype=images.dtype).uniform_(0.05, 0.35)
+        dist2 = (xx - gx) ** 2 + (yy - gy) ** 2
+        flare = torch.exp(-dist2 / 0.08) * 0.28 * glare_mask
+        augmented = augmented + flare
     return torch.clamp(augmented, 0.0, 1.0)
+
+
+def _apply_anti_overfit_spatial_augmentation(batch: dict[str, torch.Tensor]) -> dict[str, torch.Tensor]:
+    """Apply label-consistent horizontal flip + dynamic scale-jitter zoom/pad so height cannot be memorized."""
+    images = batch["image"]
+    bsz, _c, h_px, w_px = images.shape
+    device = images.device
+
+    # 1. Random horizontal flip (50%) with exact geometry reflection
+    flip = torch.rand((bsz,), device=device) < 0.50
+    if bool(flip.any().item()):
+        images = images.clone()
+        images[flip] = torch.flip(images[flip], dims=[3])
+        tel = batch["telemetry"].clone()
+        reg = batch["camera_reg_target"].clone()
+        # telemetry[2] = sin(roll) flips sign; camera_reg_target[1] = delta_roll flips sign; [3] = cx -> 1 - cx
+        tel[flip, 2] = -tel[flip, 2]
+        reg[flip, 1] = -reg[flip, 1]
+        reg[flip, 3] = 1.0 - reg[flip, 3]
+        batch["telemetry"] = tel
+        batch["camera_reg_target"] = reg
+        if "contact_xy_target" in batch:
+            cxy = batch["contact_xy_target"].clone()
+            cxy[flip, 0] = 1.0 - cxy[flip, 0]
+            batch["contact_xy_target"] = cxy
+        if "anchor_heatmap_target" in batch:
+            hm = batch["anchor_heatmap_target"].view(bsz, 7, 7).clone()
+            hm[flip] = torch.flip(hm[flip], dims=[2])
+            batch["anchor_heatmap_target"] = hm.view(bsz, 49)
+        if "metric_ref_geom_target" in batch:
+            mrg = batch["metric_ref_geom_target"].clone()
+            mrg[flip, 0] = 1.0 - mrg[flip, 0]
+            batch["metric_ref_geom_target"] = mrg
+
+    # 2. Clean Real-Pixel Crop-Zoom (scale >= 1.0 in [1.00, 1.34], 52% probability)
+    # Zero mirror-reflection kaleidoscope artifacts while enforcing exact 1:1 metric scale proportionality!
+    if bsz >= 4 and float(torch.rand((), device=device).item()) < 0.52:
+        scale = float(torch.empty((), device=device).uniform_(1.02, 1.34).item())
+        log2_s = float(np.log2(scale))
+        theta = torch.zeros((bsz, 2, 3), device=device, dtype=images.dtype)
+        inv_s = 1.0 / scale
+        theta[:, 0, 0] = inv_s
+        theta[:, 1, 1] = inv_s
+        grid = F.affine_grid(theta, size=list(images.shape), align_corners=False)
+        images = F.grid_sample(images, grid, mode="bilinear", padding_mode="border", align_corners=False)
+
+        tel = batch["telemetry"].clone()
+        reg = batch["camera_reg_target"].clone()
+        tel[:, 4] = tel[:, 4] + log2_s
+        reg[:, 2] = reg[:, 2] - log2_s
+
+        cx_old, cy_old, h_old = reg[:, 3], reg[:, 4], reg[:, 5]
+        top_new = torch.clamp(0.5 + (cy_old - 0.5 * h_old - 0.5) * scale, min=0.03, max=0.80)
+        bot_raw = torch.maximum(0.5 + (cy_old + 0.5 * h_old - 0.5) * scale, top_new + 0.16)
+        bot_new = torch.clamp(bot_raw, max=0.985)
+        h_new = torch.clamp(bot_new - top_new, min=0.16, max=0.95)
+        cy_new = 0.5 * (top_new + bot_new)
+        cx_new = torch.clamp(0.5 + (cx_old - 0.5) * scale, min=0.14, max=0.86)
+        reg[:, 3], reg[:, 4], reg[:, 5] = cx_new, cy_new, h_new
+        batch["telemetry"] = tel
+        batch["camera_reg_target"] = reg
+
+        if "contact_xy_target" in batch:
+            cxy = batch["contact_xy_target"].clone()
+            cxy[:, 0] = torch.clamp(0.5 + (cxy[:, 0] - 0.5) * scale, min=0.06, max=0.94)
+            cxy[:, 1] = torch.clamp(0.5 + (cxy[:, 1] - 0.5) * scale, min=0.10, max=0.98)
+            batch["contact_xy_target"] = cxy
+        if "metric_ref_geom_target" in batch:
+            mrg = batch["metric_ref_geom_target"].clone()
+            mrg[:, 0] = torch.clamp(0.5 + (mrg[:, 0] - 0.5) * scale, min=0.05, max=0.95)
+            mrg[:, 1] = torch.clamp(0.5 + (mrg[:, 1] - 0.5) * scale, min=0.45, max=0.98)
+            mrg[:, 2] = torch.clamp(mrg[:, 2] * scale, min=0.0, max=0.96)
+            raw_ref_h = (0.15 + 0.80 * mrg[:, 3]) * scale
+            mrg[:, 3] = torch.clamp((raw_ref_h - 0.15) / 0.80, min=0.0, max=1.0)
+            y_hor_raw = -0.15 + 1.00 * mrg[:, 4]
+            y_hor_new = 0.5 + (y_hor_raw - 0.5) * scale
+            mrg[:, 4] = torch.clamp(y_hor_new + 0.15, min=0.0, max=1.0)
+            batch["metric_ref_geom_target"] = mrg
+
+    batch["image"] = _apply_photometric_augmentation(images)
+    return batch
 
 
 def _set_batchnorm_eval(model: nn.Module) -> None:
@@ -341,6 +539,9 @@ def _run_epoch(
         "pose": 0.0,
         "camera_reg": 0.0,
         "heatmap": 0.0,
+        "affordance": 0.0,
+        "contact": 0.0,
+        "metric_ref": 0.0,
     }
     sample_count = 0
 
@@ -353,7 +554,9 @@ def _run_epoch(
                 _set_batchnorm_eval(model)
 
             batch = _move_batch_to_device(raw_batch, device)
-            images = _apply_photometric_augmentation(batch["image"]) if is_train else batch["image"]
+            if is_train:
+                batch = _apply_anti_overfit_spatial_augmentation(batch)
+            images = batch["image"]
             if is_train:
                 assert optimizer is not None
                 optimizer.zero_grad(set_to_none=True)
@@ -373,6 +576,9 @@ def _run_epoch(
             for key, value in components.items():
                 totals[key] += value * batch_size
             sample_count += batch_size
+
+    if device.type == "mps":
+        torch.mps.empty_cache()
 
     if sample_count == 0:
         raise RuntimeError("No batches processed in epoch (check dataset size and batch_size)")
@@ -490,6 +696,10 @@ def train_model(config: TrainConfig, loss_weights: LossWeights = LossWeights()) 
     history: list[dict[str, float]] = []
 
     for epoch in range(1, config.epochs + 1):
+        freeze_bb_now = epoch <= int(config.freeze_backbone_epochs)
+        for p in model.backbone.parameters():
+            p.requires_grad_(not freeze_bb_now)
+
         train_metrics = _run_epoch(
             model=model,
             loader=train_loader,
@@ -498,7 +708,7 @@ def train_model(config: TrainConfig, loss_weights: LossWeights = LossWeights()) 
             weights=loss_weights,
             optimizer=optimizer,
             grad_clip=config.grad_clip,
-            freeze_bn_stats=freeze_bn_stats,
+            freeze_bn_stats=freeze_bn_stats or freeze_bb_now,
         )
         val_metrics = _run_epoch(
             model=model,
@@ -543,6 +753,18 @@ def train_model(config: TrainConfig, loss_weights: LossWeights = LossWeights()) 
             best_epoch = epoch
             epochs_without_improvement = 0
             best_state_dict = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
+            torch.save(
+                {
+                    "model_state_dict": best_state_dict,
+                    "backbone": model.backbone_name,
+                    "epoch": best_epoch,
+                    "val_loss": float(best_val_loss),
+                    "reg_scales": reg_scales_np.tolist(),
+                    "loss_weights": asdict(loss_weights),
+                    "history": history,
+                },
+                checkpoint_path,
+            )
         else:
             epochs_without_improvement += 1
             if config.patience > 0 and epochs_without_improvement >= config.patience:
@@ -600,6 +822,7 @@ def parse_args(argv: list[str] | None = None) -> TrainConfig:
     parser.add_argument("--vietnam-open-weight", type=float, default=1.0)
     parser.add_argument("--vnasia-weight", type=float, default=1.0)
     parser.add_argument("--user-local-weight", type=float, default=5.0)
+    parser.add_argument("--freeze-backbone-epochs", type=int, default=0)
     parser.add_argument("--num-workers", type=int, default=0)
     parser.add_argument("--device", type=str, choices=DEVICE_CHOICES, default="auto")
     parser.add_argument("--seed", type=int, default=42)
@@ -619,6 +842,7 @@ def parse_args(argv: list[str] | None = None) -> TrainConfig:
         vietnam_open_weight=args.vietnam_open_weight,
         vnasia_weight=args.vnasia_weight,
         user_local_weight=args.user_local_weight,
+        freeze_backbone_epochs=args.freeze_backbone_epochs,
         num_workers=args.num_workers,
         device=args.device,
         seed=args.seed,

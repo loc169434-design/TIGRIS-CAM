@@ -12,11 +12,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -32,21 +34,21 @@ import kotlin.math.roundToInt
 
 private const val CROSSFADE_DURATION_MS = 110
 private const val ANCHOR_ANIMATION_DURATION_MS = 95
-internal const val POSE_MIN_HEIGHT_FRACTION = 0.36f
-internal const val POSE_MAX_HEIGHT_FRACTION = 0.64f
-internal const val POSE_MIN_ANCHOR_CY = 0.42f
-internal const val POSE_MAX_ANCHOR_CY = 0.58f
-internal const val POSE_MIN_ANCHOR_CX = 0.26f
-internal const val POSE_MAX_ANCHOR_CX = 0.74f
+internal const val POSE_MIN_HEIGHT_FRACTION = 0.18f
+internal const val POSE_MAX_HEIGHT_FRACTION = 0.94f
+internal const val POSE_MIN_ANCHOR_CY = 0.14f
+internal const val POSE_MAX_ANCHOR_CY = 0.88f
+internal const val POSE_MIN_ANCHOR_CX = 0.14f
+internal const val POSE_MAX_ANCHOR_CX = 0.86f
 private const val UNMATCHED_OUTLINE_ALPHA = 0.72f
 private const val MATCHED_OUTLINE_ALPHA = 0.95f
 private const val SHADOW_ALPHA = 0.25f
 private const val UNMATCHED_BRACKET_ALPHA = 0.28f
 private const val MATCHED_BRACKET_ALPHA = 0.90f
 
-private val SAFE_TOP_INSET = 76.dp
-private val SAFE_BOTTOM_INSET = 56.dp
-private val SAFE_SIDE_INSET = 24.dp
+private val SAFE_TOP_INSET = 72.dp
+private val SAFE_BOTTOM_INSET = 8.dp
+private val SAFE_SIDE_INSET = 16.dp
 private val SHADOW_OFFSET = 1.dp
 private val BRACKET_ARM_LENGTH = 14.dp
 private val BRACKET_CORNER_RADIUS = 8.dp
@@ -133,13 +135,15 @@ fun PoseOutlineOverlay(
     outline: ImageBitmap?,
     modifier: Modifier = Modifier,
     color: Color = Color.White.copy(alpha = UNMATCHED_OUTLINE_ALPHA),
-    heightFraction: Float = 0.54f,
+    heightFraction: Float = 0.62f,
     anchorCx: Float = 0.5f,
-    anchorCy: Float = 0.50f,
+    anchorCy: Float = 0.56f,
     isMatched: Boolean = false,
     mirrorHorizontally: Boolean = false,
     perspectiveTiltXDeg: Float = 0f,
-    perspectiveRollZDeg: Float = 0f
+    perspectiveRollZDeg: Float = 0f,
+    subjectCenterX: Float? = null,
+    subjectCenterY: Float? = null
 ) {
     val palette = AtelierTheme.palette
     val clampedTargetHeight =
@@ -197,7 +201,9 @@ fun PoseOutlineOverlay(
                 val density = LocalDensity.current
                 val viewportWidthPx = constraints.maxWidth.toFloat()
                 val viewportHeightPx = constraints.maxHeight.toFloat()
-                val topInsetPx = with(density) { SAFE_TOP_INSET.toPx() }
+                val rawTopInsetPx = with(density) { SAFE_TOP_INSET.toPx() }
+                val closeSubjectBlend = ((animatedHeightFraction - 0.72f) / 0.16f).coerceIn(0f, 1f)
+                val topInsetPx = rawTopInsetPx * (1f - 0.78f * closeSubjectBlend)
                 val bottomInsetPx = with(density) { SAFE_BOTTOM_INSET.toPx() }
                 val sideInsetPx = with(density) { SAFE_SIDE_INSET.toPx() }
 
@@ -232,7 +238,7 @@ fun PoseOutlineOverlay(
                         val frameBottom = (bounds.topPx + bounds.heightPx + padPx)
                             .coerceAtMost(size.height - 8.dp.toPx())
 
-                        val pivot = androidx.compose.ui.geometry.Offset(
+                        val pivot = Offset(
                             x = (frameLeft + frameRight) * 0.5f,
                             y = (frameTop + frameBottom) * 0.5f
                         )
@@ -246,6 +252,60 @@ fun PoseOutlineOverlay(
                                 armLengthPx = BRACKET_ARM_LENGTH.toPx(),
                                 cornerRadiusPx = BRACKET_CORNER_RADIUS.toPx(),
                                 strokeWidthPx = BRACKET_STROKE_WIDTH.toPx()
+                            )
+                        }
+
+                        // Live person-to-outline horizontal alignment vector when off-center
+                        if (subjectCenterX != null &&
+                            kotlin.math.abs(subjectCenterX - animatedAnchorCx) > 0.105f
+                        ) {
+                            val srcX = (subjectCenterX * size.width)
+                                .coerceIn(18.dp.toPx(), size.width - 18.dp.toPx())
+                            val srcY = ((subjectCenterY ?: animatedAnchorCy) * size.height)
+                                .coerceIn(frameTop + 20.dp.toPx(), frameBottom - 20.dp.toPx())
+                            val dstX = pivot.x
+                            val dstY = srcY.coerceIn(
+                                pivot.y - bounds.heightPx * 0.18f,
+                                pivot.y + bounds.heightPx * 0.18f
+                            )
+                            val guideColor = palette.accentPrimary.copy(alpha = 0.88f)
+                            drawCircle(
+                                color = guideColor.copy(alpha = 0.28f),
+                                radius = 11.dp.toPx(),
+                                center = Offset(srcX, srcY)
+                            )
+                            drawCircle(
+                                color = guideColor,
+                                radius = 4.5.dp.toPx(),
+                                center = Offset(srcX, srcY)
+                            )
+                            drawLine(
+                                color = guideColor,
+                                start = Offset(srcX, srcY),
+                                end = Offset(dstX, dstY),
+                                strokeWidth = 2.dp.toPx(),
+                                cap = StrokeCap.Round,
+                                pathEffect = PathEffect.dashPathEffect(
+                                    floatArrayOf(12f, 9f),
+                                    0f
+                                )
+                            )
+                            val dirSign = if (dstX < srcX) 1f else -1f
+                            val headSize = 8.dp.toPx()
+                            val arrowPath = Path().apply {
+                                moveTo(dstX, dstY)
+                                lineTo(dstX + dirSign * headSize, dstY - headSize * 0.7f)
+                                moveTo(dstX, dstY)
+                                lineTo(dstX + dirSign * headSize, dstY + headSize * 0.7f)
+                            }
+                            drawPath(
+                                path = arrowPath,
+                                color = guideColor,
+                                style = Stroke(
+                                    width = 2.2.dp.toPx(),
+                                    cap = StrokeCap.Round,
+                                    join = StrokeJoin.Round
+                                )
                             )
                         }
                     }

@@ -7,7 +7,38 @@ import kotlinx.serialization.json.Json
 /**
  * Normalized subject bounding anchor predicted by TigrisDirectorNet (`[0, 1]` frame coordinates).
  */
-data class NormalizedAnchor(val cx: Float = 0.5f, val cy: Float = 0.5f, val h: Float = 0.65f)
+data class NormalizedAnchor(val cx: Float = 0.5f, val cy: Float = 0.5f, val h: Float = 0.65f) {
+    companion object {
+        // Across bundled 1280px pose PNGs, default opaque artwork spans y = [0.037 .. 0.963]
+        private const val DEFAULT_HEAD_V = 0.037f
+        private const val DEFAULT_FOOT_V = 0.963f
+
+        /**
+         * Constructs a [NormalizedAnchor] whose drawn white shoe/bottom edge lands directly on
+         * [footY] (the detected sidewalk/ground plane or bottom frame edge) with true opaque human
+         * height [bodyHeight] across the full far-to-near metric range (`0.18f..0.93f`).
+         */
+        fun fromGroundFoot(
+            cx: Float,
+            footY: Float,
+            bodyHeight: Float,
+            headV: Float = DEFAULT_HEAD_V,
+            footV: Float = DEFAULT_FOOT_V
+        ): NormalizedAnchor {
+            val safeBodyH = bodyHeight.coerceIn(0.18f, 0.93f)
+            val opaqueSpan = (footV - headV).coerceIn(0.68f, 0.96f)
+            val pngH = (safeBodyH / opaqueSpan).coerceIn(0.19f, 0.94f)
+            val safeFootY = footY.coerceIn(0.56f, 0.985f)
+            val centerToShoeRatio = (footV - 0.50f).coerceIn(0.30f, 0.49f)
+            val resolvedCy = (safeFootY - pngH * centerToShoeRatio).coerceIn(0.14f, 0.88f)
+            return NormalizedAnchor(
+                cx = cx.coerceIn(0.16f, 0.84f),
+                cy = resolvedCy,
+                h = pngH
+            )
+        }
+    }
+}
 
 /**
  * Shot scale classes matching `shot_scale_logits` output indices (`0, 1, 2`).
@@ -183,7 +214,17 @@ data class DirectorFrameOutput(
     val primaryPropLabel: String? = null,
     val isWorldLocked: Boolean = false,
     val perspectiveGeometry: PerspectiveGeometry = PerspectiveGeometry(),
-    val isSceneCut: Boolean = false
+    val isSceneCut: Boolean = false,
+    val lightingReport: SceneLightingReport = SceneLightingReport(),
+    val neuralAffordanceKind: AffordanceKind? = null,
+    val contactPointXy: Pair<Float, Float>? = null,
+    val verticalPropWidthFrac: Float = 0.045f,
+    val neuralBodyH: Float = 0.52f,
+    val estimatedDistanceMeters: Float = 3.2f,
+    val primaryReferenceKind: ReferenceAnchorKind? = null,
+    val distanceBadgeVi: String? = null,
+    val hasForegroundDoorwayPortal: Boolean = false,
+    val seatFacesLeft: Boolean? = null
 )
 
 /**
@@ -297,7 +338,11 @@ object DirectorTaxonomy {
             "duo_back_to_back_cool",
             "duo_bench_sit_chat",
             "duo_walking_look_each",
-            "crew_four_v_formation"
+            "crew_four_v_formation",
+            "her_car_window_portrait",
+            "her_car_hood_casual_lean",
+            "her_bicycle_basket_stand",
+            "her_cafe_chair_table_sit"
         )
 
     val FILTER_CLASSES: List<String> =

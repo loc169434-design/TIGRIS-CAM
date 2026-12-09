@@ -154,19 +154,61 @@ def adapt_state_dict_for_model(
 
     for key, target_tensor in target_state.items():
         if key not in state_dict:
-            if key.startswith("anchor_heatmap_head."):
+            if key in ("coord_grid_14", "coord_flat_14"):
+                adapted[key] = target_tensor.detach().cpu().clone()
+                continue
+            if key.startswith(
+                (
+                    "anchor_heatmap_head.",
+                    "affordance_head.",
+                    "contact_head.",
+                    "fpn_lat14.",
+                    "fpn_lat7.",
+                    "fpn_neck.",
+                    "fpn_spatial_attn.",
+                    "fpn_heatmap_conv.",
+                    "scene_fpn_ref_head.",
+                    "fpn_spatial_reg_head.",
+                    "metric_ref_class_head.",
+                    "metric_ref_geom_head.",
+                    "ref_scale_gate.",
+                )
+            ):
                 fresh = target_tensor.detach().cpu().clone()
                 if pad_new_classes_for_eval:
-                    if fresh.ndim == 2:
+                    if key.startswith(
+                        (
+                            "fpn_heatmap_conv.",
+                            "scene_fpn_ref_head.3.",
+                            "fpn_spatial_reg_head.2.",
+                            "ref_scale_gate.2.",
+                        )
+                    ):
                         fresh.zero_()
-                    else:
-                        fresh.fill_(-2.0)
+                        if key == "ref_scale_gate.2.bias":
+                            fresh.fill_(-20.0)
+                    elif key.startswith(("anchor_heatmap_head.", "affordance_head.", "contact_head.")):
+                        if fresh.ndim == 2:
+                            fresh.zero_()
+                        else:
+                            fresh.fill_(-2.0 if not key.startswith("contact_head.") else 0.0)
                 adapted[key] = fresh
                 continue
             raise KeyError(f"Missing required key '{key}' in checkpoint state_dict")
         src = state_dict[key]
         if src.shape == target_tensor.shape:
             adapted[key] = src
+            continue
+
+        # Handle widened input dimension (e.g. affordance_head.0.weight / contact_head.0.weight gaining FPN ROI channels)
+        if src.ndim == 2 and src.shape[0] == target_tensor.shape[0] and src.shape[1] < target_tensor.shape[1]:
+            out = target_tensor.detach().cpu().clone()
+            if pad_new_classes_for_eval:
+                out.zero_()
+            else:
+                out[:, src.shape[1] :] *= 0.15
+            out[:, : src.shape[1]] = src
+            adapted[key] = out
             continue
 
         if src.ndim in (1, 2) and src.shape[0] < target_tensor.shape[0] and src.shape[1:] == target_tensor.shape[1:]:
@@ -191,6 +233,15 @@ def adapt_state_dict_for_model(
                 # Row 19 (`him_tree_pole_lean`) <- 0.5 * `him_hands_pocket` (3) + 0.5 * `him_railing_look_away` (13)
                 if out.shape[0] > 19 and 19 >= n_old:
                     out[19] = 0.5 * (src[3] + src[13])
+                if n_old >= 56 and out.shape[0] >= 60:
+                    # 56: her_car_window_portrait <- 0.5 * her_balcony_lean (9) + 0.5 * her_motorbike_hip_lean (35)
+                    out[56] = 0.5 * (src[9] + src[35])
+                    # 57: her_car_hood_casual_lean <- 0.5 * her_standing_hip (0) + 0.5 * her_motorbike_hip_lean (35)
+                    out[57] = 0.5 * (src[0] + src[35])
+                    # 58: her_bicycle_basket_stand <- 0.5 * her_street_bag_ootd (37) + 0.5 * her_motorbike_hip_lean (35)
+                    out[58] = 0.5 * (src[37] + src[35])
+                    # 59: her_cafe_chair_table_sit <- 0.5 * her_sitting_ledge (1) + 0.5 * her_cafe_chin_rest (8)
+                    out[59] = 0.5 * (src[1] + src[8])
             adapted[key] = out
             continue
 

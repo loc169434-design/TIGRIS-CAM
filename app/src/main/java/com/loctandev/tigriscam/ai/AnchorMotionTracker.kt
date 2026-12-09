@@ -67,6 +67,7 @@ class AnchorMotionTracker(
         val shouldReanchor =
             !hasTemplate ||
                 affordanceKind != lockedAffordance ||
+                abs(targetAnchor.h - trackedH) > 0.14f ||
                 hypotNorm(targetAnchor.cx - trackedCx, targetAnchor.cy - trackedCy) >
                 MAX_DRIFT_BEFORE_REANCHOR
 
@@ -124,15 +125,15 @@ class AnchorMotionTracker(
             return TrackedAnchorResult(targetAnchor, isWorldLocked = false)
         }
 
-        val flowCx = (trackedCx + bestDx.toFloat() / width.toFloat()).coerceIn(0.24f, 0.76f)
-        val flowCy = (trackedCy + bestDy.toFloat() / height.toFloat()).coerceIn(0.40f, 0.60f)
+        val flowCx = (trackedCx + bestDx.toFloat() / width.toFloat()).coerceIn(0.14f, 0.86f)
+        val flowCy = (trackedCy + bestDy.toFloat() / height.toFloat()).coerceIn(0.14f, 0.88f)
 
-        // Blend 80% optical translation + 20% solver update so hand-shake follows pixels smoothly
-        val blendFlow = if (affordanceKind != AffordanceKind.FREE_STANDING) 0.82f else 0.65f
+        // Blend optical flow + solver update across full far-to-near metric range [0.18..0.94]
+        val blendFlow = if (affordanceKind != AffordanceKind.FREE_STANDING) 0.72f else 0.55f
         val oneMinus = 1f - blendFlow
-        trackedCx = (blendFlow * flowCx + oneMinus * targetAnchor.cx).coerceIn(0.26f, 0.74f)
-        trackedCy = (blendFlow * flowCy + oneMinus * targetAnchor.cy).coerceIn(0.42f, 0.58f)
-        trackedH = (0.75f * trackedH + 0.25f * targetAnchor.h).coerceIn(0.36f, 0.64f)
+        trackedCx = (blendFlow * flowCx + oneMinus * targetAnchor.cx).coerceIn(0.14f, 0.86f)
+        trackedCy = (blendFlow * flowCy + oneMinus * targetAnchor.cy).coerceIn(0.14f, 0.88f)
+        trackedH = (0.55f * trackedH + 0.45f * targetAnchor.h).coerceIn(0.18f, 0.94f)
 
         val newCenterX = (trackedCx * width).roundToInt().coerceIn(margin, width - 1 - margin)
         val newCenterY = (trackedCy * height).roundToInt().coerceIn(margin, height - 1 - margin)

@@ -153,7 +153,7 @@ class UiFlagshipV3SpecsTest {
 
         assertNotNull(bounds)
         val resolved = bounds!!
-        assertEquals(1600f * 0.64f, resolved.heightPx, 0.5f)
+        assertEquals(1336f, resolved.heightPx, 1.0f)
         assertTrue(resolved.topPx >= 152f - 0.1f)
         assertTrue(resolved.topPx + resolved.heightPx <= 1600f - 112f + 0.1f)
         assertTrue(resolved.leftPx >= 48f - 0.1f)

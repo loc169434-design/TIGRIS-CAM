@@ -7,6 +7,7 @@ import com.loctandev.tigriscam.ai.AutoShutterMode
 import com.loctandev.tigriscam.ai.AutoShutterStatus
 import com.loctandev.tigriscam.ai.DirectorFrameOutput
 import com.loctandev.tigriscam.ai.NormalizedAnchor
+import com.loctandev.tigriscam.ai.SubjectPlacementFeedback
 import com.loctandev.tigriscam.camera.CameraFlashMode
 import com.loctandev.tigriscam.camera.CameraLensFacing
 import com.loctandev.tigriscam.camera.CameraZoomPreset
@@ -70,6 +71,7 @@ data class CameraUiState(
     val isCameraAngleMatched: Boolean = false,
     val cameraAngleBadgeVi: String? = null,
     val aiTargetZoomRatio: Float? = null,
+    val subjectCoach: SubjectPlacementFeedback = SubjectPlacementFeedback(),
     val packs: List<FilterPack> = emptyList(),
     val selectedPackId: String = DEFAULT_FILTER_PACK_ID,
     val aiRecommendedFilterId: String? = null,
@@ -132,6 +134,8 @@ sealed interface CameraIntent {
 
     data object ToggleAiAutoDirector : CameraIntent
 
+    data class SetAiAutoDirector(val enabled: Boolean) : CameraIntent
+
     data object RequestAiSceneDirector : CameraIntent
 
     data class SelectFilter(val packId: String) : CameraIntent
@@ -153,6 +157,11 @@ sealed interface CameraIntent {
     ) : CameraIntent
 
     data class UpdateFoldPosture(val posture: CameraFoldPosture) : CameraIntent
+
+    data class DebugResetZoomAndFilter(
+        val initialZoomRatio: Float = 1.0f,
+        val lockZoom: Boolean = false
+    ) : CameraIntent
 
     data object DismissToast : CameraIntent
 }

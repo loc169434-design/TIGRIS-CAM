@@ -390,5 +390,33 @@
     "shot_scale": "FULL_BODY",
     "display_name_vi": "Nhóm đội hình V",
     "asset": "crew_four_v_formation.png"
+  },
+  {
+    "id": "her_car_window_portrait",
+    "category": "HER",
+    "shot_scale": "HALF_BODY",
+    "display_name_vi": "Chân dung bên ô tô",
+    "asset": "her_car_window_portrait.png"
+  },
+  {
+    "id": "her_car_hood_casual_lean",
+    "category": "HER",
+    "shot_scale": "FULL_BODY",
+    "display_name_vi": "Tựa hông ô tô",
+    "asset": "her_car_hood_casual_lean.png"
+  },
+  {
+    "id": "her_bicycle_basket_stand",
+    "category": "HER",
+    "shot_scale": "FULL_BODY",
+    "display_name_vi": "Đứng bên xe đạp hoa",
+    "asset": "her_bicycle_basket_stand.png"
+  },
+  {
+    "id": "her_cafe_chair_table_sit",
+    "category": "HER",
+    "shot_scale": "FULL_BODY",
+    "display_name_vi": "Ngồi ghế bàn cafe",
+    "asset": "her_cafe_chair_table_sit.png"
   }
 ]

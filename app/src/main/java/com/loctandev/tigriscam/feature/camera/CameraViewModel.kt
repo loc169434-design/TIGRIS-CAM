@@ -19,10 +19,12 @@ import com.loctandev.tigriscam.ai.AutoShutterMode
 import com.loctandev.tigriscam.ai.AutoShutterStatus
 import com.loctandev.tigriscam.ai.DeepSceneDirector
 import com.loctandev.tigriscam.ai.DirectorFrameOutput
+import com.loctandev.tigriscam.ai.LightingCondition
 import com.loctandev.tigriscam.ai.NormalizedAnchor
 import com.loctandev.tigriscam.ai.RemoteDirectorAnalyzer
 import com.loctandev.tigriscam.ai.SceneAutoDirectorPlan
 import com.loctandev.tigriscam.ai.SceneCameraDirectorSolver
+import com.loctandev.tigriscam.ai.SubjectCoachAction
 import com.loctandev.tigriscam.ai.VerticalPropAnalyzer
 import com.loctandev.tigriscam.camera.CameraControlState
 import com.loctandev.tigriscam.camera.CameraFlashMode
@@ -146,12 +148,14 @@ class CameraViewModel(
         initialPoseId != null && !initialAiAutoDirectorEnabled
     private var isZoomManuallyLocked: Boolean = false
     private var isFilterManuallyLocked: Boolean = false
+    private var isEvManuallyLocked: Boolean = false
     private var pendingAutoPoseId: String? = null
     private var pendingAutoPoseFrames: Int = 0
     private var lastAutoPoseSwitchMs: Long = Long.MIN_VALUE
     private var lastAutoAffordanceKind: AffordanceKind? = null
     private var lastAutoZoomMs: Long = Long.MIN_VALUE
     private var lastAutoFilterMs: Long = Long.MIN_VALUE
+    private var lastAutoEvMs: Long = Long.MIN_VALUE
 
     init {
         cameraController.setLensFacing(initialLensFacing)
@@ -194,6 +198,8 @@ class CameraViewModel(
             CameraIntent.ApplySceneSpotterHint -> applySceneSpotterHint()
 
             CameraIntent.ToggleAiAutoDirector -> toggleAiAutoDirector()
+
+            is CameraIntent.SetAiAutoDirector -> setAiAutoDirector(intent.enabled)
 
             CameraIntent.RequestAiSceneDirector -> requestAiSceneDirector()
 
@@ -270,6 +276,32 @@ class CameraViewModel(
                 _uiState.update { state ->
                     state.copy(foldPosture = intent.posture)
                 }
+            }
+
+            is CameraIntent.DebugResetZoomAndFilter -> {
+                val safeZoom = intent.initialZoomRatio.coerceIn(0.6f, 2.4f)
+                val preset = SceneCameraDirectorSolver.mapZoomToNearestPreset(
+                    zoomRatio = safeZoom,
+                    minZoomRatio = _uiState.value.minZoomRatio
+                )
+                poseLoadJob?.cancel()
+                unlockAllManualOverrides()
+                isZoomManuallyLocked = intent.lockZoom
+                lastAutoAffordanceKind = null
+                savedStateHandle[KEY_SELECTED_POSE_ID] = null
+                directorCoordinator.setSelectedPoseId(null)
+                _uiState.update {
+                    it.copy(
+                        directorOutput = null,
+                        selectedPoseId = null,
+                        selectedPoseOutline = null
+                    )
+                }
+                applyAiZoomRatio(targetRatio = safeZoom, nearestPreset = preset)
+                if (_uiState.value.packs.any { it.id == "portra_velvet" }) {
+                    selectFilter("portra_velvet", isManual = false)
+                }
+                setEv(0f, isManual = false)
             }
 
             CameraIntent.DismissToast -> dismissToast()
@@ -488,6 +520,7 @@ class CameraViewModel(
                         isCameraAngleMatched = plan.isCameraAngleMatched,
                         cameraAngleBadgeVi = plan.cameraAngleBadgeVi,
                         aiTargetZoomRatio = plan.targetZoomRatio,
+                        subjectCoach = plan.subjectCoach,
                         sceneSpotterHint = resolveSceneSpotterHint(
                             output = output,
                             selectedPoseId = activePoseId,
@@ -513,17 +546,22 @@ class CameraViewModel(
         }
     }
 
-    private fun CameraUiState.applyControlState(controlState: CameraControlState): CameraUiState =
-        copy(
+    private fun CameraUiState.applyControlState(controlState: CameraControlState): CameraUiState {
+        val keepVirtualEmulatorZoom =
+            controlState.maxZoomRatio <= 1.05f &&
+                (isZoomManuallyLocked || aiTargetZoomRatio != null) &&
+                zoomRatio > 1.01f
+        return copy(
             lensFacing = controlState.lensFacing,
             flashMode = controlState.flashMode,
-            zoomRatio = controlState.zoomRatio,
+            zoomRatio = if (keepVirtualEmulatorZoom) zoomRatio else controlState.zoomRatio,
             minZoomRatio = controlState.minZoomRatio,
             maxZoomRatio = controlState.maxZoomRatio,
             isExposureSupported = controlState.isExposureSupported,
             isCameraReady = controlState.isCameraReady,
             isCapturing = controlState.isCapturing
         )
+    }
 
     private fun syncRestoredHardwareControls() {
         val currentState = _uiState.value
@@ -639,7 +677,10 @@ class CameraViewModel(
         cameraController.setZoomRatio(targetRatio)
     }
 
-    private fun setEv(ev: Float) {
+    private fun setEv(ev: Float, isManual: Boolean = true) {
+        if (isManual) {
+            isEvManuallyLocked = true
+        }
         val snapped = snapEvToDetent(ev)
         savedStateHandle[KEY_EV_VALUE] = snapped
         _uiState.update { it.copy(evValue = snapped) }
@@ -694,6 +735,7 @@ class CameraViewModel(
         val templates = _uiState.value.poseTemplates
         if (templates.isNotEmpty() && templates.none { it.id == poseId }) return
 
+        poseLoadJob?.cancel()
         savedStateHandle[KEY_SELECTED_POSE_ID] = poseId
         directorCoordinator.setSelectedPoseId(poseId)
         val cachedOutline = _uiState.value.poseThumbnails[poseId]
@@ -710,7 +752,6 @@ class CameraViewModel(
         }
 
         if (cachedOutline == null) {
-            poseLoadJob?.cancel()
             poseLoadJob = viewModelScope.launch {
                 val outline = runCatching { poseTemplateRepository.loadOutline(poseId) }.getOrNull()
                 if (outline != null) {
@@ -784,7 +825,13 @@ class CameraViewModel(
     }
 
     private fun toggleAiAutoDirector() {
-        val nextEnabled = !_uiState.value.isAiAutoDirectorEnabled
+        setAiAutoDirector(
+            nextEnabled = !_uiState.value.isAiAutoDirectorEnabled,
+            showFeedbackToast = true
+        )
+    }
+
+    private fun setAiAutoDirector(nextEnabled: Boolean, showFeedbackToast: Boolean = false) {
         savedStateHandle[KEY_AI_AUTO_DIRECTOR] = nextEnabled
         if (nextEnabled) {
             unlockAllManualOverrides()
@@ -802,12 +849,14 @@ class CameraViewModel(
                 val plan = computeDirectorPlan(output = liveOutput, state = currentState)
                 applyPlanImmediately(plan = plan, outputTimestampMs = liveOutput.timestampMs)
             }
-            showToast(
-                message = TOAST_AI_AUTO_ON,
-                iconRes = R.drawable.ic_pose,
-                isProblem = false
-            )
-        } else {
+            if (showFeedbackToast) {
+                showToast(
+                    message = TOAST_AI_AUTO_ON,
+                    iconRes = R.drawable.ic_pose,
+                    isProblem = false
+                )
+            }
+        } else if (showFeedbackToast) {
             showToast(
                 message = TOAST_AI_AUTO_OFF,
                 iconRes = R.drawable.ic_pose,
@@ -887,11 +936,13 @@ class CameraViewModel(
         isPoseManuallyLocked = false
         isZoomManuallyLocked = false
         isFilterManuallyLocked = false
+        isEvManuallyLocked = false
         pendingAutoPoseId = null
         pendingAutoPoseFrames = 0
         lastAutoPoseSwitchMs = Long.MIN_VALUE
         lastAutoZoomMs = Long.MIN_VALUE
         lastAutoFilterMs = Long.MIN_VALUE
+        lastAutoEvMs = Long.MIN_VALUE
     }
 
     private fun computeDirectorPlan(
@@ -924,6 +975,10 @@ class CameraViewModel(
                 selectFilter(filterId, isManual = false)
                 lastAutoFilterMs = outputTimestampMs
             }
+        }
+        if (!isEvManuallyLocked && abs(plan.recommendedEv - _uiState.value.evValue) >= 0.25f) {
+            setEv(plan.recommendedEv, isManual = false)
+            lastAutoEvMs = outputTimestampMs
         }
     }
 
@@ -1006,22 +1061,40 @@ class CameraViewModel(
             }
         }
 
-        // 3. Auto-configure scene-matched film filter when high confidence
+        // 3. Auto-configure scene & lighting-matched film filter
         val suggestedFilter = plan.recommendedFilterId
+        val hasLightingFilterOverride =
+            output.lightingReport.condition != LightingCondition.BALANCED
         if (!isFilterManuallyLocked &&
             suggestedFilter != null &&
             suggestedFilter != snapshot.selectedPackId &&
-            output.recommendedFilterScore >= AUTO_FILTER_MIN_SCORE &&
+            (hasLightingFilterOverride || output.recommendedFilterScore >= AUTO_FILTER_MIN_SCORE) &&
             snapshot.packs.any { it.id == suggestedFilter }
         ) {
+            val requiredFilterCooldown = if (output.isSceneCut) 0L else AUTO_FILTER_COOLDOWN_MS
             val elapsedFilterMs = if (lastAutoFilterMs == Long.MIN_VALUE) {
                 Long.MAX_VALUE
             } else {
                 output.timestampMs - lastAutoFilterMs
             }
-            if (elapsedFilterMs >= AUTO_FILTER_COOLDOWN_MS) {
+            if (elapsedFilterMs >= requiredFilterCooldown) {
                 selectFilter(suggestedFilter, isManual = false)
                 lastAutoFilterMs = output.timestampMs
+            }
+        }
+
+        // 4. Auto-configure EV compensation to rescue harsh sun glare (-0.7 EV) or backlight (+0.7 EV)
+        if (!isEvManuallyLocked) {
+            val evDelta = abs(plan.recommendedEv - snapshot.evValue)
+            val requiredEvCooldown = if (output.isSceneCut) 0L else AUTO_EV_COOLDOWN_MS
+            val elapsedEvMs = if (lastAutoEvMs == Long.MIN_VALUE) {
+                Long.MAX_VALUE
+            } else {
+                output.timestampMs - lastAutoEvMs
+            }
+            if (evDelta >= 0.25f && elapsedEvMs >= requiredEvCooldown) {
+                setEv(plan.recommendedEv, isManual = false)
+                lastAutoEvMs = output.timestampMs
             }
         }
     }
@@ -1252,6 +1325,7 @@ class CameraViewModel(
         private const val AUTO_ZOOM_SCENE_CUT_COOLDOWN_MS = 220L
         private const val AUTO_ZOOM_COOLDOWN_MS = 620L
         private const val AUTO_FILTER_COOLDOWN_MS = 1_400L
+        private const val AUTO_EV_COOLDOWN_MS = 650L
         private const val AUTO_FILTER_MIN_SCORE = 0.38f
 
         private const val FILTER_SAMPLE_ASSET_PATH = "samples/filter_sample.jpg"

@@ -130,6 +130,40 @@ def _extract_ground_truth(records: Sequence[dict[str, Any]]) -> dict[str, np.nda
         "is_vietnam_real": np.asarray(
             [_is_vietnam_real_record(r) for r in records], dtype=bool
         ),
+        "is_real_human_gt": np.asarray(
+            [bool(r.get("is_real_human_gt", r.get("is_inpainted", False))) for r in records],
+            dtype=bool,
+        ),
+        "distance_bucket": np.asarray(
+            [
+                str(
+                    r.get(
+                        "distance_bucket",
+                        "FAR"
+                        if float(r["camera_reg_target"][5]) < 0.36
+                        else ("MID" if float(r["camera_reg_target"][5]) <= 0.62 else "NEAR"),
+                    )
+                )
+                for r in records
+            ],
+            dtype=object,
+        ),
+        "affordance_index": np.asarray(
+            [int(r.get("affordance_index", -1)) for r in records], dtype=np.int64
+        ),
+        "contact_xy_target": np.asarray(
+            [
+                r.get(
+                    "contact_xy_target",
+                    [
+                        float(r["camera_reg_target"][3]),
+                        min(0.985, float(r["camera_reg_target"][4]) + 0.5 * float(r["camera_reg_target"][5])),
+                    ],
+                )
+                for r in records
+            ],
+            dtype=np.float32,
+        ),
     }
 
 
@@ -180,6 +214,13 @@ def compute_metrics_with_bootstrap(
     roll_err = np.abs(reg_pred[:, 1] - reg_true[:, 1]).astype(np.float64)
     zoom_err = np.abs(reg_pred[:, 2] - reg_true[:, 2]).astype(np.float64)
     anchor_err = np.mean(np.abs(reg_pred[:, 3:6] - reg_true[:, 3:6]), axis=1).astype(np.float64)
+    h_pred = np.clip(reg_pred[:, 5], 0.08, 0.98).astype(np.float64)
+    h_true = np.clip(reg_true[:, 5], 0.08, 0.98).astype(np.float64)
+    height_mae_err = np.abs(h_pred - h_true)
+    height_rel_err = height_mae_err / np.maximum(0.12, h_true)
+    foot_pred = reg_pred[:, 4].astype(np.float64) + 0.5 * h_pred
+    foot_true = reg_true[:, 4].astype(np.float64) + 0.5 * h_true
+    foot_mae_err = np.abs(foot_pred - foot_true)
 
     scale_true = gt["shot_scale_index"]
     scale_f1_point = float(
@@ -207,6 +248,9 @@ def compute_metrics_with_bootstrap(
         "angle_roll_mae_deg": _bootstrap_scalar_metric(roll_err, boot_indices),
         "zoom_mae_log2": _bootstrap_scalar_metric(zoom_err, boot_indices),
         "anchor_mae": _bootstrap_scalar_metric(anchor_err, boot_indices),
+        "height_mae": _bootstrap_scalar_metric(height_mae_err, boot_indices),
+        "height_rel_error": _bootstrap_scalar_metric(height_rel_err, boot_indices),
+        "foot_ground_mae": _bootstrap_scalar_metric(foot_mae_err, boot_indices),
     }
 
 
@@ -249,6 +293,10 @@ def _compute_slice_summary(
             zero_division=0,
         )
     )
+    h_p = np.clip(reg_pred[:, 5], 0.08, 0.98)
+    h_t = np.clip(reg_true[:, 5], 0.08, 0.98)
+    foot_p = reg_pred[:, 4] + 0.5 * h_p
+    foot_t = reg_true[:, 4] + 0.5 * h_t
     return {
         "count": count,
         "pose_top3_accuracy": pose_top3_acc,
@@ -258,6 +306,9 @@ def _compute_slice_summary(
         "angle_roll_mae_deg": float(np.mean(np.abs(reg_pred[:, 1] - reg_true[:, 1]))),
         "zoom_mae_log2": float(np.mean(np.abs(reg_pred[:, 2] - reg_true[:, 2]))),
         "anchor_mae": float(np.mean(np.abs(reg_pred[:, 3:6] - reg_true[:, 3:6]))),
+        "height_mae": float(np.mean(np.abs(h_p - h_t))),
+        "height_rel_error": float(np.mean(np.abs(h_p - h_t) / np.maximum(0.12, h_t))),
+        "foot_ground_mae": float(np.mean(np.abs(foot_p - foot_t))),
     }
 
 
@@ -300,6 +351,18 @@ def compute_slice_analysis(
             "vietnam_real": _compute_slice_summary(gt, preds, vn_mask),
             "non_vietnam": _compute_slice_summary(gt, preds, ~vn_mask),
         }
+    if "distance_bucket" in gt:
+        db = gt["distance_bucket"]
+        result["distance_bucket"] = {
+            b_name: _compute_slice_summary(gt, preds, db == b_name)
+            for b_name in ("FAR", "MID", "NEAR")
+        }
+    if "is_real_human_gt" in gt:
+        rh = gt["is_real_human_gt"]
+        result["supervision_origin"] = {
+            "real_human_gt_only": _compute_slice_summary(gt, preds, rh),
+            "depth_calibrated_empty_scene": _compute_slice_summary(gt, preds, ~rh),
+        }
     return result
 
 
@@ -340,14 +403,18 @@ def predict_director_net(
         "filter_logits": [],
         "camera_reg": [],
         "anchor_heatmap": [],
+        "affordance_logits": [],
+        "contact_xy": [],
+        "metric_ref_out": [],
     }
     with torch.no_grad():
         for batch in loader:
             outputs = model(batch["image"].to(target_device), batch["telemetry"].to(target_device))
-            for key, tensor in outputs.items():
-                buckets[key].append(tensor.detach().cpu().numpy())
+            for key in buckets:
+                if key in outputs:
+                    buckets[key].append(outputs[key].detach().cpu().numpy())
 
-    return {key: np.concatenate(chunks, axis=0) for key, chunks in buckets.items()}
+    return {key: np.concatenate(chunks, axis=0) for key, chunks in buckets.items() if chunks}
 
 
 def _plot_confusion_matrix(

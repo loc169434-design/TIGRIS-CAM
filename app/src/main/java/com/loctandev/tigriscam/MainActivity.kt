@@ -10,6 +10,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
@@ -18,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.loctandev.tigriscam.debug.DebugEmulatorSceneHarness
 import com.loctandev.tigriscam.feature.camera.CameraIntent
 import com.loctandev.tigriscam.feature.camera.CameraScreen
 import com.loctandev.tigriscam.feature.camera.CameraViewModel
@@ -45,6 +47,20 @@ class MainActivity : ComponentActivity() {
             val cameraViewModel: CameraViewModel = viewModel(
                 factory = CameraViewModel.provideFactory(container)
             )
+            if (BuildConfig.DEBUG) {
+                DisposableEffect(cameraViewModel) {
+                    val receiver = DebugEmulatorSceneHarness.registerDebugReceiver(
+                        context = this@MainActivity,
+                        onDispatchIntent = cameraViewModel::handleIntent
+                    )
+                    onDispose {
+                        if (receiver != null) {
+                            runCatching { unregisterReceiver(receiver) }
+                        }
+                        DebugEmulatorSceneHarness.clear()
+                    }
+                }
+            }
             val cameraUiState by cameraViewModel.uiState.collectAsStateWithLifecycle()
             var backProgress by remember { mutableFloatStateOf(0f) }
 

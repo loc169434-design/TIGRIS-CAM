@@ -24,7 +24,11 @@ data class SmoothedDirectorHeads(
     val deltaRollDeg: Float,
     val deltaZoomLog2: Float,
     val anchor: NormalizedAnchor,
-    val anchorHeatmap: FloatArray? = null
+    val anchorHeatmap: FloatArray? = null,
+    val affordanceProbabilities: List<Float>? = null,
+    val topAffordanceIndex: Int? = null,
+    val contactPointXy: Pair<Float, Float>? = null,
+    val metricRefOut: FloatArray? = null
 )
 
 /**
@@ -36,12 +40,18 @@ class DirectorTemporalSmoother(
 ) {
     private var isInitialized = false
     private var isHeatmapInitialized = false
+    private var isAffordanceInitialized = false
+    private var isContactInitialized = false
+    private var isMetricRefInitialized = false
     private val emaScene = FloatArray(DirectorTaxonomy.SCENE_CLASSES.size)
     private val emaShotScale = FloatArray(DirectorTaxonomy.SHOT_SCALE_CLASSES.size)
     private val emaPose = FloatArray(DirectorTaxonomy.POSE_CLASSES.size)
     private val emaFilter = FloatArray(DirectorTaxonomy.FILTER_CLASSES.size)
     private val emaCameraReg = FloatArray(CAMERA_REG_SIZE)
     private val emaHeatmap = FloatArray(HEATMAP_SIZE)
+    private val emaAffordance = FloatArray(AFFORDANCE_SIZE)
+    private val emaContactXy = FloatArray(CONTACT_XY_SIZE)
+    private val emaMetricRef = FloatArray(METRIC_REF_SIZE)
 
     private var lockedTop3Indices: List<Int> = emptyList()
     private var pendingSwitchStartMs: Long? = null
@@ -70,13 +80,25 @@ class DirectorTemporalSmoother(
         rawFilterLogits: FloatArray,
         rawCameraReg: FloatArray,
         timestampMs: Long,
-        rawAnchorHeatmap: FloatArray? = null
+        rawAnchorHeatmap: FloatArray? = null,
+        rawAffordanceLogits: FloatArray? = null,
+        rawContactXy: FloatArray? = null,
+        rawMetricRefOut: FloatArray? = null
     ): SmoothedDirectorHeads {
         require(rawSceneLogits.size == emaScene.size) { "Expected ${emaScene.size} scene logits" }
         require(rawShotScaleLogits.size == emaShotScale.size) {
             "Expected ${emaShotScale.size} shot-scale logits"
         }
-        require(rawPoseLogits.size == emaPose.size) { "Expected ${emaPose.size} pose logits" }
+        require(rawPoseLogits.size in 56..emaPose.size) {
+            "Expected 56..${emaPose.size} pose logits, got ${rawPoseLogits.size}"
+        }
+        val adaptedPoseLogits = if (rawPoseLogits.size == emaPose.size) {
+            rawPoseLogits
+        } else {
+            FloatArray(emaPose.size) { idx ->
+                if (idx < rawPoseLogits.size) rawPoseLogits[idx] else -6.0f
+            }
+        }
         require(rawFilterLogits.size == emaFilter.size) {
             "Expected ${emaFilter.size} filter logits"
         }
@@ -93,7 +115,7 @@ class DirectorTemporalSmoother(
 
         applyEma(rawSceneLogits, emaScene, isInitialized, effectiveAlpha)
         applyEma(rawShotScaleLogits, emaShotScale, isInitialized, effectiveAlpha)
-        applyEma(rawPoseLogits, emaPose, isInitialized, effectiveAlpha)
+        applyEma(adaptedPoseLogits, emaPose, isInitialized, effectiveAlpha)
         applyEma(rawFilterLogits, emaFilter, isInitialized, effectiveAlpha)
         applyEma(rawCameraReg, emaCameraReg, isInitialized, effectiveAlpha)
         isInitialized = true
@@ -103,6 +125,35 @@ class DirectorTemporalSmoother(
                 applyEma(rawAnchorHeatmap, emaHeatmap, isHeatmapInitialized, effectiveAlpha)
                 isHeatmapInitialized = true
                 emaHeatmap.copyOf()
+            } else {
+                null
+            }
+        val affordanceProbs =
+            if (rawAffordanceLogits != null && rawAffordanceLogits.size == AFFORDANCE_SIZE) {
+                applyEma(
+                    rawAffordanceLogits,
+                    emaAffordance,
+                    isAffordanceInitialized,
+                    effectiveAlpha
+                )
+                isAffordanceInitialized = true
+                softmax(emaAffordance)
+            } else {
+                null
+            }
+        val smoothedContact =
+            if (rawContactXy != null && rawContactXy.size == CONTACT_XY_SIZE) {
+                applyEma(rawContactXy, emaContactXy, isContactInitialized, effectiveAlpha)
+                isContactInitialized = true
+                emaContactXy[0].coerceIn(0.05f, 0.95f) to emaContactXy[1].coerceIn(0.08f, 0.98f)
+            } else {
+                null
+            }
+        val smoothedMetricRef =
+            if (rawMetricRefOut != null && rawMetricRefOut.size == METRIC_REF_SIZE) {
+                applyEma(rawMetricRefOut, emaMetricRef, isMetricRefInitialized, effectiveAlpha)
+                isMetricRefInitialized = true
+                emaMetricRef.copyOf()
             } else {
                 null
             }
@@ -135,7 +186,11 @@ class DirectorTemporalSmoother(
                     cy = emaCameraReg[4].coerceIn(0f, 1f),
                     h = emaCameraReg[5].coerceIn(0f, 1f)
                 ),
-            anchorHeatmap = smoothedHeatmap
+            anchorHeatmap = smoothedHeatmap,
+            affordanceProbabilities = affordanceProbs,
+            topAffordanceIndex = affordanceProbs?.let { argMax(it) },
+            contactPointXy = smoothedContact,
+            metricRefOut = smoothedMetricRef
         )
     }
 
@@ -143,12 +198,18 @@ class DirectorTemporalSmoother(
     fun reset() {
         isInitialized = false
         isHeatmapInitialized = false
+        isAffordanceInitialized = false
+        isContactInitialized = false
+        isMetricRefInitialized = false
         emaScene.fill(0f)
         emaShotScale.fill(0f)
         emaPose.fill(0f)
         emaFilter.fill(0f)
         emaCameraReg.fill(0f)
         emaHeatmap.fill(0f)
+        emaAffordance.fill(0f)
+        emaContactXy.fill(0f)
+        emaMetricRef.fill(0f)
         lockedTop3Indices = emptyList()
         pendingSwitchStartMs = null
         sceneCutBoostPending = false
@@ -199,6 +260,9 @@ class DirectorTemporalSmoother(
         const val TOP_POSE_COUNT = 3
         private const val CAMERA_REG_SIZE = 6
         private const val HEATMAP_SIZE = 49
+        private const val AFFORDANCE_SIZE = 8
+        private const val CONTACT_XY_SIZE = 2
+        private const val METRIC_REF_SIZE = 20
 
         fun softmax(logits: FloatArray): List<Float> {
             if (logits.isEmpty()) return emptyList()
@@ -459,7 +523,7 @@ object PoseMatchScorer {
  * Pure-JVM state machine for hands-free Smart Auto-Shutter.
  *
  * Triggers a `3..2..1..FIRE` countdown on either:
- * - `600ms` continuous hold of (`poseMatchScore >= 0.88f` && `motionDelta <= threshold` && `allEyesOpen`)
+ * - `600ms` continuous hold of (`poseMatchScore >= 0.88f`, `motionDelta <= threshold`, `allEyesOpen`)
  * - `400ms` continuous hold of `Open_Palm` gesture
  * Followed by a `2500ms` post-fire cooldown.
  */

@@ -1,0 +1,1273 @@
+package com.loctandev.tigriscam.ai
+
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * Side of the PNG silhouette where the supporting physical prop (scooter, pole, bench, wall, table)
+ * is natively located before horizontal mirroring.
+ */
+enum class NativePropSide {
+    NONE,
+    LEFT,
+    RIGHT,
+    CENTER,
+    BOTTOM
+}
+
+/**
+ * Physical contact mechanism between an interactive pose PNG and a scene object.
+ */
+enum class PoseInteractionType {
+    NONE,
+    VEHICLE_HIP_LEAN,
+    VEHICLE_SIT,
+    CAR_WINDOW_LEAN,
+    CAR_BODY_LEAN,
+    BICYCLE_HANDLE_TOUCH,
+    POLE_LINE_ALIGN,
+    POLE_SHOULDER_LEAN,
+    SEAT_SIT,
+    CAFE_CHAIR_TABLE_SIT,
+    TABLE_ELBOW_REST
+}
+
+/**
+ * Pixel-measured anatomical contact geometry for an interactive pose PNG asset (`1280px` height).
+ */
+data class PoseContactSpec(
+    val type: PoseInteractionType,
+    val contactU: Float,
+    val contactV: Float,
+    val headV: Float,
+    val footV: Float,
+    val pngAspect: Float,
+    val nativeSide: NativePropSide
+)
+
+/**
+ * Result of docking a specific pose silhouette onto a physical object or ground plane.
+ */
+data class DockedPosePlacement(
+    val anchor: NormalizedAnchor,
+    val isMirrored: Boolean?,
+    val contactTargetXy: Pair<Float, Float>?
+)
+
+/**
+ * Pure-JVM anatomical object-contact docker that aligns a pose silhouette's exact body contact
+ * point `(contactU, contactV)` (leaning hip on scooter saddle, shoulder on utility pole/doorframe,
+ * buttocks on bench seat, elbow on cafe tabletop) onto the real detected object's contact surface
+ * with zero air gap and object-calibrated metric human scale.
+ */
+object ObjectContactDocker {
+    private const val DEFAULT_VIEWPORT_ASPECT = 0.68f // Standard 2:3..3:4 portrait camera preview
+    private const val SAFE_MIN_CX = 0.16f
+    private const val SAFE_MAX_CX = 0.84f
+    private const val SAFE_MIN_CY = 0.14f
+    private const val SAFE_MAX_CY = 0.88f
+    private const val SAFE_MIN_H = 0.19f
+    private const val SAFE_MAX_H = 0.94f
+
+    private val VEHICLE_CATEGORIES = setOf("motorcycle", "bicycle", "car")
+    private val OBSTACLE_CATEGORIES = setOf(
+        "motorcycle",
+        "bicycle",
+        "car",
+        "bus",
+        "truck",
+        "suitcase"
+    )
+    private val SEAT_CATEGORIES = setOf("bench", "chair", "couch")
+    private val TABLE_CATEGORIES = setOf("dining table")
+    private val TABLETOP_PROP_CATEGORIES = setOf(
+        "cup",
+        "wine glass",
+        "bowl",
+        "bottle",
+        "book",
+        "laptop"
+    )
+
+    private val SPECS: Map<String, PoseContactSpec> = mapOf(
+        "her_motorbike_hip_lean" to PoseContactSpec(
+            type = PoseInteractionType.VEHICLE_HIP_LEAN,
+            contactU = 0.22f,
+            contactV = 0.46f,
+            headV = 0.037f,
+            footV = 0.962f,
+            pngAspect = 0.588f,
+            nativeSide = NativePropSide.LEFT
+        ),
+        "him_motorbike_sit_cool" to PoseContactSpec(
+            type = PoseInteractionType.VEHICLE_SIT,
+            contactU = 0.62f,
+            contactV = 0.51f,
+            headV = 0.037f,
+            footV = 0.963f,
+            pngAspect = 0.384f,
+            nativeSide = NativePropSide.CENTER
+        ),
+        "her_tree_pole_lean" to PoseContactSpec(
+            type = PoseInteractionType.POLE_SHOULDER_LEAN,
+            contactU = 0.05f,
+            contactV = 0.30f,
+            headV = 0.037f,
+            footV = 0.961f,
+            pngAspect = 0.303f,
+            nativeSide = NativePropSide.LEFT
+        ),
+        "him_tree_pole_lean" to PoseContactSpec(
+            type = PoseInteractionType.POLE_SHOULDER_LEAN,
+            contactU = 0.95f,
+            contactV = 0.28f,
+            headV = 0.037f,
+            footV = 0.962f,
+            pngAspect = 0.302f,
+            nativeSide = NativePropSide.RIGHT
+        ),
+        "her_doorway_peek_lean" to PoseContactSpec(
+            type = PoseInteractionType.POLE_SHOULDER_LEAN,
+            contactU = 0.14f,
+            contactV = 0.36f,
+            headV = 0.037f,
+            footV = 0.962f,
+            pngAspect = 0.295f,
+            nativeSide = NativePropSide.LEFT
+        ),
+        "him_doorway_frame_lean" to PoseContactSpec(
+            type = PoseInteractionType.POLE_SHOULDER_LEAN,
+            contactU = 0.86f,
+            contactV = 0.35f,
+            headV = 0.037f,
+            footV = 0.962f,
+            pngAspect = 0.295f,
+            nativeSide = NativePropSide.RIGHT
+        ),
+        "him_wall_depth_lean" to PoseContactSpec(
+            type = PoseInteractionType.POLE_SHOULDER_LEAN,
+            contactU = 0.85f,
+            contactV = 0.36f,
+            headV = 0.037f,
+            footV = 0.963f,
+            pngAspect = 0.352f,
+            nativeSide = NativePropSide.RIGHT
+        ),
+        "her_sitting_ledge" to PoseContactSpec(
+            type = PoseInteractionType.SEAT_SIT,
+            contactU = 0.45f,
+            contactV = 0.60f,
+            headV = 0.037f,
+            footV = 0.962f,
+            pngAspect = 0.613f,
+            nativeSide = NativePropSide.LEFT
+        ),
+        "her_bench_side_stretch" to PoseContactSpec(
+            type = PoseInteractionType.SEAT_SIT,
+            contactU = 0.72f,
+            contactV = 0.65f,
+            headV = 0.037f,
+            footV = 0.963f,
+            pngAspect = 0.984f,
+            nativeSide = NativePropSide.RIGHT
+        ),
+        "duo_bench_sit_chat" to PoseContactSpec(
+            type = PoseInteractionType.SEAT_SIT,
+            contactU = 0.50f,
+            contactV = 0.58f,
+            headV = 0.035f,
+            footV = 0.964f,
+            pngAspect = 0.731f,
+            nativeSide = NativePropSide.CENTER
+        ),
+        "him_sitting_steps" to PoseContactSpec(
+            type = PoseInteractionType.SEAT_SIT,
+            contactU = 0.50f,
+            contactV = 0.58f,
+            headV = 0.037f,
+            footV = 0.962f,
+            pngAspect = 0.573f,
+            nativeSide = NativePropSide.CENTER
+        ),
+        "her_stairs_sit_knees" to PoseContactSpec(
+            type = PoseInteractionType.SEAT_SIT,
+            contactU = 0.54f,
+            contactV = 0.61f,
+            headV = 0.037f,
+            footV = 0.962f,
+            pngAspect = 0.609f,
+            nativeSide = NativePropSide.CENTER
+        ),
+        "her_car_window_portrait" to PoseContactSpec(
+            type = PoseInteractionType.CAR_WINDOW_LEAN,
+            contactU = 0.80f,
+            contactV = 0.52f,
+            headV = 0.037f,
+            footV = 0.987f,
+            pngAspect = 0.635f,
+            nativeSide = NativePropSide.RIGHT
+        ),
+        "her_car_hood_casual_lean" to PoseContactSpec(
+            type = PoseInteractionType.CAR_BODY_LEAN,
+            contactU = 0.50f,
+            contactV = 0.50f,
+            headV = 0.037f,
+            footV = 0.962f,
+            pngAspect = 0.297f,
+            nativeSide = NativePropSide.CENTER
+        ),
+        "her_bicycle_basket_stand" to PoseContactSpec(
+            type = PoseInteractionType.BICYCLE_HANDLE_TOUCH,
+            contactU = 0.86f,
+            contactV = 0.45f,
+            headV = 0.037f,
+            footV = 0.961f,
+            pngAspect = 0.426f,
+            nativeSide = NativePropSide.RIGHT
+        ),
+        "her_cafe_chair_table_sit" to PoseContactSpec(
+            type = PoseInteractionType.CAFE_CHAIR_TABLE_SIT,
+            contactU = 0.64f,
+            contactV = 0.60f,
+            headV = 0.037f,
+            footV = 0.962f,
+            pngAspect = 0.571f,
+            nativeSide = NativePropSide.RIGHT
+        ),
+        "him_stairs_elbow_knee" to PoseContactSpec(
+            type = PoseInteractionType.SEAT_SIT,
+            contactU = 0.50f,
+            contactV = 0.60f,
+            headV = 0.037f,
+            footV = 0.963f,
+            pngAspect = 0.473f,
+            nativeSide = NativePropSide.CENTER
+        ),
+        "her_cafe_chin_rest" to PoseContactSpec(
+            type = PoseInteractionType.TABLE_ELBOW_REST,
+            contactU = 0.50f,
+            contactV = 0.94f,
+            headV = 0.037f,
+            footV = 0.963f,
+            pngAspect = 0.668f,
+            nativeSide = NativePropSide.BOTTOM
+        ),
+        "her_cafe_hold_cup" to PoseContactSpec(
+            type = PoseInteractionType.TABLE_ELBOW_REST,
+            contactU = 0.50f,
+            contactV = 0.94f,
+            headV = 0.039f,
+            footV = 0.990f,
+            pngAspect = 0.595f,
+            nativeSide = NativePropSide.BOTTOM
+        ),
+        "him_cafe_hold_cup" to PoseContactSpec(
+            type = PoseInteractionType.TABLE_ELBOW_REST,
+            contactU = 0.50f,
+            contactV = 0.93f,
+            headV = 0.037f,
+            footV = 0.962f,
+            pngAspect = 0.590f,
+            nativeSide = NativePropSide.BOTTOM
+        ),
+        "him_cafe_lean_forward" to PoseContactSpec(
+            type = PoseInteractionType.TABLE_ELBOW_REST,
+            contactU = 0.50f,
+            contactV = 0.93f,
+            headV = 0.037f,
+            footV = 0.963f,
+            pngAspect = 0.730f,
+            nativeSide = NativePropSide.BOTTOM
+        ),
+        "her_reading_book_cafe" to PoseContactSpec(
+            type = PoseInteractionType.TABLE_ELBOW_REST,
+            contactU = 0.50f,
+            contactV = 0.93f,
+            headV = 0.037f,
+            footV = 0.963f,
+            pngAspect = 0.717f,
+            nativeSide = NativePropSide.BOTTOM
+        ),
+        "him_bookstore_browse" to PoseContactSpec(
+            type = PoseInteractionType.TABLE_ELBOW_REST,
+            contactU = 0.50f,
+            contactV = 0.93f,
+            headV = 0.037f,
+            footV = 0.961f,
+            pngAspect = 0.730f,
+            nativeSide = NativePropSide.BOTTOM
+        )
+    )
+
+    fun specForPose(poseId: String): PoseContactSpec? = SPECS[poseId]
+
+    /**
+     * Upgrades weak `"bench"` / `"chair"` misclassifications on 3/4-front sidewalk scooters
+     * (e.g. EfficientDet labeling a Vespa's black leather saddle as `"bench 35%"`) when pixel
+     * evidence confirms a cool/metallic painted body shell above a dark rubber front tire.
+     */
+    fun upgradeMislabeledScooterDetections(
+        argbPixels: IntArray?,
+        width: Int,
+        height: Int,
+        detectedObjects: List<DetectedSceneObject>
+    ): List<DetectedSceneObject> {
+        if (argbPixels == null ||
+            width < 32 ||
+            height < 32 ||
+            argbPixels.size < width * height
+        ) {
+            return detectedObjects
+        }
+        val alreadyHasFullGroundVehicle = detectedObjects.any {
+            it.category in VEHICLE_CATEGORIES && it.score >= 0.32f && it.bottom >= 0.78f
+        }
+        if (alreadyHasFullGroundVehicle) return detectedObjects
+
+        val inv255 = 1f / 255f
+        var upgradedAny = false
+        val mapped = detectedObjects.map { obj ->
+            val isPartialUpperMotorcycle =
+                obj.category == "motorcycle" && obj.bottom < 0.78f
+            val isWeakSeatCandidate =
+                obj.category in setOf("bench", "chair") && obj.score < 0.46f
+            if ((!isPartialUpperMotorcycle && !isWeakSeatCandidate) ||
+                obj.centerX !in 0.14f..0.86f
+            ) {
+                return@map obj
+            }
+            val scanLeft = ((obj.left - 0.14f).coerceAtLeast(0.05f) * width).toInt()
+                .coerceIn(1, width - 3)
+            val scanRight = ((obj.right + 0.12f).coerceAtMost(0.95f) * width).toInt()
+                .coerceIn(scanLeft + 2, width - 2)
+            val bodyY0 = (height * 0.34f).toInt().coerceIn(1, height - 4)
+            val bodyY1 = (height * 0.68f).toInt().coerceIn(bodyY0 + 1, height - 3)
+            val tireY0 = (height * 0.64f).toInt().coerceIn(1, height - 4)
+            val tireY1 = (height * 0.91f).toInt().coerceIn(tireY0 + 1, height - 2)
+
+            var coolPaintPixels = 0
+            var coolSumX = 0f
+            var bodyTotal = 0
+            for (y in bodyY0..bodyY1 step 2) {
+                for (x in scanLeft..scanRight step 2) {
+                    val px = argbPixels[y * width + x]
+                    val r = ((px ushr 16) and 0xFF) * inv255
+                    val g = ((px ushr 8) and 0xFF) * inv255
+                    val b = (px and 0xFF) * inv255
+                    if (luma(r, g, b) in 0.22f..0.88f && (g > r + 0.018f || b > r + 0.018f)) {
+                        coolPaintPixels++
+                        coolSumX += x.toFloat() / width.toFloat()
+                    }
+                    bodyTotal++
+                }
+            }
+
+            var darkTirePixels = 0
+            var tireTotal = 0
+            var maxTireY = tireY0
+            for (y in tireY0..tireY1 step 2) {
+                var rowDark = 0
+                for (x in scanLeft..scanRight step 2) {
+                    val px = argbPixels[y * width + x]
+                    val r = ((px ushr 16) and 0xFF) * inv255
+                    val g = ((px ushr 8) and 0xFF) * inv255
+                    val b = (px and 0xFF) * inv255
+                    val lum = luma(r, g, b)
+                    val chr = max(r, max(g, b)) - min(r, min(g, b))
+                    if (lum < 0.21f && chr < 0.12f) {
+                        darkTirePixels++
+                        rowDark++
+                    }
+                    tireTotal++
+                }
+                if (rowDark >= 2) {
+                    maxTireY = y
+                }
+            }
+
+            val coolPaintRatio = if (bodyTotal > 0) coolPaintPixels.toFloat() / bodyTotal else 0f
+            val darkTireRatio = if (tireTotal > 0) darkTirePixels.toFloat() / tireTotal else 0f
+            if (coolPaintRatio >= 0.10f && darkTireRatio >= 0.022f && coolPaintPixels > 0) {
+                upgradedAny = true
+                val centroidX = (coolSumX / coolPaintPixels).coerceIn(0.18f, 0.82f)
+                val fullLeft = (centroidX - 0.21f).coerceIn(0.06f, 0.56f)
+                val fullRight = (fullLeft + 0.42f).coerceIn(0.32f, 0.94f)
+                val fullTop = 0.23f
+                val fullBottom = (maxTireY.toFloat() / height.toFloat()).coerceIn(0.80f, 0.89f)
+                obj.copy(
+                    category = "motorcycle",
+                    score = 0.64f,
+                    left = fullLeft,
+                    top = fullTop,
+                    right = fullRight,
+                    bottom = fullBottom
+                )
+            } else {
+                obj
+            }
+        }
+        if (upgradedAny) return mapped
+
+        val hasBlockingForegroundProp = mapped.any {
+            (it.category == "person" && it.score >= 0.42f) ||
+                (it.category in SEAT_CATEGORIES && it.score >= 0.46f) ||
+                (it.category in TABLE_CATEGORIES && it.score >= 0.30f)
+        }
+        if (hasBlockingForegroundProp) return mapped
+
+        val unboxedScooter = detectUnboxedSidewalkScooter(argbPixels, width, height)
+        return if (unboxedScooter != null) mapped + unboxedScooter else mapped
+    }
+
+    private fun detectUnboxedSidewalkScooter(
+        argbPixels: IntArray,
+        width: Int,
+        height: Int
+    ): DetectedSceneObject? {
+        val inv255 = 1f / 255f
+        val sides = listOf(
+            Triple(0.08f, 0.54f, true),
+            Triple(0.46f, 0.92f, false)
+        )
+        for ((xStartF, xEndF, isLeftHalf) in sides) {
+            val sx0 = (xStartF * width).toInt().coerceIn(2, width - 6)
+            val sx1 = (xEndF * width).toInt().coerceIn(sx0 + 4, width - 3)
+            val ox0 = ((if (isLeftHalf) 0.56f else 0.08f) * width).toInt().coerceIn(2, width - 6)
+            val ox1 = ((if (isLeftHalf) 0.94f else 0.44f) * width).toInt().coerceIn(
+                ox0 + 4,
+                width - 3
+            )
+
+            // 1. Upper dark leather saddle / handlebar grip cluster (y = 0.18..0.38)
+            var saddleDark = 0
+            var saddleTotal = 0
+            for (y in (height * 0.18f).toInt()..(height * 0.38f).toInt() step 2) {
+                for (x in sx0..sx1 step 2) {
+                    val px = argbPixels[y * width + x]
+                    val r = ((px ushr 16) and 0xFF) * inv255
+                    val g = ((px ushr 8) and 0xFF) * inv255
+                    val b = (px and 0xFF) * inv255
+                    val chr = max(r, max(g, b)) - min(r, min(g, b))
+                    if (luma(r, g, b) < 0.185f && chr < 0.11f) saddleDark++
+                    saddleTotal++
+                }
+            }
+            if (saddleTotal == 0 || saddleDark.toFloat() / saddleTotal < 0.035f) continue
+
+            // 2. Mid painted pastel/cool body shell (y = 0.34..0.70) vs warm open sidewalk opposite
+            var coolBody = 0
+            var bodyTotal = 0
+            var paintMinX = sx1
+            var paintMaxX = sx0
+            for (y in (height * 0.34f).toInt()..(height * 0.70f).toInt() step 2) {
+                for (x in sx0..sx1 step 2) {
+                    val px = argbPixels[y * width + x]
+                    val r = ((px ushr 16) and 0xFF) * inv255
+                    val g = ((px ushr 8) and 0xFF) * inv255
+                    val b = (px and 0xFF) * inv255
+                    if (luma(r, g, b) in 0.25f..0.88f && g > r + 0.020f) {
+                        coolBody++
+                        if (x < paintMinX) paintMinX = x
+                        if (x > paintMaxX) paintMaxX = x
+                    }
+                    bodyTotal++
+                }
+            }
+            if (bodyTotal == 0 || coolBody.toFloat() / bodyTotal < 0.13f) continue
+
+            var oppWarm = 0
+            var oppCool = 0
+            var oppTotal = 0
+            for (y in (height * 0.46f).toInt()..(height * 0.88f).toInt() step 2) {
+                for (x in ox0..ox1 step 2) {
+                    val px = argbPixels[y * width + x]
+                    val r = ((px ushr 16) and 0xFF) * inv255
+                    val g = ((px ushr 8) and 0xFF) * inv255
+                    val b = (px and 0xFF) * inv255
+                    if (r > g + 0.035f && g >= b) oppWarm++
+                    if (g > r + 0.020f) oppCool++
+                    oppTotal++
+                }
+            }
+            if (oppTotal == 0 ||
+                oppWarm.toFloat() / oppTotal < 0.32f ||
+                oppCool.toFloat() / oppTotal > 0.06f
+            ) {
+                continue
+            }
+
+            // 3. Lower dark rubber tire resting on pavement (y = 0.68..0.90) above clean foreground
+            var tireDark = 0
+            var tireTotal = 0
+            var maxTireRow = (height * 0.82f).toInt()
+            for (y in (height * 0.68f).toInt()..(height * 0.90f).toInt() step 2) {
+                var rowHits = 0
+                for (x in sx0..sx1 step 2) {
+                    val px = argbPixels[y * width + x]
+                    val r = ((px ushr 16) and 0xFF) * inv255
+                    val g = ((px ushr 8) and 0xFF) * inv255
+                    val b = (px and 0xFF) * inv255
+                    val chr = max(r, max(g, b)) - min(r, min(g, b))
+                    if (luma(r, g, b) < 0.21f && chr < 0.12f) {
+                        tireDark++
+                        rowHits++
+                    }
+                    tireTotal++
+                }
+                if (rowHits >= 2) maxTireRow = y
+            }
+            var fgDark = 0
+            var fgTotal = 0
+            for (y in (height * 0.92f).toInt()..(height * 0.98f).toInt() step 2) {
+                for (x in sx0..sx1 step 2) {
+                    val px = argbPixels[y * width + x]
+                    val r = ((px ushr 16) and 0xFF) * inv255
+                    val g = ((px ushr 8) and 0xFF) * inv255
+                    val b = (px and 0xFF) * inv255
+                    if (luma(r, g, b) < 0.19f) fgDark++
+                    fgTotal++
+                }
+            }
+            val tireRatio = if (tireTotal > 0) tireDark.toFloat() / tireTotal else 0f
+            val fgDarkRatio = if (fgTotal > 0) fgDark.toFloat() / fgTotal else 1f
+            if (tireRatio >= 0.022f && fgDarkRatio <= 0.04f && paintMaxX > paintMinX) {
+                val leftNorm = ((paintMinX.toFloat() / width.toFloat()) - 0.03f)
+                    .coerceIn(0.05f, 0.70f)
+                val rightNorm = ((paintMaxX.toFloat() / width.toFloat()) + 0.03f)
+                    .coerceIn(leftNorm + 0.24f, 0.95f)
+                val bottomNorm = (maxTireRow.toFloat() / height.toFloat()).coerceIn(0.80f, 0.91f)
+                return DetectedSceneObject(
+                    category = "motorcycle",
+                    score = 0.66f,
+                    left = leftNorm,
+                    top = 0.20f,
+                    right = rightNorm,
+                    bottom = bottomNorm
+                )
+            }
+        }
+        return null
+    }
+
+    private fun luma(r: Float, g: Float, b: Float): Float = 0.299f * r + 0.587f * g + 0.114f * b
+
+    /**
+     * Infers 3D seat/bench facing direction (`true` = person should face LEFT, `false` = face RIGHT)
+     * from co-occurring tables/drinks (`b6`) or 3D bench backrest & open-walkway asymmetry (`b5`).
+     */
+    fun inferSeatFacesLeft(
+        argbPixels: IntArray?,
+        width: Int,
+        height: Int,
+        detectedObjects: List<DetectedSceneObject>
+    ): Boolean? {
+        val seat = detectedObjects
+            .filter {
+                it.category in SEAT_CATEGORIES &&
+                    it.score >= 0.30f &&
+                    it.width < 0.84f &&
+                    it.area >= 0.018f
+            }
+            .maxByOrNull { it.area * it.score } ?: return null
+
+        // 1. If a cafe table or tabletop drink/prop co-occurs, ALWAYS face toward the table/drink!
+        val tableRefX = detectedObjects
+            .filter { it.category in TABLE_CATEGORIES && it.score >= 0.25f && it.area >= 0.02f }
+            .maxByOrNull { it.area * it.score }
+            ?.centerX
+            ?: detectedObjects
+                .filter { it.category in TABLETOP_PROP_CATEGORIES && it.score >= 0.25f }
+                .maxByOrNull { it.score }
+                ?.centerX
+        if (tableRefX != null && abs(tableRefX - seat.centerX) >= 0.04f) {
+            return tableRefX < seat.centerX
+        }
+
+        // 2. Otherwise inspect 3D bench backrest slat energy + open walkway brightness asymmetry
+        if (argbPixels == null ||
+            width < 32 ||
+            height < 32 ||
+            argbPixels.size < width * height
+        ) {
+            return if (seat.centerX > 0.56f) {
+                true
+            } else if (seat.centerX < 0.44f) {
+                false
+            } else {
+                null
+            }
+        }
+        val bx0 = (seat.left * width).toInt().coerceIn(2, width - 6)
+        val bx1 = (seat.right * width).toInt().coerceIn(bx0 + 4, width - 3)
+        val by0 = (seat.top * height).toInt().coerceIn(2, height - 6)
+        val byMid = ((seat.top + 0.44f * seat.height) * height).toInt().coerceIn(
+            by0 + 2,
+            height - 3
+        )
+        val bxMid = (bx0 + bx1) / 2
+
+        val inv255 = 1f / 255f
+        fun lumaAt(x: Int, y: Int): Float {
+            val px = argbPixels[y * width + x]
+            val r = ((px ushr 16) and 0xFF) * inv255
+            val g = ((px ushr 8) and 0xFF) * inv255
+            val b = (px and 0xFF) * inv255
+            return 0.299f * r + 0.587f * g + 0.114f * b
+        }
+
+        var leftUpperGy = 0f
+        var leftCnt = 0
+        for (y in by0 until byMid) {
+            for (x in bx0 until bxMid) {
+                leftUpperGy += abs(lumaAt(x, y + 1) - lumaAt(x, y - 1))
+                leftCnt++
+            }
+        }
+        var rightUpperGy = 0f
+        var rightCnt = 0
+        for (y in by0 until byMid) {
+            for (x in bxMid until bx1) {
+                rightUpperGy += abs(lumaAt(x, y + 1) - lumaAt(x, y - 1))
+                rightCnt++
+            }
+        }
+        val avgLeftGy = if (leftCnt > 0) leftUpperGy / leftCnt else 0f
+        val avgRightGy = if (rightCnt > 0) rightUpperGy / rightCnt else 0f
+
+        // Compare lower ground luma outside left vs right of bench (bright paved path vs dark lawn)
+        val gy0 = (height * 0.68f).toInt().coerceIn(2, height - 4)
+        val gy1 = (height * 0.94f).toInt().coerceIn(gy0 + 1, height - 2)
+        var leftPathLuma = 0f
+        var leftPathCnt = 0
+        for (y in gy0..gy1 step 2) {
+            for (x in 2 until max(4, bx0)) {
+                leftPathLuma += lumaAt(x, y)
+                leftPathCnt++
+            }
+        }
+        var rightPathLuma = 0f
+        var rightPathCnt = 0
+        for (y in gy0..gy1 step 2) {
+            for (x in min(width - 4, bx1) until (width - 2)) {
+                rightPathLuma += lumaAt(x, y)
+                rightPathCnt++
+            }
+        }
+        val avgLeftGround = if (leftPathCnt > 0) leftPathLuma / leftPathCnt else 0.4f
+        val avgRightGround = if (rightPathCnt > 0) rightPathLuma / rightPathCnt else 0.4f
+
+        val backrestScoreRight = avgRightGy + 0.14f * (avgLeftGround - avgRightGround)
+        val backrestScoreLeft = avgLeftGy + 0.14f * (avgRightGround - avgLeftGround)
+        return when {
+            backrestScoreRight > backrestScoreLeft * 1.12f -> true
+            backrestScoreLeft > backrestScoreRight * 1.12f -> false
+            seat.centerX > 0.54f -> true
+            seat.centerX < 0.46f -> false
+            else -> null
+        }
+    }
+
+    /**
+     * Docks [poseId] onto detected scene objects / vertical pole / neural contact surface when
+     * applicable, returning exact `[anchor, isMirrored, contactTargetXy]`.
+     */
+    fun dockPoseToScene(
+        poseId: String,
+        baseAnchor: NormalizedAnchor,
+        affordanceKind: AffordanceKind,
+        detectedObjects: List<DetectedSceneObject>,
+        verticalPropCx: Float?,
+        verticalPropWidthFrac: Float = 0.045f,
+        neuralBodyH: Float = baseAnchor.h,
+        neuralContactXy: Pair<Float, Float>? = null,
+        hasRealPersonInFrame: Boolean = false,
+        hasForegroundDoorwayPortal: Boolean = false,
+        seatFacesLeft: Boolean? = null,
+        viewportAspect: Float = DEFAULT_VIEWPORT_ASPECT
+    ): DockedPosePlacement {
+        val spec = SPECS[poseId]
+            ?: return DockedPosePlacement(
+                anchor = baseAnchor,
+                isMirrored = null,
+                contactTargetXy = null
+            )
+
+        // When a real person is already standing in frame, keep their measured scale/foot placement
+        // and only lock directional prop mirroring if a pole/vehicle is adjacent.
+        if (hasRealPersonInFrame) {
+            val propCx = verticalPropCx
+                ?: detectedObjects.firstOrNull { it.category in VEHICLE_CATEGORIES }?.centerX
+            val mirror = resolveMirrorForPropSide(spec.nativeSide, propCx, baseAnchor.cx)
+            return DockedPosePlacement(
+                anchor = baseAnchor,
+                isMirrored = mirror,
+                contactTargetXy = neuralContactXy
+            )
+        }
+
+        return when (spec.type) {
+            PoseInteractionType.VEHICLE_HIP_LEAN,
+            PoseInteractionType.VEHICLE_SIT -> dockToVehicle(
+                spec = spec,
+                baseAnchor = baseAnchor,
+                detectedObjects = detectedObjects,
+                neuralBodyH = neuralBodyH,
+                neuralContactXy = neuralContactXy,
+                viewportAspect = viewportAspect
+            )
+
+            PoseInteractionType.CAR_WINDOW_LEAN,
+            PoseInteractionType.CAR_BODY_LEAN -> dockToCar(
+                spec = spec,
+                baseAnchor = baseAnchor,
+                detectedObjects = detectedObjects,
+                neuralBodyH = neuralBodyH,
+                viewportAspect = viewportAspect
+            )
+
+            PoseInteractionType.BICYCLE_HANDLE_TOUCH -> dockToBicycleOrFrontScooter(
+                spec = spec,
+                baseAnchor = baseAnchor,
+                detectedObjects = detectedObjects,
+                neuralBodyH = neuralBodyH,
+                neuralContactXy = neuralContactXy,
+                viewportAspect = viewportAspect
+            )
+
+            PoseInteractionType.POLE_LINE_ALIGN,
+            PoseInteractionType.POLE_SHOULDER_LEAN -> dockToVerticalPoleOrFrame(
+                spec = spec,
+                baseAnchor = baseAnchor,
+                detectedObjects = detectedObjects,
+                propCx = verticalPropCx ?: neuralContactXy?.first,
+                propWidthFrac = verticalPropWidthFrac,
+                hasForegroundDoorwayPortal = hasForegroundDoorwayPortal,
+                viewportAspect = viewportAspect
+            )
+
+            PoseInteractionType.SEAT_SIT,
+            PoseInteractionType.CAFE_CHAIR_TABLE_SIT -> dockToSeat(
+                spec = spec,
+                baseAnchor = baseAnchor,
+                detectedObjects = detectedObjects,
+                neuralBodyH = neuralBodyH,
+                seatFacesLeft = seatFacesLeft,
+                viewportAspect = viewportAspect
+            )
+
+            PoseInteractionType.TABLE_ELBOW_REST -> dockToTable(
+                spec = spec,
+                baseAnchor = baseAnchor,
+                detectedObjects = detectedObjects,
+                affordanceKind = affordanceKind
+            )
+
+            PoseInteractionType.NONE -> DockedPosePlacement(
+                anchor = baseAnchor,
+                isMirrored = null,
+                contactTargetXy = null
+            )
+        }
+    }
+
+    private fun dockToVehicle(
+        spec: PoseContactSpec,
+        baseAnchor: NormalizedAnchor,
+        detectedObjects: List<DetectedSceneObject>,
+        neuralBodyH: Float,
+        neuralContactXy: Pair<Float, Float>?,
+        viewportAspect: Float
+    ): DockedPosePlacement {
+        val vehicle = detectedObjects
+            .filter { it.category in VEHICLE_CATEGORIES && it.score >= 0.28f && it.area >= 0.03f }
+            .maxByOrNull { it.area * it.score }
+
+        if (vehicle == null) {
+            val fallbackContact = neuralContactXy ?: (0.54f to 0.58f)
+            val standLeft = fallbackContact.first >= 0.50f
+            val isMirrored = if (standLeft) {
+                spec.nativeSide == NativePropSide.LEFT
+            } else {
+                spec.nativeSide == NativePropSide.RIGHT
+            }
+            val pngH = (neuralBodyH / (spec.footV - spec.headV)).coerceIn(0.26f, 0.78f)
+            val effU = if (isMirrored) 1f - spec.contactU else spec.contactU
+            val drawWidthNorm = pngH * (spec.pngAspect / viewportAspect.coerceAtLeast(0.40f))
+            val cx = (fallbackContact.first - (effU - 0.50f) * drawWidthNorm)
+                .coerceIn(SAFE_MIN_CX, SAFE_MAX_CX)
+            val cy = (fallbackContact.second - (spec.contactV - 0.50f) * pngH)
+                .coerceIn(SAFE_MIN_CY, SAFE_MAX_CY)
+            return DockedPosePlacement(
+                anchor = NormalizedAnchor(cx = cx, cy = cy, h = pngH),
+                isMirrored = isMirrored,
+                contactTargetXy = fallbackContact
+            )
+        }
+
+        val isCar = vehicle.category == "car"
+        // Choose the wider open sidewalk side next to the parked vehicle!
+        val freeLeftSpace = vehicle.left
+        val freeRightSpace = 1f - vehicle.right
+        val standOnLeftOfVehicle = freeLeftSpace >= freeRightSpace
+
+        // Locate exact saddle / car-fender contact surface & kickstand ground plane
+        // (correcting for close front-wheel perspective foreshortening when bottom >= 0.93f)
+        val ySaddle: Float
+        val xSaddle: Float
+        val yStandGround: Float
+        if (isCar) {
+            ySaddle = (vehicle.top + 0.44f * vehicle.height).coerceIn(0.34f, 0.84f)
+            xSaddle = if (standOnLeftOfVehicle) {
+                (vehicle.left + 0.10f * vehicle.width).coerceIn(0.14f, 0.86f)
+            } else {
+                (vehicle.right - 0.10f * vehicle.width).coerceIn(0.14f, 0.86f)
+            }
+            yStandGround = if (vehicle.bottom >= 0.93f && vehicle.height >= 0.46f) {
+                (vehicle.top + 0.86f * vehicle.height).coerceIn(0.72f, 0.95f)
+            } else {
+                vehicle.bottom.coerceIn(0.68f, 0.96f)
+            }
+        } else {
+            // Scooter / Vespa / Bicycle: saddle plateau sits ~30% down from handlebar top;
+            // dock hip onto the outer saddle edge so shoulder/head stay clear of handlebars!
+            ySaddle = (vehicle.top + 0.32f * vehicle.height).coerceIn(0.32f, 0.84f)
+            xSaddle = if (spec.type == PoseInteractionType.VEHICLE_SIT) {
+                vehicle.centerX.coerceIn(0.18f, 0.82f)
+            } else if (standOnLeftOfVehicle) {
+                (vehicle.left + 0.12f * vehicle.width).coerceIn(0.16f, 0.84f)
+            } else {
+                (vehicle.right - 0.12f * vehicle.width).coerceIn(0.16f, 0.84f)
+            }
+            yStandGround = if (vehicle.bottom >= 0.93f && vehicle.height >= 0.45f) {
+                (vehicle.top + 0.80f * vehicle.height).coerceIn(0.74f, 0.94f)
+            } else {
+                (vehicle.bottom - 0.03f * vehicle.height).coerceIn(0.66f, 0.96f)
+            }
+        }
+
+        // Physical metric height: vertical span from ground shoes (footV) to hip contact (contactV)
+        // must match the real height of the scooter saddle / car beltline above pavement!
+        val contactToFootPngSpan = (spec.footV - spec.contactV).coerceAtLeast(0.30f)
+        val saddleImpliedPngH = ((yStandGround - ySaddle) / contactToFootPngSpan)
+            .coerceIn(0.24f, 0.82f)
+        val neuralPngH = (neuralBodyH / (spec.footV - spec.headV)).coerceIn(0.22f, 0.86f)
+        val pngH = (0.74f * saddleImpliedPngH + 0.26f * neuralPngH)
+            .coerceIn(SAFE_MIN_H, SAFE_MAX_H)
+
+        val isMirrored = when (spec.nativeSide) {
+            NativePropSide.LEFT -> standOnLeftOfVehicle
+
+            // standing left -> vehicle is on RIGHT -> mirror!
+            NativePropSide.RIGHT -> !standOnLeftOfVehicle
+
+            else -> !standOnLeftOfVehicle
+        }
+        val effContactU = if (isMirrored) 1f - spec.contactU else spec.contactU
+        val drawWidthNorm = pngH * (spec.pngAspect / viewportAspect.coerceAtLeast(0.40f))
+
+        // Solve (anchorCx, anchorCy) so (effContactU, contactV) lands on (xSaddle, ySaddle)
+        val dockedCx = (xSaddle - (effContactU - 0.50f) * drawWidthNorm)
+            .coerceIn(SAFE_MIN_CX, SAFE_MAX_CX)
+        val dockedCy = (ySaddle - (spec.contactV - 0.50f) * pngH)
+            .coerceIn(SAFE_MIN_CY, SAFE_MAX_CY)
+
+        return DockedPosePlacement(
+            anchor = NormalizedAnchor(cx = dockedCx, cy = dockedCy, h = pngH),
+            isMirrored = isMirrored,
+            contactTargetXy = xSaddle to ySaddle
+        )
+    }
+
+    private fun dockToCar(
+        spec: PoseContactSpec,
+        baseAnchor: NormalizedAnchor,
+        detectedObjects: List<DetectedSceneObject>,
+        neuralBodyH: Float,
+        viewportAspect: Float
+    ): DockedPosePlacement {
+        val car = detectedObjects
+            .filter { it.category == "car" && it.score >= 0.18f && it.area >= 0.04f }
+            .maxByOrNull { it.area * it.score }
+            ?: detectedObjects
+                .filter { it.category in VEHICLE_CATEGORIES && it.score >= 0.18f }
+                .maxByOrNull { it.area * it.score }
+
+        if (car == null) {
+            if (spec.type == PoseInteractionType.CAR_WINDOW_LEAN) {
+                val windowSillY = 0.52f
+                val targetX = 0.62f
+                val portraitPngH = 0.68f
+                val drawWidthNorm =
+                    portraitPngH * (spec.pngAspect / viewportAspect.coerceAtLeast(0.40f))
+                val dockedCx = (targetX - (spec.contactU - 0.50f) * drawWidthNorm)
+                    .coerceIn(0.30f, 0.70f)
+                val dockedCy = (windowSillY - (spec.contactV - 0.50f) * portraitPngH)
+                    .coerceIn(0.34f, 0.74f)
+                return DockedPosePlacement(
+                    anchor = NormalizedAnchor(cx = dockedCx, cy = dockedCy, h = portraitPngH),
+                    isMirrored = false,
+                    contactTargetXy = targetX to windowSillY
+                )
+            }
+            return DockedPosePlacement(
+                anchor = baseAnchor,
+                isMirrored = null,
+                contactTargetXy = null
+            )
+        }
+
+        if (spec.type == PoseInteractionType.CAR_WINDOW_LEAN) {
+            // Pinterest Medium Car-Window Portrait: elbow rests on the lower window sill (~38% down
+            // from car roof), showing waist-up portrait + car window/door lines simultaneously!
+            val windowSillY = (car.top + 0.38f * car.height).coerceIn(0.36f, 0.72f)
+            val targetX = (car.left + 0.56f * car.width).coerceIn(0.32f, 0.72f)
+            val portraitPngH = (car.height * 1.08f).coerceIn(0.56f, 0.84f)
+            val drawWidthNorm =
+                portraitPngH * (spec.pngAspect / viewportAspect.coerceAtLeast(0.40f))
+            val dockedCx = (targetX - (spec.contactU - 0.50f) * drawWidthNorm)
+                .coerceIn(0.30f, 0.70f)
+            val dockedCy = (windowSillY - (spec.contactV - 0.50f) * portraitPngH)
+                .coerceIn(0.34f, 0.74f)
+            return DockedPosePlacement(
+                anchor = NormalizedAnchor(cx = dockedCx, cy = dockedCy, h = portraitPngH),
+                isMirrored = false,
+                contactTargetXy = targetX to windowSillY
+            )
+        }
+
+        // Pinterest Full-Body Casual Car Door/Fender Lean: stand casually upright in front of car
+        // door/fender, shoes planted on pavement at car tire base, head slightly above ~1.44m roof!
+        val footY = car.bottom.coerceIn(0.74f, 0.96f)
+        val carImpliedHumanH = (car.height * (1.63f / 1.44f)).coerceIn(0.36f, 0.86f)
+        val resolvedBodyH = (0.76f * carImpliedHumanH + 0.24f * neuralBodyH).coerceIn(0.36f, 0.86f)
+        val targetDoorX = (car.left + 0.46f * car.width).coerceIn(0.32f, 0.68f)
+        val anchor = NormalizedAnchor.fromGroundFoot(
+            cx = targetDoorX,
+            footY = footY,
+            bodyHeight = resolvedBodyH,
+            headV = spec.headV,
+            footV = spec.footV
+        )
+        return DockedPosePlacement(
+            anchor = anchor,
+            isMirrored = false,
+            contactTargetXy = targetDoorX to (car.top + 0.48f * car.height)
+        )
+    }
+
+    private fun dockToBicycleOrFrontScooter(
+        spec: PoseContactSpec,
+        baseAnchor: NormalizedAnchor,
+        detectedObjects: List<DetectedSceneObject>,
+        neuralBodyH: Float,
+        neuralContactXy: Pair<Float, Float>?,
+        viewportAspect: Float
+    ): DockedPosePlacement {
+        val vehicle = detectedObjects
+            .filter { it.category in VEHICLE_CATEGORIES && it.score >= 0.24f && it.area >= 0.03f }
+            .maxByOrNull { it.area * it.score }
+        if (vehicle == null) {
+            val fallbackContact = neuralContactXy ?: (0.46f to 0.48f)
+            val scooterOnLeft = fallbackContact.first <= 0.54f
+            val standOnLeftOfVehicle = !scooterOnLeft
+            val isMirrored = !standOnLeftOfVehicle
+            val bodyH = max(neuralBodyH, 0.66f).coerceIn(0.56f, 0.80f)
+            val pngH = (bodyH / (spec.footV - spec.headV)).coerceIn(SAFE_MIN_H, 0.88f)
+            val xHandleContact = if (scooterOnLeft) {
+                fallbackContact.first.coerceIn(0.42f, 0.54f)
+            } else {
+                fallbackContact.first.coerceIn(0.46f, 0.58f)
+            }
+            val effContactU = if (isMirrored) 1f - spec.contactU else spec.contactU
+            val drawWidthNorm = pngH * (spec.pngAspect / viewportAspect.coerceAtLeast(0.40f))
+            val dockedCx = (xHandleContact - (effContactU - 0.50f) * drawWidthNorm)
+                .coerceIn(0.24f, 0.76f)
+            val grounded = NormalizedAnchor.fromGroundFoot(
+                cx = dockedCx,
+                footY = 0.87f,
+                bodyHeight = bodyH,
+                headV = spec.headV,
+                footV = spec.footV
+            )
+            val yContact = (grounded.cy + (spec.contactV - 0.50f) * grounded.h)
+                .coerceIn(0.20f, 0.86f)
+            return DockedPosePlacement(
+                anchor = grounded,
+                isMirrored = isMirrored,
+                contactTargetXy = xHandleContact to yContact
+            )
+        }
+
+        val freeLeftSpace = vehicle.left
+        val freeRightSpace = 1f - vehicle.right
+        val standOnLeftOfVehicle = if (abs(freeLeftSpace - freeRightSpace) >= 0.06f) {
+            freeLeftSpace > freeRightSpace
+        } else {
+            vehicle.centerX >= 0.50f
+        }
+        // Natively her_bicycle_basket_stand reaches her hand to the RIGHT (nativeSide = RIGHT,
+        // meaning bicycle is on her RIGHT when she stands on the LEFT -> isMirrored = false!).
+        // When she stands on the RIGHT of a left-parked scooter (b9!), mirror = true so she
+        // reaches her hand LEFT toward the scooter while standing cleanly on the right sidewalk!
+        val isMirrored = !standOnLeftOfVehicle
+
+        val isBicycle = vehicle.category == "bicycle"
+        val isCloseAngled = vehicle.bottom >= 0.86f && vehicle.height >= 0.46f
+        val effVehH = if (isCloseAngled) {
+            vehicle.height * (if (isBicycle) 0.84f else 0.68f)
+        } else {
+            vehicle.height
+        }
+        val realVehM = if (isBicycle) 1.02f else 1.12f
+        val vehImpliedHumanH = (effVehH * (1.63f / realVehM)).coerceIn(0.36f, 0.88f)
+        val bodyH = (0.72f * vehImpliedHumanH + 0.28f * neuralBodyH).coerceIn(0.36f, 0.86f)
+        val pngH = (bodyH / (spec.footV - spec.headV)).coerceIn(SAFE_MIN_H, 0.90f)
+
+        val yStandGround = if (isCloseAngled) {
+            (vehicle.top + 0.86f * vehicle.height).coerceIn(0.76f, 0.95f)
+        } else {
+            (vehicle.bottom - 0.02f * vehicle.height).coerceIn(0.68f, 0.96f)
+        }
+        val xHandleContact = if (standOnLeftOfVehicle) {
+            (vehicle.left + 0.14f * vehicle.width).coerceIn(0.20f, 0.84f)
+        } else {
+            (vehicle.right - 0.10f * vehicle.width).coerceIn(0.20f, 0.84f)
+        }
+
+        val effContactU = if (isMirrored) 1f - spec.contactU else spec.contactU
+        val drawWidthNorm = pngH * (spec.pngAspect / viewportAspect.coerceAtLeast(0.40f))
+        val dockedCx = (xHandleContact - (effContactU - 0.50f) * drawWidthNorm)
+            .coerceIn(0.22f, 0.78f)
+        val grounded = NormalizedAnchor.fromGroundFoot(
+            cx = dockedCx,
+            footY = yStandGround,
+            bodyHeight = bodyH,
+            headV = spec.headV,
+            footV = spec.footV
+        )
+        val yContact = (grounded.cy + (spec.contactV - 0.50f) * grounded.h).coerceIn(0.20f, 0.86f)
+        return DockedPosePlacement(
+            anchor = grounded,
+            isMirrored = isMirrored,
+            contactTargetXy = xHandleContact to yContact
+        )
+    }
+
+    private fun dockToVerticalPoleOrFrame(
+        spec: PoseContactSpec,
+        baseAnchor: NormalizedAnchor,
+        detectedObjects: List<DetectedSceneObject>,
+        propCx: Float?,
+        propWidthFrac: Float,
+        hasForegroundDoorwayPortal: Boolean = false,
+        viewportAspect: Float
+    ): DockedPosePlacement {
+        if (propCx == null) {
+            return DockedPosePlacement(
+                anchor = baseAnchor,
+                isMirrored = null,
+                contactTargetXy = null
+            )
+        }
+        if (hasForegroundDoorwayPortal) {
+            // Stand just inside the open doorway threshold, leaning lightly near the left doorjamb!
+            val portalStandCx = (propCx + 0.14f).coerceIn(0.34f, 0.54f)
+            return DockedPosePlacement(
+                anchor = baseAnchor.copy(cx = portalStandCx),
+                isMirrored = false,
+                contactTargetXy = propCx to baseAnchor.cy
+            )
+        }
+        // Choose clean open side of the pole/doorframe avoiding vehicle obstacles!
+        val obstacles = detectedObjects.filter {
+            it.category in OBSTACLE_CATEGORIES && it.score >= 0.26f && it.area >= 0.014f
+        }
+        val rightCandCx = (propCx + 0.12f).coerceIn(SAFE_MIN_CX, SAFE_MAX_CX)
+        val leftCandCx = (propCx - 0.12f).coerceIn(SAFE_MIN_CX, SAFE_MAX_CX)
+        val rightBlocked = SpatialAffordanceSolver.isOccludedByObstacles(rightCandCx, obstacles)
+        val leftBlocked = SpatialAffordanceSolver.isOccludedByObstacles(leftCandCx, obstacles)
+        val standOnRightOfPole = when {
+            !rightBlocked && leftBlocked -> true
+            !leftBlocked && rightBlocked -> false
+            else -> propCx <= 0.52f
+        }
+        val isMirrored = when (spec.nativeSide) {
+            NativePropSide.LEFT -> !standOnRightOfPole
+            NativePropSide.RIGHT -> standOnRightOfPole
+            else -> false
+        }
+
+        val pngH = baseAnchor.h.coerceIn(SAFE_MIN_H, SAFE_MAX_H)
+        val effContactU = if (isMirrored) 1f - spec.contactU else spec.contactU
+        val drawWidthNorm = pngH * (spec.pngAspect / viewportAspect.coerceAtLeast(0.40f))
+
+        // Dock the leaning outer shoulder onto the pole/trunk's outer edge so the real pole never
+        // slices through the subject's face or torso!
+        val edgeHalf = max(0.026f, propWidthFrac * 0.58f + 0.014f)
+        val targetContactX = if (standOnRightOfPole) {
+            (propCx + edgeHalf).coerceIn(0.08f, 0.92f)
+        } else {
+            (propCx - edgeHalf).coerceIn(0.08f, 0.92f)
+        }
+
+        val dockedCx = (targetContactX - (effContactU - 0.50f) * drawWidthNorm)
+            .coerceIn(SAFE_MIN_CX, SAFE_MAX_CX)
+        val contactY = (baseAnchor.cy + (spec.contactV - 0.50f) * pngH).coerceIn(0.15f, 0.90f)
+
+        return DockedPosePlacement(
+            anchor = baseAnchor.copy(cx = dockedCx, h = pngH),
+            isMirrored = isMirrored,
+            contactTargetXy = targetContactX to contactY
+        )
+    }
+
+    private fun dockToSeat(
+        spec: PoseContactSpec,
+        baseAnchor: NormalizedAnchor,
+        detectedObjects: List<DetectedSceneObject>,
+        neuralBodyH: Float,
+        seatFacesLeft: Boolean? = null,
+        viewportAspect: Float
+    ): DockedPosePlacement {
+        val seat = detectedObjects
+            .filter {
+                it.category in SEAT_CATEGORIES &&
+                    it.score >= 0.32f &&
+                    it.width < 0.84f &&
+                    it.area >= 0.018f
+            }
+            .maxByOrNull { it.area * it.score }
+        if (seat == null) {
+            // Short porch steps / stone ledge without EfficientDet chair box (e.g. b3 5-step porch):
+            // plant shoes cleanly on the lower step and scale to calibrated step height!
+            val stepFootY = (baseAnchor.cy + 0.46f * baseAnchor.h).coerceIn(0.80f, 0.94f)
+            val seatedBodyH = (neuralBodyH * 0.92f).coerceIn(0.48f, 0.72f)
+            val stepAnchor = NormalizedAnchor.fromGroundFoot(
+                cx = baseAnchor.cx.coerceIn(0.36f, 0.64f),
+                footY = stepFootY,
+                bodyHeight = seatedBodyH,
+                headV = spec.headV,
+                footV = spec.footV
+            )
+            return DockedPosePlacement(
+                anchor = stepAnchor,
+                isMirrored = false,
+                contactTargetXy = stepAnchor.cx to stepAnchor.cy
+            )
+        }
+
+        val facesLeft = seatFacesLeft ?: (seat.centerX >= 0.52f)
+        val seatSurfaceY = (seat.top + 0.48f * seat.height).coerceIn(0.42f, 0.86f)
+        val seatGroundY = seat.bottom.coerceIn(seatSurfaceY + 0.08f, 0.96f)
+        val hipToFootSpan = (spec.footV - spec.contactV).coerceAtLeast(0.28f)
+        // Standard 0.82m bistro chair / park bench -> seated human head-to-foot vertical span ~1.22m
+        val fullChairImpliedPngH =
+            (seat.height * (1.22f / 0.82f) / (spec.footV - spec.headV)).coerceIn(0.32f, 0.80f)
+        val legDropImpliedPngH = ((seatGroundY - seatSurfaceY) / hipToFootSpan).coerceIn(
+            0.28f,
+            0.78f
+        )
+        val seatImpliedPngH = 0.55f * fullChairImpliedPngH + 0.45f * legDropImpliedPngH
+        val neuralPngH = (neuralBodyH * 0.86f / (spec.footV - spec.headV)).coerceIn(0.28f, 0.80f)
+        val pngH = (0.72f * seatImpliedPngH + 0.28f * neuralPngH).coerceIn(SAFE_MIN_H, 0.82f)
+
+        val isMirrored = when (spec.nativeSide) {
+            // Native LEFT = backrest on LEFT, person faces RIGHT -> mirror when facing LEFT!
+            NativePropSide.LEFT -> facesLeft
+
+            // Native RIGHT = backrest on RIGHT, person faces LEFT -> mirror when facing RIGHT!
+            NativePropSide.RIGHT -> !facesLeft
+
+            else -> false
+        }
+        val effContactU = if (isMirrored) 1f - spec.contactU else spec.contactU
+        val drawWidthNorm = pngH * (spec.pngAspect / viewportAspect.coerceAtLeast(0.40f))
+        // Sit on the clean middle wooden/woven seat cushion away from outer foreground iron armrests!
+        val seatHorizFrac = if (spec.type == PoseInteractionType.CAFE_CHAIR_TABLE_SIT) {
+            if (facesLeft) 0.58f else 0.42f
+        } else {
+            if (facesLeft) 0.44f else 0.56f
+        }
+        val targetSeatX = (seat.left + seatHorizFrac * seat.width).coerceIn(0.22f, 0.78f)
+        val dockedCx = (targetSeatX - (effContactU - 0.50f) * drawWidthNorm)
+            .coerceIn(SAFE_MIN_CX, SAFE_MAX_CX)
+        val dockedCy = (seatSurfaceY - (spec.contactV - 0.50f) * pngH)
+            .coerceIn(SAFE_MIN_CY, SAFE_MAX_CY)
+
+        return DockedPosePlacement(
+            anchor = NormalizedAnchor(cx = dockedCx, cy = dockedCy, h = pngH),
+            isMirrored = isMirrored,
+            contactTargetXy = targetSeatX to seatSurfaceY
+        )
+    }
+
+    private fun dockToTable(
+        spec: PoseContactSpec,
+        baseAnchor: NormalizedAnchor,
+        detectedObjects: List<DetectedSceneObject>,
+        affordanceKind: AffordanceKind
+    ): DockedPosePlacement {
+        val table = detectedObjects
+            .filter { it.category in TABLE_CATEGORIES && it.score >= 0.25f && it.area >= 0.02f }
+            .maxByOrNull { it.area * it.score }
+        val tableProp = detectedObjects
+            .filter { it.category in TABLETOP_PROP_CATEGORIES && it.score >= 0.25f }
+            .maxByOrNull { it.score }
+
+        if (table == null && tableProp == null &&
+            affordanceKind != AffordanceKind.TABLE_INTERACT &&
+            affordanceKind != AffordanceKind.BOOK_WORKSPACE
+        ) {
+            return DockedPosePlacement(
+                anchor = baseAnchor,
+                isMirrored = null,
+                contactTargetXy = null
+            )
+        }
+
+        val targetX = (tableProp?.centerX ?: table?.centerX ?: baseAnchor.cx)
+            .coerceIn(0.22f, 0.78f)
+        val tabletopY = when {
+            tableProp != null -> tableProp.bottom.coerceIn(0.58f, 0.95f)
+            table != null -> (table.top + 0.24f * table.height).coerceIn(0.56f, 0.95f)
+            else -> (baseAnchor.cy + 0.44f * baseAnchor.h).coerceIn(0.66f, 0.95f)
+        }
+        val propImpliedH = when {
+            tableProp != null && tableProp.category in setOf("laptop", "book") -> {
+                val realW = if (tableProp.category == "laptop") 0.32f else 0.22f
+                (tableProp.width * DEFAULT_VIEWPORT_ASPECT * (1.10f / realW)).coerceIn(0.32f, 0.84f)
+            }
+
+            tableProp != null && tableProp.category in setOf("cup", "wine glass", "bottle") -> {
+                val realH = if (tableProp.category == "bottle") 0.22f else 0.13f
+                (tableProp.height * (0.96f / realH)).coerceIn(0.32f, 0.84f)
+            }
+
+            else -> baseAnchor.h.coerceIn(0.32f, 0.84f)
+        }
+        val pngH = (0.55f * baseAnchor.h.coerceIn(0.32f, 0.84f) + 0.45f * propImpliedH)
+            .coerceIn(0.32f, 0.84f)
+        val dockedCy = (tabletopY - (spec.contactV - 0.50f) * pngH)
+            .coerceIn(SAFE_MIN_CY, SAFE_MAX_CY)
+
+        return DockedPosePlacement(
+            anchor = NormalizedAnchor(cx = targetX, cy = dockedCy, h = pngH),
+            isMirrored = null,
+            contactTargetXy = targetX to tabletopY
+        )
+    }
+
+    private fun resolveMirrorForPropSide(
+        nativeSide: NativePropSide,
+        propCx: Float?,
+        subjectCx: Float
+    ): Boolean? {
+        if (propCx == null || abs(propCx - subjectCx) < 0.02f) return null
+        return when (nativeSide) {
+            NativePropSide.LEFT -> propCx > subjectCx
+            NativePropSide.RIGHT -> propCx < subjectCx
+            else -> null
+        }
+    }
+}

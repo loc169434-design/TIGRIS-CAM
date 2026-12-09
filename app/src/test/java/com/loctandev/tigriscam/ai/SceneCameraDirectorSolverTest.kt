@@ -288,6 +288,123 @@ class SceneCameraDirectorSolverTest {
         assertEquals("her_reading_book_cafe", bookSol.rankedPoseIds.first())
     }
 
+    @Test
+    fun contextAwarePinterestPoses_porchStepsAlleyCafeCarBicycleScooter_resolveAccurately() {
+        // b3: Short 5-step entrance staircase flanked by fern planters -> her_stairs_sit_knees (not floral crouch!)
+        val fernLeft = DetectedSceneObject("potted plant", 0.66f, 0.04f, 0.42f, 0.28f, 0.74f)
+        val fernRight = DetectedSceneObject("potted plant", 0.69f, 0.72f, 0.44f, 0.96f, 0.76f)
+        val porchSol = SpatialAffordanceSolver.solve(
+            detectedObjects = listOf(fernLeft, fernRight),
+            verticalProp = VerticalPropDetection(stairRiserCount = 5, hasFloralCluster = true),
+            neuralAnchor = NormalizedAnchor(cx = 0.50f, cy = 0.58f, h = 0.58f),
+            anchorHeatmap49 = null,
+            neuralTopPoseIds = listOf("her_low_angle_stride"),
+            topSceneId = "stairs_steps",
+            topSceneScore = 0.62f,
+            subjectGroupCode = 0,
+            zoomRatio = 1.0f
+        )
+        assertEquals(AffordanceKind.SIT_PROP, porchSol.affordanceKind)
+        assertEquals("porch_steps", porchSol.primaryPropLabel)
+        assertEquals("her_stairs_sit_knees", porchSol.rankedPoseIds.first())
+
+        // b4: Receding alley suppresses weak side-wall false pole & picks depth-aligned OOTD pose
+        val alleySol = SpatialAffordanceSolver.solve(
+            detectedObjects = emptyList(),
+            verticalProp = VerticalPropDetection(propCx = 0.20f, propScore = 0.42f),
+            neuralAnchor = NormalizedAnchor(cx = 0.48f, cy = 0.56f, h = 0.48f),
+            anchorHeatmap49 = null,
+            neuralTopPoseIds = listOf("her_low_angle_stride"),
+            topSceneId = "park_foliage",
+            topSceneScore = 0.45f,
+            subjectGroupCode = 0,
+            zoomRatio = 1.0f,
+            hasStrongRecedingAlley = true
+        )
+        assertEquals(AffordanceKind.FREE_STANDING, alleySol.affordanceKind)
+        assertEquals("her_street_bag_ootd", alleySol.rankedPoseIds.first())
+
+        // b6: Cafe table scene with foreground rattan chair -> bistro_chair_table facing left
+        val rattanChair = DetectedSceneObject("chair", 0.71f, 0.48f, 0.28f, 0.80f, 0.86f)
+        val cafeChairSol = SpatialAffordanceSolver.solve(
+            detectedObjects = listOf(rattanChair),
+            verticalProp = VerticalPropDetection(),
+            neuralAnchor = NormalizedAnchor(cx = 0.54f, cy = 0.56f, h = 0.62f),
+            anchorHeatmap49 = null,
+            neuralTopPoseIds = listOf("her_sitting_ledge"),
+            topSceneId = "cafe_table",
+            topSceneScore = 0.58f,
+            subjectGroupCode = 0,
+            zoomRatio = 1.0f
+        )
+        assertEquals(AffordanceKind.TABLE_INTERACT, cafeChairSol.affordanceKind)
+        assertEquals("bistro_chair_table", cafeChairSol.primaryPropLabel)
+        assertEquals("her_cafe_chair_table_sit", cafeChairSol.rankedPoseIds.first())
+
+        // b7: Parked car at 1.0x -> her_car_hood_casual_lean; at 1.35x -> her_car_window_portrait (never B&W clutter!)
+        val carObj = DetectedSceneObject("car", 0.78f, 0.05f, 0.34f, 0.95f, 0.78f)
+        val carWideSol = SpatialAffordanceSolver.solve(
+            detectedObjects = listOf(carObj),
+            verticalProp = VerticalPropDetection(clutterScore = 0.24f),
+            neuralAnchor = NormalizedAnchor(cx = 0.50f, cy = 0.56f, h = 0.52f),
+            anchorHeatmap49 = null,
+            neuralTopPoseIds = listOf("her_standing_hip"),
+            topSceneId = "street_walkway",
+            topSceneScore = 0.25f,
+            subjectGroupCode = 0,
+            zoomRatio = 1.0f
+        )
+        assertEquals(AffordanceKind.VEHICLE_SIDE, carWideSol.affordanceKind)
+        assertEquals("her_car_hood_casual_lean", carWideSol.rankedPoseIds.first())
+
+        val carZoomedObj = DetectedSceneObject("car", 0.22f, 0.01f, 0.22f, 0.99f, 0.88f)
+        val carPortraitSol = SpatialAffordanceSolver.solve(
+            detectedObjects = listOf(carZoomedObj),
+            verticalProp = VerticalPropDetection(clutterScore = 0.25f),
+            neuralAnchor = NormalizedAnchor(cx = 0.52f, cy = 0.54f, h = 0.66f),
+            anchorHeatmap49 = null,
+            neuralTopPoseIds = listOf("her_standing_hip"),
+            topSceneId = "street_walkway",
+            topSceneScore = 0.22f,
+            subjectGroupCode = 0,
+            zoomRatio = 1.35f,
+            primaryReferenceKind = ReferenceAnchorKind.CAR_VEHICLE
+        )
+        assertEquals(AffordanceKind.VEHICLE_SIDE, carPortraitSol.affordanceKind)
+        assertEquals("her_car_window_portrait", carPortraitSol.rankedPoseIds.first())
+
+        // b8 & b9: Bicycle & unboxed 3/4-front scooter -> upright her_bicycle_basket_stand
+        val bicycleObj = DetectedSceneObject("bicycle", 0.74f, 0.58f, 0.26f, 0.94f, 0.86f)
+        val bicycleSol = SpatialAffordanceSolver.solve(
+            detectedObjects = listOf(bicycleObj),
+            verticalProp = VerticalPropDetection(),
+            neuralAnchor = NormalizedAnchor(cx = 0.44f, cy = 0.55f, h = 0.72f),
+            anchorHeatmap49 = null,
+            neuralTopPoseIds = listOf("her_standing_hip"),
+            topSceneId = "doorway_shopfront",
+            topSceneScore = 0.50f,
+            subjectGroupCode = 0,
+            zoomRatio = 1.0f
+        )
+        assertEquals("her_bicycle_basket_stand", bicycleSol.rankedPoseIds.first())
+
+        val unboxedScooterSol = SpatialAffordanceSolver.solve(
+            detectedObjects = emptyList(),
+            verticalProp = VerticalPropDetection(),
+            neuralAnchor = NormalizedAnchor(cx = 0.62f, cy = 0.54f, h = 0.66f),
+            anchorHeatmap49 = null,
+            neuralTopPoseIds = listOf("her_motorbike_hip_lean"),
+            topSceneId = "vehicle_motorbike_side",
+            topSceneScore = 0.64f,
+            subjectGroupCode = 0,
+            zoomRatio = 1.0f,
+            neuralAffordanceKind = AffordanceKind.VEHICLE_SIDE,
+            neuralContactXy = 0.46f to 0.48f
+        )
+        assertEquals(AffordanceKind.VEHICLE_SIDE, unboxedScooterSol.affordanceKind)
+        assertEquals("her_bicycle_basket_stand", unboxedScooterSol.rankedPoseIds.first())
+    }
+
     private fun sampleOutput(
         topSceneId: String,
         affordanceKind: AffordanceKind,

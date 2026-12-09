@@ -22,15 +22,15 @@ MAX_RAW_SIDE = 320
 RAW_JPEG_QUALITY = 88
 SAMPLE_JPEG_QUALITY = 90
 
-ANCHOR_CX_BOUNDS: tuple[float, float] = (0.28, 0.72)
-ANCHOR_CY_BOUNDS: tuple[float, float] = (0.42, 0.60)
-ANCHOR_H_BOUNDS: tuple[float, float] = (0.36, 0.64)
+ANCHOR_CX_BOUNDS: tuple[float, float] = (0.14, 0.86)
+ANCHOR_CY_BOUNDS: tuple[float, float] = (0.16, 0.88)
+ANCHOR_H_BOUNDS: tuple[float, float] = (0.16, 0.95)
 
 
 def clamp_anchor_target(
     anchor: tuple[float, float, float],
 ) -> tuple[float, float, float]:
-    """Clamp normalized (cx, cy, h) anchor targets away from screen edges."""
+    """Clamp normalized (cx, cy, h) anchor targets within physical near/far bounds."""
     cx, cy, h = anchor
     return (
         float(np.clip(cx, ANCHOR_CX_BOUNDS[0], ANCHOR_CX_BOUNDS[1])),
@@ -375,32 +375,60 @@ def inspect_person_bboxes(
             "area_fraction": 0.0,
         }
 
-    ux1 = min(b[0] for b in kept) / width
-    uy1 = min(b[1] for b in kept) / height
-    ux2 = max(b[2] for b in kept) / width
-    uy2 = max(b[3] for b in kept) / height
+    # Select primary hero person and merge ONLY coherent companions at the same ground depth
+    # (prevents distant background pedestrians from inflating the union box into a giant).
+    scored = sorted(
+        kept,
+        key=lambda b: ((b[3] - b[1]) / height) * math.sqrt(max(1e-4, (b[2] - b[0]) / width)),
+        reverse=True,
+    )
+    hero = scored[0]
+    hero_h = (hero[3] - hero[1]) / height
+    hero_foot = hero[3] / height
+    coherent = [hero]
+    for cand in scored[1:]:
+        cand_h = (cand[3] - cand[1]) / height
+        cand_foot = cand[3] / height
+        ratio = cand_h / max(1e-4, hero_h)
+        foot_diff = abs(cand_foot - hero_foot)
+        cur_x1 = min(b[0] for b in coherent) / width
+        cur_x2 = max(b[2] for b in coherent) / width
+        cand_x1 = cand[0] / width
+        cand_x2 = cand[2] / width
+        horiz_gap = max(0.0, max(cand_x1 - cur_x2, cur_x1 - cand_x2))
+        if 0.58 <= ratio <= 1.72 and foot_diff <= 0.085 and horiz_gap <= 0.24 and len(coherent) < 4:
+            coherent.append(cand)
+
+    ux1 = min(b[0] for b in coherent) / width
+    uy1 = min(b[1] for b in coherent) / height
+    ux2 = max(b[2] for b in coherent) / width
+    uy2 = max(b[3] for b in coherent) / height
     anchor_cx = float(np.clip(0.5 * (ux1 + ux2), 0.10, 0.90))
-    anchor_cy = float(np.clip(0.5 * (uy1 + uy2), 0.10, 0.90))
-    anchor_h = float(np.clip(uy2 - uy1, 0.12, 0.92))
+    anchor_cy = float(np.clip(0.5 * (uy1 + uy2), 0.12, 0.90))
+    anchor_h = float(np.clip(uy2 - uy1, 0.15, 0.95))
     anchor_w = max(1e-4, ux2 - ux1)
 
-    total_area = sum((b[2] - b[0]) * (b[3] - b[1]) for b in kept)
+    total_area = sum((b[2] - b[0]) * (b[3] - b[1]) for b in coherent)
     area_fraction = float(min(1.0, total_area / float(width * height)))
 
-    # Infer real shot scale from person box aspect and bottom-edge cropping.
+    # Infer real shot scale from coherent person box aspect and bottom-edge cropping.
     aspect = anchor_h / anchor_w
-    if len(kept) <= 2 and uy2 > 0.88 and aspect < 1.35 and anchor_h > 0.42:
+    if len(coherent) <= 2 and uy2 > 0.90 and aspect < 1.32 and anchor_h > 0.42:
         shot_scale = "PORTRAIT_CLOSEUP"
-    elif len(kept) <= 2 and uy2 > 0.86 and aspect < 2.05 and anchor_h > 0.35:
+    elif len(coherent) <= 2 and uy2 > 0.88 and aspect < 1.95 and anchor_h > 0.36:
         shot_scale = "HALF_BODY"
     else:
         shot_scale = "FULL_BODY"
 
     return {
         "valid": True,
-        "count": len(kept),
+        "count": len(coherent),
+        "all_person_count": len(kept),
         "bboxes": kept,
+        "coherent_bboxes": coherent,
         "anchor": (anchor_cx, anchor_cy, anchor_h),
+        "foot_y": float(np.clip(uy2, 0.45, 0.99)),
+        "top_y": float(np.clip(uy1, 0.01, 0.85)),
         "shot_scale": shot_scale,
         "area_fraction": area_fraction,
     }

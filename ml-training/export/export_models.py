@@ -43,7 +43,9 @@ from common.paths import (
 )
 from common.timing import ensure_ssl_certs, get_logger
 from models.tigris_director_net import (
+    AFFORDANCE_CLASSES,
     ANCHOR_HEATMAP_DIM,
+    CONTACT_XY_DIM,
     DEFAULT_BACKBONE,
     FILTER_CLASSES,
     HEATMAP_GRID,
@@ -623,12 +625,22 @@ def export_release_bundle(
                 "grid": [HEATMAP_GRID, HEATMAP_GRID],
                 "dtype": "float32",
             },
+            "affordance_logits": {
+                "shape": [1, len(AFFORDANCE_CLASSES)],
+                "dtype": "float32",
+            },
+            "contact_xy": {
+                "shape": [1, CONTACT_XY_DIM],
+                "dtype": "float32",
+                "fields": ["contact_x", "contact_y"],
+            },
         },
         "classes": {
             "scene_classes": list(SCENE_CLASSES),
             "shot_scale_classes": list(SHOT_SCALE_CLASSES),
             "pose_classes": list(POSE_CLASSES),
             "filter_classes": list(FILTER_CLASSES),
+            "affordance_classes": list(AFFORDANCE_CLASSES),
         },
         "artifacts": {
             "tflite_fp16": {

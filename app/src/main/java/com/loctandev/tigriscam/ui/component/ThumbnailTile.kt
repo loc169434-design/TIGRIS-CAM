@@ -44,7 +44,7 @@ import java.util.Locale
 
 private val TILE_CARD_WIDTH = 56.dp
 private val TILE_CARD_HEIGHT = 70.dp
-private val TILE_COLUMN_WIDTH = 72.dp
+private val TILE_COLUMN_WIDTH = 76.dp
 private val TILE_SHAPE = RoundedCornerShape(12.dp)
 private val TILE_CARD_SURFACE = Color(0xFF14161B)
 private val TILE_DARK_BOTTOM = Color(0xFF0B0C10)
@@ -93,7 +93,7 @@ private val EXACT_VIETNAMESE_OVERRIDES = mapOf(
     "Đón gió tầng cao" to "Đón gió",
     "Nam sân thượng" to "Nam tầng cao",
     "Giữ vành mũ gió" to "Giữ nón gió",
-    "Ngồi ghế duỗi chân" to "Ghế duỗi chân",
+    "Ngồi ghế duỗi chân" to "Duỗi chân",
     "Nam ngồi xổm cool" to "Ngồi street",
     "Chụp gương OOTD" to "Gương OOTD",
     "Nam chụp gương" to "Nam soi gương",

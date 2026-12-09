@@ -25,7 +25,10 @@ data class SceneAutoDirectorPlan(
     val effectiveDeltaPitchDeg: Float,
     val rollErrorDeg: Float,
     val isCameraAngleMatched: Boolean,
-    val cameraAngleBadgeVi: String
+    val cameraAngleBadgeVi: String,
+    val recommendedEv: Float = 0f,
+    val lightingBadgeVi: String? = null,
+    val subjectCoach: SubjectPlacementFeedback = SubjectPlacementFeedback()
 )
 
 /**
@@ -137,11 +140,12 @@ object SceneCameraDirectorSolver {
             abs(effectiveDeltaPitchDeg) <= ANGLE_MATCH_PITCH_TOLERANCE_DEG &&
             abs(rollErrorDeg) <= ANGLE_MATCH_ROLL_TOLERANCE_DEG
 
-        val groundedAnchor = projectAnchorWithScenePerspective(
+        val perspectiveAnchor = projectAnchorWithScenePerspective(
             baseAnchor = output.anchor,
             poseId = guidingPoseId,
             affordanceKind = output.affordanceKind,
             perspective = output.perspectiveGeometry,
+            lighting = output.lightingReport,
             effectiveDeltaPitchDeg = effectiveDeltaPitchDeg,
             isHandheld = isHandheld
         )
@@ -149,11 +153,35 @@ object SceneCameraDirectorSolver {
             output = output,
             poseId = guidingPoseId
         )
-        val isMirrored = VerticalPropAnalyzer.shouldMirrorPoseForProp(
+        val hasRealPerson = output.perception.poseLandmarks.any { it.size >= 29 } ||
+            output.perception.detectedObjects.any { it.category == "person" && it.score >= 0.45f }
+        val dockedPlacement = ObjectContactDocker.dockPoseToScene(
             poseId = guidingPoseId,
-            propCx = wallOrPropRefCx,
-            anchorCx = groundedAnchor.cx
+            baseAnchor = perspectiveAnchor,
+            affordanceKind = output.affordanceKind,
+            detectedObjects = output.perception.detectedObjects,
+            verticalPropCx = wallOrPropRefCx,
+            verticalPropWidthFrac = output.verticalPropWidthFrac,
+            neuralBodyH = output.neuralBodyH,
+            neuralContactXy = output.contactPointXy,
+            hasRealPersonInFrame = hasRealPerson,
+            hasForegroundDoorwayPortal = output.hasForegroundDoorwayPortal,
+            seatFacesLeft = output.seatFacesLeft
         )
+        val groundedAnchor = dockedPlacement.anchor
+        val isMirrored = dockedPlacement.isMirrored
+            ?: if (wallOrPropRefCx != null) {
+                VerticalPropAnalyzer.shouldMirrorPoseForProp(
+                    poseId = guidingPoseId,
+                    propCx = wallOrPropRefCx,
+                    anchorCx = groundedAnchor.cx
+                )
+            } else {
+                SceneLightingAnalyzer.shouldMirrorPoseForKeyLight(
+                    poseId = guidingPoseId,
+                    lightDirection = output.lightingReport.lightDirection
+                ) ?: false
+            }
         val perspectiveRollZDeg = if (isHandheld) {
             (-rollErrorDeg * 0.65f).coerceIn(-MAX_PERSPECTIVE_TILT_DEG, MAX_PERSPECTIVE_TILT_DEG)
         } else {
@@ -175,9 +203,14 @@ object SceneCameraDirectorSolver {
             isAngleMatched = isCameraAngleMatched
         )
 
-        val filterId = output.recommendedFilterId.takeIf {
-            it.isNotBlank() && output.recommendedFilterScore >= 0.28f
-        }
+        val filterId = chooseSceneAndLightingFilterId(output)
+        val subjectCoach = SubjectPlacementCoach.evaluate(
+            perception = output.perception,
+            targetAnchor = groundedAnchor,
+            poseMatchScore = output.poseMatchScore,
+            lighting = output.lightingReport,
+            hasActivePose = guidingPoseId.isNotBlank()
+        )
 
         return SceneAutoDirectorPlan(
             recommendedPoseId = recommendedPoseId,
@@ -192,7 +225,10 @@ object SceneCameraDirectorSolver {
             effectiveDeltaPitchDeg = effectiveDeltaPitchDeg,
             rollErrorDeg = rollErrorDeg,
             isCameraAngleMatched = isCameraAngleMatched,
-            cameraAngleBadgeVi = badgeVi
+            cameraAngleBadgeVi = badgeVi,
+            recommendedEv = output.lightingReport.recommendedEv,
+            lightingBadgeVi = output.lightingReport.coachingBadgeVi,
+            subjectCoach = subjectCoach
         )
     }
 
@@ -217,7 +253,10 @@ object SceneCameraDirectorSolver {
         val isDuo = category == PoseCategory.DUO
         val isCrew = category == PoseCategory.CREW
         val hasDrinkware = output.primaryPropLabel in setOf("cup", "wine glass", "bowl", "bottle")
-        val isDoorway = output.topSceneId == "doorway_shopfront" ||
+        val isBistroChairTable = output.primaryPropLabel == "bistro_chair_table"
+        val isPorchSteps = output.primaryPropLabel == "porch_steps"
+        val isDoorway = output.hasForegroundDoorwayPortal ||
+            output.topSceneId == "doorway_shopfront" ||
             output.primaryPropLabel == "doorframe"
 
         val affordancePose = when (output.affordanceKind) {
@@ -238,9 +277,15 @@ object SceneCameraDirectorSolver {
             AffordanceKind.TABLE_INTERACT -> when {
                 isCrew -> "crew_table_toast"
 
-                isDuo -> "duo_halfbody_embrace"
+                isDuo -> if (isBistroChairTable) "duo_bench_sit_chat" else "duo_halfbody_embrace"
 
-                isMale -> if (hasDrinkware) "him_cafe_hold_cup" else "him_cafe_lean_forward"
+                isMale -> when {
+                    isBistroChairTable -> "him_sitting_steps"
+                    hasDrinkware -> "him_cafe_hold_cup"
+                    else -> "him_cafe_lean_forward"
+                }
+
+                isBistroChairTable -> "her_cafe_chair_table_sit"
 
                 isHandheld && currentPitchDeg <= HIGH_ANGLE_POSTURE_TRIGGER_DEG ->
                     "her_high_angle_look_up"
@@ -255,13 +300,13 @@ object SceneCameraDirectorSolver {
 
                 isDuo -> "duo_bench_sit_chat"
 
-                isMale -> if (output.topSceneId == "stairs_steps") {
+                isMale -> if (isPorchSteps || output.topSceneId == "stairs_steps") {
                     "him_stairs_elbow_knee"
                 } else {
                     "him_sitting_steps"
                 }
 
-                output.topSceneId == "stairs_steps" -> "her_stairs_sit_knees"
+                isPorchSteps || output.topSceneId == "stairs_steps" -> "her_stairs_sit_knees"
 
                 else -> "her_sitting_ledge"
             }
@@ -290,15 +335,52 @@ object SceneCameraDirectorSolver {
 
             AffordanceKind.VEHICLE_SIDE -> when {
                 isCrew -> "crew_four_v_formation"
+
                 isDuo -> "duo_back_to_back_cool"
-                isMale -> "him_motorbike_sit_cool"
-                else -> "her_motorbike_hip_lean"
+
+                isMale -> when (output.primaryPropLabel) {
+                    "car" -> "him_hands_pocket"
+                    "bicycle", "scooter_front_angle" -> "him_jacket_over_shoulder"
+                    else -> "him_motorbike_sit_cool"
+                }
+
+                else -> when (output.primaryPropLabel) {
+                    "car" -> if (
+                        currentZoomRatio >= 1.28f ||
+                        output.topPoseIds.firstOrNull() == "her_car_window_portrait"
+                    ) {
+                        "her_car_window_portrait"
+                    } else {
+                        "her_car_hood_casual_lean"
+                    }
+
+                    "bicycle", "scooter_front_angle" -> "her_bicycle_basket_stand"
+
+                    else -> "her_motorbike_hip_lean"
+                }
             }
 
             AffordanceKind.FREE_STANDING -> null
         }
         if (affordancePose != null) {
             return affordancePose
+        }
+
+        // If a real person already fills the frame waist-up / chest-up (no knees/ankles in view),
+        // always guide with a matching portrait / half-body pose instead of a tiny full-body one!
+        if (isDetectedPersonCloseupOrHalfBody(output.perception)) {
+            return when {
+                isCrew -> "crew_table_toast"
+
+                isDuo -> "duo_portrait_cheek"
+
+                isMale -> "him_portrait_three_quarter"
+
+                output.lightingReport.condition == LightingCondition.HARSH_SUN_GLARE ->
+                    "her_portrait_hand_hair"
+
+                else -> "her_portrait_side_glow"
+            }
         }
 
         // Camera posture perspective trigger: High-Angle Overhead or Low-Angle Hero
@@ -341,13 +423,26 @@ object SceneCameraDirectorSolver {
                 }
 
                 PerspectiveSide.TUNNEL_CENTER -> {
+                    val isNarrowAlleyOrCorridor = output.topSceneId !in setOf(
+                        "stairs_steps",
+                        "crosswalk_intersection",
+                        "open_plaza",
+                        "rooftop_skyline",
+                        "waterfront_beach"
+                    )
                     return when {
                         isDuo -> "duo_pov_follow_me"
 
-                        isMale -> "him_low_angle_stride"
+                        isMale -> if (isNarrowAlleyOrCorridor) {
+                            "him_wall_depth_lean"
+                        } else {
+                            "him_low_angle_stride"
+                        }
 
                         output.shotScale == DirectorShotScale.HALF_BODY ||
                             currentZoomRatio >= 1.15f -> "her_pov_hand_reach"
+
+                        isNarrowAlleyOrCorridor -> "her_street_bag_ootd"
 
                         else -> "her_low_angle_stride"
                     }
@@ -357,13 +452,41 @@ object SceneCameraDirectorSolver {
             }
         }
 
+        // Harsh sun glare / backlight protective & rim-light pose override in open scenes
+        val lightingCond = output.lightingReport.condition
+        if (lightingCond == LightingCondition.HARSH_SUN_GLARE && !isCrew) {
+            return when {
+                isDuo -> "duo_walking_look_each"
+                isMale -> "him_jacket_over_shoulder"
+                output.topSceneId == "waterfront_beach" -> "her_beach_hat_breeze"
+                currentZoomRatio >= 1.35f -> "her_portrait_hand_hair"
+                else -> "her_look_back"
+            }
+        }
+        if (lightingCond == LightingCondition.HARSH_BACKLIGHT && !isCrew) {
+            return when {
+                isDuo -> "duo_holding_hands"
+
+                isMale -> "him_portrait_three_quarter"
+
+                currentZoomRatio >= 1.30f ||
+                    output.shotScale != DirectorShotScale.FULL_BODY -> "her_portrait_side_glow"
+
+                else -> "her_look_back"
+            }
+        }
+
         val categoryPrefix = when (category) {
             PoseCategory.HER -> "her_"
             PoseCategory.HIM -> "him_"
             PoseCategory.DUO -> "duo_"
             PoseCategory.CREW -> "crew_"
         }
-        val matchedFromTop = output.topPoseIds.firstOrNull { it.startsWith(categoryPrefix) }
+        val subjectStanding = isDetectedPersonStandingUpright(output.perception.poseLandmarks)
+        val matchedFromTop = output.topPoseIds.firstOrNull { cand ->
+            cand.startsWith(categoryPrefix) &&
+                (!subjectStanding || !isSittingOrCrouchPose(cand))
+        }
         if (matchedFromTop != null) {
             return matchedFromTop
         }
@@ -374,6 +497,61 @@ object SceneCameraDirectorSolver {
             isDuo = isDuo,
             isCrew = isCrew
         )
+    }
+
+    private fun isSittingOrCrouchPose(poseId: String): Boolean = poseId.contains("sitting") ||
+        poseId.contains("bench") ||
+        poseId.contains("stairs_sit") ||
+        poseId.contains("stairs_elbow") ||
+        poseId.contains("crouch")
+
+    private fun isDetectedPersonCloseupOrHalfBody(perception: MediaPipePerception): Boolean {
+        val personBox = perception.detectedObjects
+            .filter { it.category == "person" && it.score >= 0.50f }
+            .maxByOrNull { it.area }
+        val p = perception.poseLandmarks.firstOrNull { it.size >= 29 }
+        if (p != null) {
+            val anklesVisible = p[27].visibility >= 0.42f || p[28].visibility >= 0.42f
+            val kneesLowOrHidden =
+                (p[25].visibility < 0.35f && p[26].visibility < 0.35f) ||
+                    maxOf(p[25].y, p[26].y) >= 0.90f
+            val shoulderSpan = kotlin.math.abs(p[11].x - p[12].x)
+            if (!anklesVisible && kneesLowOrHidden && shoulderSpan >= 0.22f) {
+                return true
+            }
+        }
+        return personBox != null &&
+            personBox.width >= 0.52f &&
+            personBox.height >= 0.62f &&
+            personBox.bottom >= 0.94f
+    }
+
+    private fun isDetectedPersonStandingUpright(
+        poseLandmarks: List<List<PoseLandmarkPoint>>
+    ): Boolean {
+        val p = poseLandmarks.firstOrNull { it.size >= 29 } ?: return false
+        val lShoulder = p[11]
+        val rShoulder = p[12]
+        val lHip = p[23]
+        val rHip = p[24]
+        val lKnee = p[25]
+        val rKnee = p[26]
+        val lAnkle = p[27]
+        val rAnkle = p[28]
+        if (lHip.visibility < 0.30f && rHip.visibility < 0.30f) return false
+        val hasAnkle = lAnkle.visibility >= 0.30f || rAnkle.visibility >= 0.30f
+        val hasKnee = lKnee.visibility >= 0.30f || rKnee.visibility >= 0.30f
+        if (!hasAnkle && !hasKnee) return false
+        val shoulderY = 0.5f * (lShoulder.y + rShoulder.y)
+        val hipY = 0.5f * (lHip.y + rHip.y)
+        val torsoH = (hipY - shoulderY).coerceAtLeast(0.05f)
+        return if (hasAnkle) {
+            val ankleY = maxOf(lAnkle.y, rAnkle.y)
+            (ankleY - hipY) >= torsoH * 0.95f
+        } else {
+            val kneeY = maxOf(lKnee.y, rKnee.y)
+            (kneeY - hipY) >= torsoH * 0.52f
+        }
     }
 
     private fun fallbackPoseForScene(
@@ -514,6 +692,15 @@ object SceneCameraDirectorSolver {
         val effectiveMax = reportedMax.coerceIn(1.0f, MAX_SAFE_ZOOM)
         val objects = output.perception.detectedObjects
 
+        // Never auto-zoom in further if a real person already fills >= 46% of the frame height
+        // (prevents chopping off the subject's head/forehead when they are already close to lens!)
+        val largestPersonHeight = objects
+            .filter { it.category == "person" && it.score >= 0.45f }
+            .maxOfOrNull { it.height } ?: 0f
+        if (largestPersonHeight >= 0.46f) {
+            return 1.0f.coerceIn(effectiveMin, effectiveMax)
+        }
+
         when (poseId) {
             "her_low_angle_stride", "him_low_angle_stride" -> {
                 val wideTarget = if (effectiveMin <= 0.75f) 0.80f else 1.0f
@@ -533,8 +720,23 @@ object SceneCameraDirectorSolver {
 
             "her_flower_smell_closeup" -> return 1.85f.coerceIn(effectiveMin, effectiveMax)
 
+            "her_car_window_portrait" -> return 1.35f.coerceIn(effectiveMin, effectiveMax)
+
+            "her_car_hood_casual_lean",
+            "her_bicycle_basket_stand",
+            "her_cafe_chair_table_sit",
+            "her_stairs_sit_knees",
+            "him_stairs_elbow_knee" -> return 1.0f.coerceIn(effectiveMin, effectiveMax)
+
             "her_mirror_phone_ootd", "him_mirror_casual_fit" ->
                 return 1.15f.coerceIn(effectiveMin, effectiveMax)
+        }
+
+        if (output.hasForegroundDoorwayPortal ||
+            output.primaryPropLabel in setOf("bistro_chair_table", "porch_steps") ||
+            (poseId == "her_street_bag_ootd" && output.perspectiveGeometry.hasStrongPerspective)
+        ) {
+            return 1.0f.coerceIn(effectiveMin, effectiveMax)
         }
 
         val rawTarget = when (output.affordanceKind) {
@@ -574,7 +776,12 @@ object SceneCameraDirectorSolver {
                     .maxOfOrNull { it.height }
                 when {
                     verticalHeight != null && verticalHeight < 0.34f -> 1.35f
-                    verticalHeight == null && output.verticalPropScore in 0.20f..0.44f -> 1.25f
+
+                    verticalHeight == null &&
+                        output.perception.poseLandmarks.isEmpty() &&
+                        output.verticalPropScore in 0.20f..0.38f &&
+                        output.estimatedDistanceMeters < 4.5f -> 1.25f
+
                     else -> 1.0f
                 }
             }
@@ -622,7 +829,13 @@ object SceneCameraDirectorSolver {
 
             "him_wall_depth_lean" -> 2.0f
 
+            "her_cafe_chair_table_sit",
+            "her_stairs_sit_knees",
+            "him_stairs_elbow_knee" -> 1.5f
+
             else -> when {
+                output.primaryPropLabel in setOf("bistro_chair_table", "porch_steps") -> 1.5f
+
                 output.affordanceKind == AffordanceKind.TABLE_INTERACT ||
                     output.affordanceKind == AffordanceKind.BOOK_WORKSPACE ||
                     output.topSceneId in setOf("cafe_table", "bookstore_workspace") -> -4.5f
@@ -655,6 +868,33 @@ object SceneCameraDirectorSolver {
             else -> CameraZoomPreset.WIDE
         }
 
+    internal fun chooseSceneAndLightingFilterId(output: DirectorFrameOutput): String? =
+        when (output.lightingReport.condition) {
+            LightingCondition.HARSH_SUN_GLARE,
+            LightingCondition.OVEREXPOSED_WASHOUT -> "portra_velvet"
+
+            LightingCondition.HARSH_BACKLIGHT,
+            LightingCondition.GOLDEN_HOUR_GLOW -> "tiger_gold_200"
+
+            LightingCondition.LOW_LIGHT_NEON -> "cinestill_800t"
+
+            LightingCondition.BALANCED -> when {
+                output.topSceneId == "night_city" -> "cinestill_800t"
+
+                output.topSceneId in setOf(
+                    "park_foliage",
+                    "garden_flowers",
+                    "crosswalk_intersection"
+                ) && output.recommendedFilterScore < 0.50f -> "fuji_classic_jade"
+
+                output.recommendedFilterId.isNotBlank() &&
+                    output.recommendedFilterId != "obsidian_noir" &&
+                    output.recommendedFilterScore >= 0.28f -> output.recommendedFilterId
+
+                else -> "portra_velvet"
+            }
+        }
+
     private fun resolveReferenceStructureCx(output: DirectorFrameOutput, poseId: String): Float? {
         if (output.verticalPropCx != null) return output.verticalPropCx
         if (poseId == "him_wall_depth_lean") {
@@ -672,11 +912,25 @@ object SceneCameraDirectorSolver {
         poseId: String,
         affordanceKind: AffordanceKind,
         perspective: PerspectiveGeometry,
+        lighting: SceneLightingReport,
         effectiveDeltaPitchDeg: Float,
         isHandheld: Boolean
     ): NormalizedAnchor {
         var resolvedCx = baseAnchor.cx
         var resolvedH = baseAnchor.h
+
+        // Gently shift open-scene subject away from blinding sun-flare hotspot quadrant
+        if (affordanceKind == AffordanceKind.FREE_STANDING &&
+            lighting.condition == LightingCondition.HARSH_SUN_GLARE &&
+            lighting.glareHotspotX != null
+        ) {
+            val glareX = lighting.glareHotspotX
+            if (glareX < 0.35f && resolvedCx < 0.52f) {
+                resolvedCx = (resolvedCx + 0.08f).coerceAtMost(0.66f)
+            } else if (glareX > 0.65f && resolvedCx > 0.48f) {
+                resolvedCx = (resolvedCx - 0.08f).coerceAtLeast(0.34f)
+            }
+        }
 
         if (affordanceKind == AffordanceKind.FREE_STANDING && perspective.hasStrongPerspective) {
             val vpX = perspective.vanishingPointX ?: 0.50f
@@ -687,7 +941,6 @@ object SceneCameraDirectorSolver {
                         PerspectiveSide.RIGHT_WALL -> 0.63f
                         else -> (0.50f + (vpX - 0.50f) * 0.45f)
                     }
-                    resolvedH = maxOf(resolvedH, 0.58f)
                 }
 
                 poseId in setOf(
@@ -697,34 +950,23 @@ object SceneCameraDirectorSolver {
                     "her_pov_hand_reach"
                 ) -> {
                     resolvedCx = 0.50f * 0.45f + vpX * 0.55f
-                    resolvedH = maxOf(resolvedH, 0.58f)
                 }
             }
         }
 
         if (!isHandheld) {
             return baseAnchor.copy(
-                cx = resolvedCx.coerceIn(0.26f, 0.74f),
-                h = resolvedH.coerceIn(0.38f, 0.64f)
+                cx = resolvedCx.coerceIn(0.16f, 0.84f),
+                cy = baseAnchor.cy.coerceIn(0.14f, 0.88f),
+                h = resolvedH.coerceIn(0.19f, 0.94f)
             )
         }
 
-        val pitchCyShift = (-effectiveDeltaPitchDeg * 0.0028f).coerceIn(-0.045f, 0.045f)
-        val minH = when {
-            poseId in PERSPECTIVE_POSE_IDS -> 0.56f
-            affordanceKind == AffordanceKind.VERTICAL_LEAN -> 0.54f
-            affordanceKind == AffordanceKind.VEHICLE_SIDE -> 0.54f
-            affordanceKind == AffordanceKind.FLORAL_GARDEN -> 0.50f
-            affordanceKind == AffordanceKind.SIT_PROP -> 0.48f
-            affordanceKind == AffordanceKind.TABLE_INTERACT -> 0.48f
-            affordanceKind == AffordanceKind.BOOK_WORKSPACE -> 0.48f
-            affordanceKind == AffordanceKind.CLUTTER_RESCUE -> 0.54f
-            else -> 0.44f
-        }
+        val pitchCyShift = (-effectiveDeltaPitchDeg * 0.0020f).coerceIn(-0.030f, 0.030f)
         return NormalizedAnchor(
-            cx = resolvedCx.coerceIn(0.26f, 0.74f),
-            cy = (baseAnchor.cy + pitchCyShift).coerceIn(0.42f, 0.58f),
-            h = resolvedH.coerceIn(minH, 0.64f)
+            cx = resolvedCx.coerceIn(0.16f, 0.84f),
+            cy = (baseAnchor.cy + pitchCyShift).coerceIn(0.14f, 0.88f),
+            h = resolvedH.coerceIn(0.19f, 0.94f)
         )
     }
 
@@ -750,18 +992,39 @@ object SceneCameraDirectorSolver {
 
             poseId == "him_wall_depth_lean" -> "Tựa tường điểm tụ"
 
-            output.affordanceKind == AffordanceKind.VEHICLE_SIDE -> "Góc bên xe"
+            poseId == "her_car_window_portrait" -> "Chân dung bên ô tô"
+
+            output.affordanceKind == AffordanceKind.VEHICLE_SIDE -> when (output.primaryPropLabel) {
+                "car" -> "Góc chụp ô tô"
+                "bicycle" -> "Góc xe đạp phố"
+                else -> "Góc bên xe"
+            }
 
             output.affordanceKind == AffordanceKind.FLORAL_GARDEN -> "Góc vườn hoa"
 
             output.affordanceKind == AffordanceKind.BOOK_WORKSPACE -> "Góc đọc sách"
 
             output.affordanceKind == AffordanceKind.VERTICAL_LEAN ->
-                if (output.topSceneId == "doorway_shopfront") "Góc cửa quán" else "Góc tựa cột"
+                if (
+                    output.hasForegroundDoorwayPortal ||
+                    output.topSceneId == "doorway_shopfront" ||
+                    output.primaryPropLabel == "doorframe"
+                ) {
+                    "Góc cửa quán"
+                } else {
+                    "Góc tựa cột"
+                }
 
             output.affordanceKind == AffordanceKind.TABLE_INTERACT -> "Góc bàn cafe"
 
-            output.affordanceKind == AffordanceKind.SIT_PROP -> "Góc ghế/bậc"
+            output.affordanceKind == AffordanceKind.SIT_PROP ->
+                if (output.primaryPropLabel == "porch_steps" ||
+                    output.topSceneId == "stairs_steps"
+                ) {
+                    "Góc bậc thềm"
+                } else {
+                    "Góc ghế/bậc"
+                }
 
             output.affordanceKind == AffordanceKind.CLUTTER_RESCUE -> "Xóa rối $zoomTag"
 
@@ -775,11 +1038,15 @@ object SceneCameraDirectorSolver {
 
             else -> "Khung $zoomTag"
         }
+        val distSuffix = output.distanceBadgeVi
+            ?.takeIf { it.isNotBlank() && output.affordanceKind != AffordanceKind.CLUTTER_RESCUE }
+            ?.let { " · $it" }
+            ?: ""
         if (!isHandheld) {
-            return "AI đã căn $sceneTag · $zoomTag"
+            return "AI đã căn $sceneTag · $zoomTag$distSuffix"
         }
         if (isAngleMatched) {
-            return "Chuẩn góc cảnh · $sceneTag"
+            return "Chuẩn góc cảnh · $sceneTag$distSuffix"
         }
         if (abs(effectiveDeltaPitchDeg) > ANGLE_MATCH_PITCH_TOLERANCE_DEG) {
             val deg = abs(effectiveDeltaPitchDeg).roundToInt().coerceAtLeast(1)

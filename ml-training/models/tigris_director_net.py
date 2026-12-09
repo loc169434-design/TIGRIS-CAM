@@ -1,10 +1,11 @@
-"""TigrisDirectorNet: lightweight multi-head vision + IMU/telemetry model for on-device framing."""
+"""TigrisDirectorNet v11: Multi-scale FPN + CoordConv + 14-Class Canonical Reference-Object Metric Ruler."""
 
 from __future__ import annotations
 
 import timm
 import torch
 import torch.nn as nn
+import torch.nn.functional as F
 
 SCENE_CLASSES: tuple[str, ...] = (
     "cafe_table",
@@ -92,6 +93,10 @@ POSE_CLASSES: tuple[str, ...] = (
     "duo_bench_sit_chat",
     "duo_walking_look_each",
     "crew_four_v_formation",
+    "her_car_window_portrait",
+    "her_car_hood_casual_lean",
+    "her_bicycle_basket_stand",
+    "her_cafe_chair_table_sit",
 )
 
 FILTER_CLASSES: tuple[str, ...] = (
@@ -103,8 +108,41 @@ FILTER_CLASSES: tuple[str, ...] = (
     "fuji_classic_jade",
 )
 
+AFFORDANCE_CLASSES: tuple[str, ...] = (
+    "FREE_STANDING",
+    "VERTICAL_LEAN",
+    "SIT_PROP",
+    "TABLE_INTERACT",
+    "CLUTTER_RESCUE",
+    "VEHICLE_SIDE",
+    "BOOK_WORKSPACE",
+    "FLORAL_GARDEN",
+)
+
+REF_ANCHOR_CLASSES: tuple[str, ...] = (
+    "concrete_utility_pole",
+    "street_lamp_post",
+    "doorway_entrance",
+    "ground_window_shutter",
+    "stair_riser_flight",
+    "balcony_railing_ledge",
+    "low_wall_curb_bench",
+    "scooter_motorbike",
+    "bicycle_frame",
+    "car_vehicle",
+    "standard_chair_bench",
+    "low_sidewalk_stool",
+    "cafe_work_table",
+    "crosswalk_stripe_band",
+)
+
 HEATMAP_GRID = 7
+FPN_GRID = 14
 ANCHOR_HEATMAP_DIM = HEATMAP_GRID * HEATMAP_GRID
+CONTACT_XY_DIM = 2
+REF_CLASS_DIM = len(REF_ANCHOR_CLASSES)
+REF_GEOM_DIM = 6  # [ref_cx, ref_foot_y, ref_obs_size, ref_implied_h_norm, y_horizon_norm, dist_m_norm]
+METRIC_REF_OUT_DIM = REF_CLASS_DIM + REF_GEOM_DIM  # 20
 
 OUTPUT_NAMES: tuple[str, ...] = (
     "scene_logits",
@@ -113,6 +151,9 @@ OUTPUT_NAMES: tuple[str, ...] = (
     "filter_logits",
     "camera_reg",
     "anchor_heatmap",
+    "affordance_logits",
+    "contact_xy",
+    "metric_ref_out",
 )
 
 IMAGENET_MEAN: tuple[float, float, float] = (0.485, 0.456, 0.406)
@@ -120,22 +161,33 @@ IMAGENET_STD: tuple[float, float, float] = (0.229, 0.224, 0.225)
 DEFAULT_BACKBONE = "mobilenetv4_conv_small.e2400_r224_in1k"
 
 
+def _build_coord_grid(grid_h: int, grid_w: int) -> torch.Tensor:
+    ys = (torch.arange(grid_h, dtype=torch.float32) + 0.5) / float(grid_h)
+    xs = (torch.arange(grid_w, dtype=torch.float32) + 0.5) / float(grid_w)
+    yy, xx = torch.meshgrid(ys, xs, indexing="ij")
+    return torch.stack((xx, yy), dim=0).unsqueeze(0)  # [1, 2, H, W]
+
+
 class TigrisDirectorNet(nn.Module):
-    """Multi-head MobileNet + telemetry director model.
+    """Multi-head MobileNetV4 + 14x14 Spatial FPN + Canonical Reference-Object Metric Ruler (`v11`).
 
     Inputs:
-        image: float32 tensor [B, 3, 224, 224] in [0, 1] range.
-        telemetry: float32 tensor [B, 7]:
-            [sin(pitch), cos(pitch), sin(roll), cos(roll),
-             log2(zoom_ratio), subject_group_code / 3.0, shot_scale_hint].
+        image: float32 tensor `[B, 3, 224, 224]` in `[0, 1]`.
+        telemetry: float32 tensor `[B, 7]`:
+            `[sin(pitch), cos(pitch), sin(roll), cos(roll),
+              log2(zoom_ratio), subject_group_code / 3.0, shot_scale_hint]`.
 
-    Outputs (dict):
-        scene_logits: [B, 13]
-        shot_scale_logits: [B, 3]
-        pose_logits: [B, 20]
-        filter_logits: [B, 6]
-        camera_reg: [B, 6] -> (delta_pitch_deg, delta_roll_deg, delta_zoom_log2,
-                              anchor_cx, anchor_cy, anchor_h) where last 3 are sigmoid-bounded.
+    Outputs (`dict` / `OUTPUT_NAMES`):
+        0. `scene_logits`: `[B, 20]` (global + FPN ROI + 14-class reference-object evidence)
+        1. `shot_scale_logits`: `[B, 3]`
+        2. `pose_logits`: `[B, 60]`
+        3. `filter_logits`: `[B, 6]`
+        4. `camera_reg`: `[B, 6]` -> `(delta_pitch_deg, delta_roll_deg, delta_zoom_log2, cx, cy, h)`
+        5. `anchor_heatmap`: `[B, 49]` (`7x7` spatial placement grid)
+        6. `affordance_logits`: `[B, 8]`
+        7. `contact_xy`: `[B, 2]`
+        8. `metric_ref_out`: `[B, 20]` -> `14` reference-anchor logits + `6` normalized metric geometry
+           values `[ref_cx, ref_foot_y, ref_obs_size, ref_implied_h_norm, y_horizon_norm, dist_m_norm]`.
     """
 
     def __init__(
@@ -145,6 +197,7 @@ class TigrisDirectorNet(nn.Module):
         telemetry_dim: int = 7,
         telemetry_hidden_dim: int = 64,
         fusion_dim: int = 256,
+        fpn_dim: int = 128,
         telemetry_dropout: float = 0.05,
         shot_scale_hint_dropout: float = 0.50,
         head_dropout: float = 0.15,
@@ -152,6 +205,7 @@ class TigrisDirectorNet(nn.Module):
         super().__init__()
         self.backbone_name = backbone_name
         self.telemetry_dim = telemetry_dim
+        self.fpn_dim = fpn_dim
         self.telemetry_dropout = telemetry_dropout
         self.shot_scale_hint_dropout = shot_scale_hint_dropout
 
@@ -164,6 +218,18 @@ class TigrisDirectorNet(nn.Module):
             torch.tensor([[25.0, 25.0, 1.0]], dtype=torch.float32),
             persistent=True,
         )
+        coord_14 = _build_coord_grid(FPN_GRID, FPN_GRID)
+        self.register_buffer("coord_grid_14", coord_14, persistent=True)
+        self.register_buffer(
+            "coord_flat_14",
+            coord_14.reshape(1, 2, FPN_GRID * FPN_GRID),
+            persistent=True,
+        )
+        self.register_buffer(
+            "spatial_telemetry_mask",
+            torch.tensor([[1.0, 1.0, 1.0, 1.0, 0.0, 1.0, 0.0]], dtype=torch.float32),
+            persistent=False,
+        )
 
         self.backbone = timm.create_model(
             backbone_name,
@@ -173,14 +239,19 @@ class TigrisDirectorNet(nn.Module):
         was_training = self.backbone.training
         self.backbone.eval()
         with torch.no_grad():
-            visual_dim = int(self.backbone(torch.zeros(1, 3, 224, 224)).shape[1])
+            dummy = torch.zeros(1, 3, 224, 224)
+            final_f, inters = self.backbone.forward_intermediates(dummy)
+            pooled = self.backbone.forward_head(final_f)
+            visual_dim = int(pooled.shape[1])
+            c14_dim = int(inters[-2].shape[1])
+            c7_dim = int(final_f.shape[1])
         self.backbone.train(was_training)
 
         self.visual_proj = nn.Sequential(
             nn.LayerNorm(visual_dim),
             nn.Linear(visual_dim, fusion_dim),
             nn.SiLU(),
-            nn.Dropout(p=0.30),
+            nn.Dropout(p=0.22),
         )
 
         self.telemetry_mlp = nn.Sequential(
@@ -198,8 +269,30 @@ class TigrisDirectorNet(nn.Module):
             nn.ReLU(inplace=True),
         )
 
+        # 14x14 Spatial Metric Feature Pyramid + CoordConv (x, y)
+        self.fpn_lat14 = nn.Conv2d(c14_dim, 96, kernel_size=1)
+        self.fpn_lat7 = nn.Conv2d(c7_dim, 96, kernel_size=1)
+        self.fpn_neck = nn.Sequential(
+            nn.Conv2d(96 + 2, fpn_dim, kernel_size=3, padding=1),
+            nn.ReLU(inplace=True),
+            nn.Conv2d(fpn_dim, fpn_dim, kernel_size=3, padding=1),
+            nn.ReLU(inplace=True),
+        )
+        # 2-channel 2D soft-argmax spatial attention: [0] Reference Object ROI, [1] Standing Foot ROI
+        self.fpn_spatial_attn = nn.Conv2d(fpn_dim, 2, kernel_size=1)
+        self.fpn_heatmap_conv = nn.Conv2d(fpn_dim, 1, kernel_size=1)
+
         head_in_dim = fusion_dim + telemetry_dim
+        fpn_spatial_dim = fpn_dim * 2 + 4 + telemetry_dim  # ref_roi(128) + foot_roi(128) + coords(4) + tel(7)
+
         self.scene_head = nn.Linear(head_in_dim, len(SCENE_CLASSES))
+        self.scene_fpn_ref_head = nn.Sequential(
+            nn.Linear(fpn_dim * 2 + REF_CLASS_DIM, 128),
+            nn.SiLU(),
+            nn.Dropout(p=0.12),
+            nn.Linear(128, len(SCENE_CLASSES)),
+        )
+
         self.shot_scale_head = nn.Linear(head_in_dim, len(SHOT_SCALE_CLASSES))
         self.pose_head = nn.Sequential(
             nn.Linear(head_in_dim, 128),
@@ -212,10 +305,45 @@ class TigrisDirectorNet(nn.Module):
             nn.SiLU(),
             nn.Linear(128, 6),
         )
+        self.fpn_spatial_reg_head = nn.Sequential(
+            nn.Linear(fpn_spatial_dim, 96),
+            nn.SiLU(),
+            nn.Linear(96, 3),
+        )
         self.anchor_heatmap_head = nn.Sequential(
             nn.Linear(head_in_dim, 128),
             nn.SiLU(),
             nn.Linear(128, ANCHOR_HEATMAP_DIM),
+        )
+        self.affordance_head = nn.Sequential(
+            nn.Linear(head_in_dim + fpn_dim, 96),
+            nn.SiLU(),
+            nn.Linear(96, len(AFFORDANCE_CLASSES)),
+        )
+        self.contact_head = nn.Sequential(
+            nn.Linear(head_in_dim + fpn_dim, 64),
+            nn.SiLU(),
+            nn.Linear(64, CONTACT_XY_DIM),
+        )
+
+        # Canonical 14-class Reference-Object Metric Ruler & Horizon Head
+        metric_in_dim = fpn_dim * 2 + 4 + head_in_dim
+        self.metric_ref_class_head = nn.Sequential(
+            nn.Linear(metric_in_dim, 128),
+            nn.SiLU(),
+            nn.Dropout(p=0.10),
+            nn.Linear(128, REF_CLASS_DIM),
+        )
+        self.metric_ref_geom_head = nn.Sequential(
+            nn.Linear(metric_in_dim + REF_CLASS_DIM, 96),
+            nn.SiLU(),
+            nn.Linear(96, REF_GEOM_DIM),
+        )
+        # Confidence gate blending direct FPN height with Reference-Object Horizon-Projected height
+        self.ref_scale_gate = nn.Sequential(
+            nn.Linear(fpn_dim * 2 + REF_GEOM_DIM, 48),
+            nn.SiLU(),
+            nn.Linear(48, 1),
         )
         self.telemetry_delta_skip = nn.Linear(telemetry_dim, 3, bias=False)
 
@@ -229,7 +357,7 @@ class TigrisDirectorNet(nn.Module):
         return telemetry
 
     def _apply_pose_hint_masking(self, telemetry: torch.Tensor) -> torch.Tensor:
-        """Mask `shot_scale_hint` (col 6) during training so pose/heatmap heads must inspect visual pixels."""
+        """Mask `shot_scale_hint` (col 6) during training so pose heads inspect visual context."""
         if self.training and self.shot_scale_hint_dropout > 0.0 and telemetry.shape[1] >= 7:
             keep_prob = 1.0 - self.shot_scale_hint_dropout
             hint_keep = (
@@ -240,39 +368,141 @@ class TigrisDirectorNet(nn.Module):
             return telemetry * col_mask
         return telemetry
 
+    def _apply_spatial_scale_masking(self, telemetry: torch.Tensor) -> torch.Tensor:
+        """Zero `log2(zoom_ratio)` (col 4) and `shot_scale_hint` (col 6) for spatial metric heads."""
+        return telemetry * self.spatial_telemetry_mask
+
     def forward(
         self,
         image: torch.Tensor,
         telemetry: torch.Tensor,
     ) -> dict[str, torch.Tensor]:
+        bsz = image.shape[0]
         normalized_image = (image - self.imagenet_mean) / self.imagenet_std
-        visual_features = self.visual_proj(self.backbone(normalized_image))
+        bb_grad = self.training and next(self.backbone.parameters()).requires_grad
+        with torch.set_grad_enabled(bb_grad):
+            final_f, inters = self.backbone.forward_intermediates(normalized_image)
+            if self.backbone.training and bsz == 1:
+                # Safeguard 1-sample BatchNorm in norm_head during B=1 edge batches
+                self.backbone.norm_head.eval()
+                pooled_backbone = self.backbone.forward_head(final_f)
+                self.backbone.norm_head.train(True)
+            else:
+                pooled_backbone = self.backbone.forward_head(final_f)
+        visual_features = self.visual_proj(pooled_backbone)
+
+        # Build 14x14 CoordConv Spatial Metric Feature Pyramid
+        feat_14 = inters[-2]
+        up_7 = F.interpolate(
+            self.fpn_lat7(final_f),
+            size=(FPN_GRID, FPN_GRID),
+            mode="bilinear",
+            align_corners=False,
+        )
+        lat_merged = F.relu(self.fpn_lat14(feat_14) + up_7, inplace=False)
+        coords_14 = (
+            self.coord_grid_14
+            if bsz == 1
+            else self.coord_grid_14.repeat(bsz, 1, 1, 1)
+        )
+        fpn_map = self.fpn_neck(torch.cat((lat_merged, coords_14), dim=1))  # [B, fpn_dim, 14, 14]
+
+        # 2D Soft-Argmax Spatial ROI Pooling (Reference Object ROI & Ground-Foot ROI)
+        fpn_flat = fpn_map.reshape(bsz, self.fpn_dim, FPN_GRID * FPN_GRID)  # [B, C, 196]
+        attn_logits = self.fpn_spatial_attn(fpn_map).reshape(bsz, 2, FPN_GRID * FPN_GRID)
+        attn_weights = torch.softmax(attn_logits, dim=-1)  # [B, 2, 196]
+        roi_feats = torch.bmm(attn_weights, fpn_flat.transpose(1, 2))  # [B, 2, C]
+        ref_roi_feat = roi_feats[:, 0, :]
+        foot_roi_feat = roi_feats[:, 1, :]
+        coord_mat_196x2 = self.coord_flat_14[0].transpose(0, 1)  # [196, 2]
+        roi_coords = torch.matmul(attn_weights, coord_mat_196x2).reshape(bsz, 4)
 
         dropped_telemetry = self._apply_telemetry_dropout(telemetry)
         pose_telemetry = self._apply_pose_hint_masking(dropped_telemetry)
+        spatial_telemetry = self._apply_spatial_scale_masking(dropped_telemetry)
 
-        telemetry_features = self.telemetry_mlp(dropped_telemetry)
-        fused = self.fusion(torch.cat((visual_features, telemetry_features), dim=1))
-        head_in = torch.cat((fused, dropped_telemetry), dim=1)
-        pose_head_in = torch.cat((fused, pose_telemetry), dim=1)
+        # Decouple director stream (retains zoom for pose/shot_scale) from spatial metric stream
+        director_fused = self.fusion(
+            torch.cat((visual_features, self.telemetry_mlp(pose_telemetry)), dim=1)
+        )
+        spatial_fused = self.fusion(
+            torch.cat((visual_features, self.telemetry_mlp(spatial_telemetry)), dim=1)
+        )
 
-        raw_reg = self.camera_reg_head(head_in)
-        deltas = (raw_reg[:, :3] + self.telemetry_delta_skip(dropped_telemetry)) * self.delta_output_scale
-        anchors = torch.sigmoid(raw_reg[:, 3:])
+        head_in = torch.cat((director_fused, dropped_telemetry), dim=1)
+        pose_head_in = torch.cat((director_fused, pose_telemetry), dim=1)
+        spatial_head_in = torch.cat((spatial_fused, spatial_telemetry), dim=1)
+
+        # Canonical 14-class Reference-Object Metric Ruler & Horizon prediction
+        metric_in = torch.cat((ref_roi_feat, foot_roi_feat, roi_coords, spatial_head_in), dim=1)
+        ref_class_logits = self.metric_ref_class_head(metric_in)
+        ref_class_probs = torch.sigmoid(ref_class_logits)
+        ref_geom = torch.sigmoid(
+            self.metric_ref_geom_head(torch.cat((metric_in, ref_class_probs), dim=1))
+        )
+        metric_ref_out = torch.cat((ref_class_logits, ref_geom), dim=1)  # [B, 20]
+
+        # Camera deltas + Spatial FPN + Reference-Object Horizon-Projected Human Height
+        raw_delta_reg = self.camera_reg_head(head_in)
+        raw_spatial_base = self.camera_reg_head(spatial_head_in)[:, 3:]
+        fpn_spatial_in = torch.cat((foot_roi_feat, ref_roi_feat, roi_coords, spatial_telemetry), dim=1)
+        raw_spatial_anchor = raw_spatial_base + self.fpn_spatial_reg_head(fpn_spatial_in)
+        deltas = (
+            raw_delta_reg[:, :3] + self.telemetry_delta_skip(dropped_telemetry)
+        ) * self.delta_output_scale
+
+        sig_anchor = torch.sigmoid(raw_spatial_anchor)
+        foot_cx = 0.12 + 0.76 * sig_anchor[:, 0:1]
+        foot_y = 0.54 + 0.445 * sig_anchor[:, 1:2]
+        fpn_body_h = 0.15 + 0.80 * sig_anchor[:, 2:3]
+
+        # Project reference-object implied height onto subject `foot_y` via ground-plane horizon
+        ref_foot_y = ref_geom[:, 1:2]
+        ref_implied_h = 0.15 + 0.80 * ref_geom[:, 3:4]
+        y_horizon = -0.15 + 1.00 * ref_geom[:, 4:5]
+        persp_ratio = torch.clamp(
+            torch.clamp(foot_y - y_horizon, min=0.07) / torch.clamp(ref_foot_y - y_horizon, min=0.07),
+            min=0.48,
+            max=2.15,
+        )
+        ref_projected_h = torch.clamp(ref_implied_h * persp_ratio, min=0.15, max=0.95)
+        max_ref_conf = torch.max(ref_class_probs, dim=1, keepdim=True).values
+        blend_gate = 0.58 * max_ref_conf * torch.sigmoid(
+            self.ref_scale_gate(torch.cat((ref_roi_feat, foot_roi_feat, ref_geom), dim=1))
+        )
+        body_h = torch.clamp((1.0 - blend_gate) * fpn_body_h + blend_gate * ref_projected_h, min=0.15, max=0.95)
+        cy = torch.clamp(foot_y - 0.5 * body_h, min=0.06, max=0.92)
+        anchors = torch.cat((foot_cx, cy, body_h), dim=1)
         camera_reg = torch.cat((deltas, anchors), dim=1)
 
+        # 2D FPN residual into 7x7 placement heatmap
+        fpn_7x7 = F.avg_pool2d(fpn_map, kernel_size=2, stride=2)
+        fpn_hm = self.fpn_heatmap_conv(fpn_7x7).reshape(bsz, ANCHOR_HEATMAP_DIM)
+        anchor_heatmap = self.anchor_heatmap_head(spatial_head_in) + fpn_hm
+
+        # Reference-evidence conditioned Scene Head
+        scene_logits = self.scene_head(head_in) + self.scene_fpn_ref_head(
+            torch.cat((ref_roi_feat, foot_roi_feat, ref_class_probs), dim=1)
+        )
+
+        affordance_in = torch.cat((spatial_head_in, ref_roi_feat), dim=1)
+        contact_xy = 0.05 + 0.93 * torch.sigmoid(self.contact_head(affordance_in))
+
         return {
-            "scene_logits": self.scene_head(head_in),
+            "scene_logits": scene_logits,
             "shot_scale_logits": self.shot_scale_head(pose_head_in),
             "pose_logits": self.pose_head(pose_head_in),
             "filter_logits": self.filter_head(head_in),
             "camera_reg": camera_reg,
-            "anchor_heatmap": self.anchor_heatmap_head(pose_head_in),
+            "anchor_heatmap": anchor_heatmap,
+            "affordance_logits": self.affordance_head(affordance_in),
+            "contact_xy": contact_xy,
+            "metric_ref_out": metric_ref_out,
         }
 
 
 class ExportWrapper(nn.Module):
-    """Wraps TigrisDirectorNet to return an ordered tuple of output tensors for export."""
+    """Wraps TigrisDirectorNet to return an ordered tuple of 9 output tensors for ONNX/TFLite export."""
 
     def __init__(self, model: TigrisDirectorNet) -> None:
         super().__init__()
@@ -289,6 +519,9 @@ class ExportWrapper(nn.Module):
         torch.Tensor,
         torch.Tensor,
         torch.Tensor,
+        torch.Tensor,
+        torch.Tensor,
+        torch.Tensor,
     ]:
         outputs = self.model(image, telemetry)
         return (
@@ -298,4 +531,7 @@ class ExportWrapper(nn.Module):
             outputs["filter_logits"],
             outputs["camera_reg"],
             outputs["anchor_heatmap"],
+            outputs["affordance_logits"],
+            outputs["contact_xy"],
+            outputs["metric_ref_out"],
         )

@@ -216,7 +216,18 @@
             0.87
           ]
         }
-      ]
+      ],
+      "interaction_spec": {
+        "type": "NONE",
+        "contact_uv": [
+          0.5,
+          0.962
+        ],
+        "foot_v": 0.962,
+        "head_v": 0.037,
+        "png_aspect": 0.48,
+        "native_prop_side": "NONE"
+      }
     },
     {
       "id": "her_sitting_ledge",
@@ -303,7 +314,18 @@
             0.83
           ]
         }
-      ]
+      ],
+      "interaction_spec": {
+        "type": "SEAT_SIT",
+        "contact_uv": [
+          0.45,
+          0.6
+        ],
+        "foot_v": 0.962,
+        "head_v": 0.037,
+        "png_aspect": 0.613,
+        "native_prop_side": "LEFT"
+      }
     },
     {
       "id": "her_look_back",
@@ -393,7 +415,18 @@
             0.86
           ]
         }
-      ]
+      ],
+      "interaction_spec": {
+        "type": "NONE",
+        "contact_uv": [
+          0.5,
+          0.962
+        ],
+        "foot_v": 0.962,
+        "head_v": 0.037,
+        "png_aspect": 0.48,
+        "native_prop_side": "NONE"
+      }
     },
     {
       "id": "him_hands_pocket",
@@ -484,7 +517,18 @@
             0.88
           ]
         }
-      ]
+      ],
+      "interaction_spec": {
+        "type": "NONE",
+        "contact_uv": [
+          0.5,
+          0.962
+        ],
+        "foot_v": 0.962,
+        "head_v": 0.037,
+        "png_aspect": 0.48,
+        "native_prop_side": "NONE"
+      }
     },
     {
       "id": "him_sitting_steps",
@@ -570,7 +614,18 @@
             0.84
           ]
         }
-      ]
+      ],
+      "interaction_spec": {
+        "type": "SEAT_SIT",
+        "contact_uv": [
+          0.5,
+          0.58
+        ],
+        "foot_v": 0.962,
+        "head_v": 0.037,
+        "png_aspect": 0.573,
+        "native_prop_side": "CENTER"
+      }
     },
     {
       "id": "duo_holding_hands",
@@ -717,7 +772,18 @@
             0.87
           ]
         }
-      ]
+      ],
+      "interaction_spec": {
+        "type": "NONE",
+        "contact_uv": [
+          0.5,
+          0.962
+        ],
+        "foot_v": 0.962,
+        "head_v": 0.037,
+        "png_aspect": 0.48,
+        "native_prop_side": "NONE"
+      }
     },
     {
       "id": "duo_lean_shoulder",
@@ -865,7 +931,18 @@
             0.87
           ]
         }
-      ]
+      ],
+      "interaction_spec": {
+        "type": "NONE",
+        "contact_uv": [
+          0.5,
+          0.962
+        ],
+        "foot_v": 0.962,
+        "head_v": 0.037,
+        "png_aspect": 0.48,
+        "native_prop_side": "NONE"
+      }
     },
     {
       "id": "crew_three_standing",
@@ -1071,7 +1148,18 @@
             0.86
           ]
         }
-      ]
+      ],
+      "interaction_spec": {
+        "type": "NONE",
+        "contact_uv": [
+          0.5,
+          0.962
+        ],
+        "foot_v": 0.962,
+        "head_v": 0.037,
+        "png_aspect": 0.48,
+        "native_prop_side": "NONE"
+      }
     },
     {
       "id": "her_cafe_chin_rest",
@@ -1141,7 +1229,18 @@
             0.78
           ]
         }
-      ]
+      ],
+      "interaction_spec": {
+        "type": "TABLE_ELBOW_REST",
+        "contact_uv": [
+          0.5,
+          0.94
+        ],
+        "foot_v": 0.963,
+        "head_v": 0.037,
+        "png_aspect": 0.668,
+        "native_prop_side": "BOTTOM"
+      }
     },
     {
       "id": "her_balcony_lean",
@@ -1212,7 +1311,18 @@
             0.76
           ]
         }
-      ]
+      ],
+      "interaction_spec": {
+        "type": "NONE",
+        "contact_uv": [
+          0.5,
+          0.962
+        ],
+        "foot_v": 0.962,
+        "head_v": 0.037,
+        "png_aspect": 0.48,
+        "native_prop_side": "NONE"
+      }
     },
     {
       "id": "her_portrait_side_glow",
@@ -1261,7 +1371,18 @@
             0.58
           ]
         }
-      ]
+      ],
+      "interaction_spec": {
+        "type": "NONE",
+        "contact_uv": [
+          0.5,
+          0.962
+        ],
+        "foot_v": 0.962,
+        "head_v": 0.037,
+        "png_aspect": 0.48,
+        "native_prop_side": "NONE"
+      }
     },
     {
       "id": "her_portrait_hand_hair",
@@ -1318,7 +1439,18 @@
             0.28
           ]
         }
-      ]
+      ],
+      "interaction_spec": {
+        "type": "NONE",
+        "contact_uv": [
+          0.5,
+          0.962
+        ],
+        "foot_v": 0.962,
+        "head_v": 0.037,
+        "png_aspect": 0.48,
+        "native_prop_side": "NONE"
+      }
     },
     {
       "id": "him_cafe_lean_forward",
@@ -1388,7 +1520,18 @@
             0.78
           ]
         }
-      ]
+      ],
+      "interaction_spec": {
+        "type": "TABLE_ELBOW_REST",
+        "contact_uv": [
+          0.5,
+          0.93
+        ],
+        "foot_v": 0.963,
+        "head_v": 0.037,
+        "png_aspect": 0.73,
+        "native_prop_side": "BOTTOM"
+      }
     },
     {
       "id": "him_railing_look_away",
@@ -1459,7 +1602,18 @@
             0.76
           ]
         }
-      ]
+      ],
+      "interaction_spec": {
+        "type": "NONE",
+        "contact_uv": [
+          0.5,
+          0.962
+        ],
+        "foot_v": 0.962,
+        "head_v": 0.037,
+        "png_aspect": 0.48,
+        "native_prop_side": "NONE"
+      }
     },
     {
       "id": "him_portrait_three_quarter",
@@ -1508,7 +1662,18 @@
             0.59
           ]
         }
-      ]
+      ],
+      "interaction_spec": {
+        "type": "NONE",
+        "contact_uv": [
+          0.5,
+          0.962
+        ],
+        "foot_v": 0.962,
+        "head_v": 0.037,
+        "png_aspect": 0.48,
+        "native_prop_side": "NONE"
+      }
     },
     {
       "id": "duo_halfbody_embrace",
@@ -1624,7 +1789,18 @@
             0.77
           ]
         }
-      ]
+      ],
+      "interaction_spec": {
+        "type": "NONE",
+        "contact_uv": [
+          0.5,
+          0.962
+        ],
+        "foot_v": 0.962,
+        "head_v": 0.037,
+        "png_aspect": 0.48,
+        "native_prop_side": "NONE"
+      }
     },
     {
       "id": "duo_portrait_cheek",
@@ -1690,7 +1866,18 @@
             0.63
           ]
         }
-      ]
+      ],
+      "interaction_spec": {
+        "type": "NONE",
+        "contact_uv": [
+          0.5,
+          0.962
+        ],
+        "foot_v": 0.962,
+        "head_v": 0.037,
+        "png_aspect": 0.48,
+        "native_prop_side": "NONE"
+      }
     },
     {
       "id": "crew_table_toast",
@@ -1806,7 +1993,18 @@
             0.49
           ]
         }
-      ]
+      ],
+      "interaction_spec": {
+        "type": "NONE",
+        "contact_uv": [
+          0.5,
+          0.962
+        ],
+        "foot_v": 0.962,
+        "head_v": 0.037,
+        "png_aspect": 0.48,
+        "native_prop_side": "NONE"
+      }
     },
     {
       "id": "her_tree_pole_lean",
@@ -1893,7 +2091,18 @@
             0.87
           ]
         }
-      ]
+      ],
+      "interaction_spec": {
+        "type": "POLE_SHOULDER_LEAN",
+        "contact_uv": [
+          0.05,
+          0.3
+        ],
+        "foot_v": 0.961,
+        "head_v": 0.037,
+        "png_aspect": 0.303,
+        "native_prop_side": "LEFT"
+      }
     },
     {
       "id": "him_tree_pole_lean",
@@ -1981,7 +2190,18 @@
             0.88
           ]
         }
-      ]
+      ],
+      "interaction_spec": {
+        "type": "POLE_SHOULDER_LEAN",
+        "contact_uv": [
+          0.95,
+          0.28
+        ],
+        "foot_v": 0.962,
+        "head_v": 0.037,
+        "png_aspect": 0.302,
+        "native_prop_side": "RIGHT"
+      }
     },
     {
       "id": "her_low_angle_stride",
@@ -2071,7 +2291,18 @@
             0.86
           ]
         }
-      ]
+      ],
+      "interaction_spec": {
+        "type": "NONE",
+        "contact_uv": [
+          0.5,
+          0.962
+        ],
+        "foot_v": 0.962,
+        "head_v": 0.037,
+        "png_aspect": 0.48,
+        "native_prop_side": "NONE"
+      }
     },
     {
       "id": "him_low_angle_stride",
@@ -2161,7 +2392,18 @@
             0.87
           ]
         }
-      ]
+      ],
+      "interaction_spec": {
+        "type": "NONE",
+        "contact_uv": [
+          0.5,
+          0.962
+        ],
+        "foot_v": 0.962,
+        "head_v": 0.037,
+        "png_aspect": 0.48,
+        "native_prop_side": "NONE"
+      }
     },
     {
       "id": "her_pov_hand_reach",
@@ -2235,7 +2477,18 @@
             0.78
           ]
         }
-      ]
+      ],
+      "interaction_spec": {
+        "type": "NONE",
+        "contact_uv": [
+          0.5,
+          0.962
+        ],
+        "foot_v": 0.962,
+        "head_v": 0.037,
+        "png_aspect": 0.48,
+        "native_prop_side": "NONE"
+      }
     },
     {
       "id": "her_high_angle_look_up",
@@ -2306,7 +2559,18 @@
             0.79
           ]
         }
-      ]
+      ],
+      "interaction_spec": {
+        "type": "NONE",
+        "contact_uv": [
+          0.5,
+          0.962
+        ],
+        "foot_v": 0.962,
+        "head_v": 0.037,
+        "png_aspect": 0.48,
+        "native_prop_side": "NONE"
+      }
     },
     {
       "id": "him_wall_depth_lean",
@@ -2394,7 +2658,18 @@
             0.83
           ]
         }
-      ]
+      ],
+      "interaction_spec": {
+        "type": "POLE_SHOULDER_LEAN",
+        "contact_uv": [
+          0.85,
+          0.36
+        ],
+        "foot_v": 0.963,
+        "head_v": 0.037,
+        "png_aspect": 0.352,
+        "native_prop_side": "RIGHT"
+      }
     },
     {
       "id": "duo_pov_follow_me",
@@ -2483,7 +2758,18 @@
             0.86
           ]
         }
-      ]
+      ],
+      "interaction_spec": {
+        "type": "NONE",
+        "contact_uv": [
+          0.5,
+          0.962
+        ],
+        "foot_v": 0.962,
+        "head_v": 0.037,
+        "png_aspect": 0.48,
+        "native_prop_side": "NONE"
+      }
     },
     {
       "id": "her_cafe_hold_cup",
@@ -2553,7 +2839,18 @@
             0.78
           ]
         }
-      ]
+      ],
+      "interaction_spec": {
+        "type": "TABLE_ELBOW_REST",
+        "contact_uv": [
+          0.5,
+          0.94
+        ],
+        "foot_v": 0.99,
+        "head_v": 0.039,
+        "png_aspect": 0.595,
+        "native_prop_side": "BOTTOM"
+      }
     },
     {
       "id": "him_cafe_hold_cup",
@@ -2623,7 +2920,18 @@
             0.78
           ]
         }
-      ]
+      ],
+      "interaction_spec": {
+        "type": "TABLE_ELBOW_REST",
+        "contact_uv": [
+          0.5,
+          0.93
+        ],
+        "foot_v": 0.962,
+        "head_v": 0.037,
+        "png_aspect": 0.59,
+        "native_prop_side": "BOTTOM"
+      }
     },
     {
       "id": "her_doorway_peek_lean",
@@ -2709,7 +3017,18 @@
             0.87
           ]
         }
-      ]
+      ],
+      "interaction_spec": {
+        "type": "POLE_SHOULDER_LEAN",
+        "contact_uv": [
+          0.14,
+          0.36
+        ],
+        "foot_v": 0.962,
+        "head_v": 0.037,
+        "png_aspect": 0.295,
+        "native_prop_side": "LEFT"
+      }
     },
     {
       "id": "him_doorway_frame_lean",
@@ -2794,7 +3113,18 @@
             0.87
           ]
         }
-      ]
+      ],
+      "interaction_spec": {
+        "type": "POLE_SHOULDER_LEAN",
+        "contact_uv": [
+          0.86,
+          0.35
+        ],
+        "foot_v": 0.962,
+        "head_v": 0.037,
+        "png_aspect": 0.295,
+        "native_prop_side": "RIGHT"
+      }
     },
     {
       "id": "her_reading_book_cafe",
@@ -2864,7 +3194,18 @@
             0.78
           ]
         }
-      ]
+      ],
+      "interaction_spec": {
+        "type": "TABLE_ELBOW_REST",
+        "contact_uv": [
+          0.5,
+          0.93
+        ],
+        "foot_v": 0.963,
+        "head_v": 0.037,
+        "png_aspect": 0.717,
+        "native_prop_side": "BOTTOM"
+      }
     },
     {
       "id": "him_bookstore_browse",
@@ -2933,7 +3274,18 @@
             0.78
           ]
         }
-      ]
+      ],
+      "interaction_spec": {
+        "type": "TABLE_ELBOW_REST",
+        "contact_uv": [
+          0.5,
+          0.93
+        ],
+        "foot_v": 0.961,
+        "head_v": 0.037,
+        "png_aspect": 0.73,
+        "native_prop_side": "BOTTOM"
+      }
     },
     {
       "id": "her_window_daydream",
@@ -3002,7 +3354,18 @@
             0.78
           ]
         }
-      ]
+      ],
+      "interaction_spec": {
+        "type": "NONE",
+        "contact_uv": [
+          0.5,
+          0.962
+        ],
+        "foot_v": 0.962,
+        "head_v": 0.037,
+        "png_aspect": 0.48,
+        "native_prop_side": "NONE"
+      }
     },
     {
       "id": "her_crosswalk_stride",
@@ -3087,7 +3450,18 @@
             0.87
           ]
         }
-      ]
+      ],
+      "interaction_spec": {
+        "type": "NONE",
+        "contact_uv": [
+          0.5,
+          0.962
+        ],
+        "foot_v": 0.962,
+        "head_v": 0.037,
+        "png_aspect": 0.48,
+        "native_prop_side": "NONE"
+      }
     },
     {
       "id": "him_crosswalk_stride",
@@ -3173,7 +3547,18 @@
             0.87
           ]
         }
-      ]
+      ],
+      "interaction_spec": {
+        "type": "NONE",
+        "contact_uv": [
+          0.5,
+          0.962
+        ],
+        "foot_v": 0.962,
+        "head_v": 0.037,
+        "png_aspect": 0.48,
+        "native_prop_side": "NONE"
+      }
     },
     {
       "id": "her_motorbike_hip_lean",
@@ -3259,7 +3644,18 @@
             0.87
           ]
         }
-      ]
+      ],
+      "interaction_spec": {
+        "type": "VEHICLE_HIP_LEAN",
+        "contact_uv": [
+          0.22,
+          0.46
+        ],
+        "foot_v": 0.962,
+        "head_v": 0.037,
+        "png_aspect": 0.588,
+        "native_prop_side": "LEFT"
+      }
     },
     {
       "id": "him_motorbike_sit_cool",
@@ -3344,7 +3740,18 @@
             0.87
           ]
         }
-      ]
+      ],
+      "interaction_spec": {
+        "type": "VEHICLE_SIT",
+        "contact_uv": [
+          0.62,
+          0.51
+        ],
+        "foot_v": 0.963,
+        "head_v": 0.037,
+        "png_aspect": 0.384,
+        "native_prop_side": "CENTER"
+      }
     },
     {
       "id": "her_street_bag_ootd",
@@ -3430,7 +3837,18 @@
             0.87
           ]
         }
-      ]
+      ],
+      "interaction_spec": {
+        "type": "NONE",
+        "contact_uv": [
+          0.5,
+          0.962
+        ],
+        "foot_v": 0.962,
+        "head_v": 0.037,
+        "png_aspect": 0.48,
+        "native_prop_side": "NONE"
+      }
     },
     {
       "id": "him_jacket_over_shoulder",
@@ -3517,7 +3935,18 @@
             0.87
           ]
         }
-      ]
+      ],
+      "interaction_spec": {
+        "type": "NONE",
+        "contact_uv": [
+          0.5,
+          0.962
+        ],
+        "foot_v": 0.962,
+        "head_v": 0.037,
+        "png_aspect": 0.48,
+        "native_prop_side": "NONE"
+      }
     },
     {
       "id": "her_wall_cross_legs",
@@ -3603,7 +4032,18 @@
             0.87
           ]
         }
-      ]
+      ],
+      "interaction_spec": {
+        "type": "NONE",
+        "contact_uv": [
+          0.5,
+          0.962
+        ],
+        "foot_v": 0.962,
+        "head_v": 0.037,
+        "png_aspect": 0.48,
+        "native_prop_side": "NONE"
+      }
     },
     {
       "id": "him_arms_crossed_wall",
@@ -3673,7 +4113,18 @@
             0.78
           ]
         }
-      ]
+      ],
+      "interaction_spec": {
+        "type": "NONE",
+        "contact_uv": [
+          0.5,
+          0.962
+        ],
+        "foot_v": 0.962,
+        "head_v": 0.037,
+        "png_aspect": 0.48,
+        "native_prop_side": "NONE"
+      }
     },
     {
       "id": "her_flower_crouch_touch",
@@ -3758,7 +4209,18 @@
             0.84
           ]
         }
-      ]
+      ],
+      "interaction_spec": {
+        "type": "NONE",
+        "contact_uv": [
+          0.5,
+          0.962
+        ],
+        "foot_v": 0.962,
+        "head_v": 0.037,
+        "png_aspect": 0.48,
+        "native_prop_side": "NONE"
+      }
     },
     {
       "id": "her_flower_smell_closeup",
@@ -3807,7 +4269,18 @@
             0.44
           ]
         }
-      ]
+      ],
+      "interaction_spec": {
+        "type": "NONE",
+        "contact_uv": [
+          0.5,
+          0.962
+        ],
+        "foot_v": 0.962,
+        "head_v": 0.037,
+        "png_aspect": 0.48,
+        "native_prop_side": "NONE"
+      }
     },
     {
       "id": "her_stairs_sit_knees",
@@ -3892,7 +4365,18 @@
             0.87
           ]
         }
-      ]
+      ],
+      "interaction_spec": {
+        "type": "SEAT_SIT",
+        "contact_uv": [
+          0.54,
+          0.61
+        ],
+        "foot_v": 0.962,
+        "head_v": 0.037,
+        "png_aspect": 0.609,
+        "native_prop_side": "CENTER"
+      }
     },
     {
       "id": "him_stairs_elbow_knee",
@@ -3977,7 +4461,18 @@
             0.87
           ]
         }
-      ]
+      ],
+      "interaction_spec": {
+        "type": "SEAT_SIT",
+        "contact_uv": [
+          0.5,
+          0.6
+        ],
+        "foot_v": 0.963,
+        "head_v": 0.037,
+        "png_aspect": 0.473,
+        "native_prop_side": "CENTER"
+      }
     },
     {
       "id": "her_rooftop_breeze_arms",
@@ -4047,7 +4542,18 @@
             0.78
           ]
         }
-      ]
+      ],
+      "interaction_spec": {
+        "type": "NONE",
+        "contact_uv": [
+          0.5,
+          0.962
+        ],
+        "foot_v": 0.962,
+        "head_v": 0.037,
+        "png_aspect": 0.48,
+        "native_prop_side": "NONE"
+      }
     },
     {
       "id": "him_rooftop_railing_lean",
@@ -4133,7 +4639,18 @@
             0.87
           ]
         }
-      ]
+      ],
+      "interaction_spec": {
+        "type": "NONE",
+        "contact_uv": [
+          0.5,
+          0.962
+        ],
+        "foot_v": 0.962,
+        "head_v": 0.037,
+        "png_aspect": 0.48,
+        "native_prop_side": "NONE"
+      }
     },
     {
       "id": "her_beach_hat_breeze",
@@ -4204,7 +4721,18 @@
             0.78
           ]
         }
-      ]
+      ],
+      "interaction_spec": {
+        "type": "NONE",
+        "contact_uv": [
+          0.5,
+          0.962
+        ],
+        "foot_v": 0.962,
+        "head_v": 0.037,
+        "png_aspect": 0.48,
+        "native_prop_side": "NONE"
+      }
     },
     {
       "id": "her_bench_side_stretch",
@@ -4290,7 +4818,18 @@
             0.87
           ]
         }
-      ]
+      ],
+      "interaction_spec": {
+        "type": "SEAT_SIT",
+        "contact_uv": [
+          0.72,
+          0.65
+        ],
+        "foot_v": 0.963,
+        "head_v": 0.037,
+        "png_aspect": 0.984,
+        "native_prop_side": "RIGHT"
+      }
     },
     {
       "id": "him_street_crouch_cool",
@@ -4376,7 +4915,18 @@
             0.84
           ]
         }
-      ]
+      ],
+      "interaction_spec": {
+        "type": "NONE",
+        "contact_uv": [
+          0.5,
+          0.962
+        ],
+        "foot_v": 0.962,
+        "head_v": 0.037,
+        "png_aspect": 0.48,
+        "native_prop_side": "NONE"
+      }
     },
     {
       "id": "her_mirror_phone_ootd",
@@ -4445,7 +4995,18 @@
             0.78
           ]
         }
-      ]
+      ],
+      "interaction_spec": {
+        "type": "NONE",
+        "contact_uv": [
+          0.5,
+          0.962
+        ],
+        "foot_v": 0.962,
+        "head_v": 0.037,
+        "png_aspect": 0.48,
+        "native_prop_side": "NONE"
+      }
     },
     {
       "id": "him_mirror_casual_fit",
@@ -4514,7 +5075,18 @@
             0.78
           ]
         }
-      ]
+      ],
+      "interaction_spec": {
+        "type": "NONE",
+        "contact_uv": [
+          0.5,
+          0.962
+        ],
+        "foot_v": 0.962,
+        "head_v": 0.037,
+        "png_aspect": 0.48,
+        "native_prop_side": "NONE"
+      }
     },
     {
       "id": "duo_back_to_back_cool",
@@ -4611,7 +5183,18 @@
             0.78
           ]
         }
-      ]
+      ],
+      "interaction_spec": {
+        "type": "NONE",
+        "contact_uv": [
+          0.5,
+          0.962
+        ],
+        "foot_v": 0.962,
+        "head_v": 0.037,
+        "png_aspect": 0.48,
+        "native_prop_side": "NONE"
+      }
     },
     {
       "id": "duo_bench_sit_chat",
@@ -4756,7 +5339,18 @@
             0.87
           ]
         }
-      ]
+      ],
+      "interaction_spec": {
+        "type": "SEAT_SIT",
+        "contact_uv": [
+          0.5,
+          0.58
+        ],
+        "foot_v": 0.964,
+        "head_v": 0.035,
+        "png_aspect": 0.731,
+        "native_prop_side": "CENTER"
+      }
     },
     {
       "id": "duo_walking_look_each",
@@ -4901,7 +5495,18 @@
             0.87
           ]
         }
-      ]
+      ],
+      "interaction_spec": {
+        "type": "NONE",
+        "contact_uv": [
+          0.5,
+          0.962
+        ],
+        "foot_v": 0.962,
+        "head_v": 0.037,
+        "png_aspect": 0.48,
+        "native_prop_side": "NONE"
+      }
     },
     {
       "id": "crew_four_v_formation",
@@ -5099,7 +5704,410 @@
             0.86
           ]
         }
-      ]
+      ],
+      "interaction_spec": {
+        "type": "NONE",
+        "contact_uv": [
+          0.5,
+          0.962
+        ],
+        "foot_v": 0.962,
+        "head_v": 0.037,
+        "png_aspect": 0.48,
+        "native_prop_side": "NONE"
+      }
+    },
+    {
+      "id": "her_car_window_portrait",
+      "index": 56,
+      "category": "HER",
+      "shot_scale": "HALF_BODY",
+      "display_name_vi": "Chân dung bên ô tô",
+      "ideal_zoom_range": [
+        1.15,
+        1.75
+      ],
+      "ideal_pitch_range_deg": [
+        -3.0,
+        5.0
+      ],
+      "compatible_scenes": [
+        "vehicle_motorbike_side",
+        "street_walkway",
+        "wall_facade",
+        "open_plaza",
+        "night_city"
+      ],
+      "default_anchor": {
+        "cx": 0.48,
+        "cy": 0.56,
+        "h": 0.66
+      },
+      "skeleton_points": [
+        {
+          "head": [
+            0.47,
+            0.2
+          ],
+          "neck": [
+            0.46,
+            0.3
+          ],
+          "l_shoulder": [
+            0.32,
+            0.36
+          ],
+          "r_shoulder": [
+            0.62,
+            0.35
+          ],
+          "l_elbow": [
+            0.28,
+            0.56
+          ],
+          "r_elbow": [
+            0.84,
+            0.48
+          ],
+          "l_wrist": [
+            0.25,
+            0.78
+          ],
+          "r_wrist": [
+            0.71,
+            0.58
+          ],
+          "l_hip": [
+            0.36,
+            0.68
+          ],
+          "r_hip": [
+            0.56,
+            0.67
+          ],
+          "l_knee": [
+            0.36,
+            0.94
+          ],
+          "r_knee": [
+            0.58,
+            0.94
+          ],
+          "l_ankle": [
+            0.36,
+            0.98
+          ],
+          "r_ankle": [
+            0.58,
+            0.98
+          ]
+        }
+      ],
+      "interaction_spec": {
+        "type": "CAR_WINDOW_LEAN",
+        "contact_uv": [
+          0.8,
+          0.52
+        ],
+        "foot_v": 0.987,
+        "head_v": 0.037,
+        "png_aspect": 0.635,
+        "native_prop_side": "RIGHT"
+      }
+    },
+    {
+      "id": "her_car_hood_casual_lean",
+      "index": 57,
+      "category": "HER",
+      "shot_scale": "FULL_BODY",
+      "display_name_vi": "Tựa hông ô tô",
+      "ideal_zoom_range": [
+        0.8,
+        1.25
+      ],
+      "ideal_pitch_range_deg": [
+        -4.0,
+        5.0
+      ],
+      "compatible_scenes": [
+        "vehicle_motorbike_side",
+        "street_walkway",
+        "wall_facade",
+        "open_plaza",
+        "night_city"
+      ],
+      "default_anchor": {
+        "cx": 0.5,
+        "cy": 0.54,
+        "h": 0.7
+      },
+      "skeleton_points": [
+        {
+          "head": [
+            0.5,
+            0.19
+          ],
+          "neck": [
+            0.5,
+            0.26
+          ],
+          "l_shoulder": [
+            0.42,
+            0.3
+          ],
+          "r_shoulder": [
+            0.58,
+            0.3
+          ],
+          "l_elbow": [
+            0.39,
+            0.41
+          ],
+          "r_elbow": [
+            0.62,
+            0.4
+          ],
+          "l_wrist": [
+            0.42,
+            0.49
+          ],
+          "r_wrist": [
+            0.55,
+            0.33
+          ],
+          "l_hip": [
+            0.44,
+            0.5
+          ],
+          "r_hip": [
+            0.55,
+            0.5
+          ],
+          "l_knee": [
+            0.46,
+            0.7
+          ],
+          "r_knee": [
+            0.57,
+            0.68
+          ],
+          "l_ankle": [
+            0.5,
+            0.88
+          ],
+          "r_ankle": [
+            0.43,
+            0.86
+          ]
+        }
+      ],
+      "interaction_spec": {
+        "type": "CAR_BODY_LEAN",
+        "contact_uv": [
+          0.5,
+          0.5
+        ],
+        "foot_v": 0.962,
+        "head_v": 0.037,
+        "png_aspect": 0.297,
+        "native_prop_side": "CENTER"
+      }
+    },
+    {
+      "id": "her_bicycle_basket_stand",
+      "index": 58,
+      "category": "HER",
+      "shot_scale": "FULL_BODY",
+      "display_name_vi": "Đứng bên xe đạp hoa",
+      "ideal_zoom_range": [
+        0.8,
+        1.25
+      ],
+      "ideal_pitch_range_deg": [
+        -4.0,
+        4.0
+      ],
+      "compatible_scenes": [
+        "vehicle_motorbike_side",
+        "doorway_shopfront",
+        "garden_flowers",
+        "street_walkway",
+        "park_foliage"
+      ],
+      "default_anchor": {
+        "cx": 0.46,
+        "cy": 0.54,
+        "h": 0.7
+      },
+      "skeleton_points": [
+        {
+          "head": [
+            0.48,
+            0.19
+          ],
+          "neck": [
+            0.47,
+            0.26
+          ],
+          "l_shoulder": [
+            0.39,
+            0.3
+          ],
+          "r_shoulder": [
+            0.55,
+            0.3
+          ],
+          "l_elbow": [
+            0.37,
+            0.42
+          ],
+          "r_elbow": [
+            0.62,
+            0.41
+          ],
+          "l_wrist": [
+            0.38,
+            0.53
+          ],
+          "r_wrist": [
+            0.76,
+            0.44
+          ],
+          "l_hip": [
+            0.42,
+            0.49
+          ],
+          "r_hip": [
+            0.53,
+            0.49
+          ],
+          "l_knee": [
+            0.44,
+            0.69
+          ],
+          "r_knee": [
+            0.52,
+            0.7
+          ],
+          "l_ankle": [
+            0.45,
+            0.87
+          ],
+          "r_ankle": [
+            0.56,
+            0.89
+          ]
+        }
+      ],
+      "interaction_spec": {
+        "type": "BICYCLE_HANDLE_TOUCH",
+        "contact_uv": [
+          0.86,
+          0.45
+        ],
+        "foot_v": 0.961,
+        "head_v": 0.037,
+        "png_aspect": 0.426,
+        "native_prop_side": "RIGHT"
+      }
+    },
+    {
+      "id": "her_cafe_chair_table_sit",
+      "index": 59,
+      "category": "HER",
+      "shot_scale": "FULL_BODY",
+      "display_name_vi": "Ngồi ghế bàn cafe",
+      "ideal_zoom_range": [
+        0.85,
+        1.35
+      ],
+      "ideal_pitch_range_deg": [
+        -6.0,
+        3.0
+      ],
+      "compatible_scenes": [
+        "cafe_table",
+        "ledge_bench",
+        "doorway_shopfront",
+        "park_foliage",
+        "street_walkway"
+      ],
+      "default_anchor": {
+        "cx": 0.54,
+        "cy": 0.56,
+        "h": 0.64
+      },
+      "skeleton_points": [
+        {
+          "head": [
+            0.6,
+            0.21
+          ],
+          "neck": [
+            0.61,
+            0.28
+          ],
+          "l_shoulder": [
+            0.52,
+            0.32
+          ],
+          "r_shoulder": [
+            0.71,
+            0.33
+          ],
+          "l_elbow": [
+            0.42,
+            0.43
+          ],
+          "r_elbow": [
+            0.7,
+            0.46
+          ],
+          "l_wrist": [
+            0.26,
+            0.46
+          ],
+          "r_wrist": [
+            0.54,
+            0.5
+          ],
+          "l_hip": [
+            0.56,
+            0.56
+          ],
+          "r_hip": [
+            0.68,
+            0.57
+          ],
+          "l_knee": [
+            0.42,
+            0.55
+          ],
+          "r_knee": [
+            0.47,
+            0.62
+          ],
+          "l_ankle": [
+            0.27,
+            0.76
+          ],
+          "r_ankle": [
+            0.44,
+            0.88
+          ]
+        }
+      ],
+      "interaction_spec": {
+        "type": "CAFE_CHAIR_TABLE_SIT",
+        "contact_uv": [
+          0.64,
+          0.6
+        ],
+        "foot_v": 0.962,
+        "head_v": 0.037,
+        "png_aspect": 0.571,
+        "native_prop_side": "RIGHT"
+      }
     }
   ]
 }

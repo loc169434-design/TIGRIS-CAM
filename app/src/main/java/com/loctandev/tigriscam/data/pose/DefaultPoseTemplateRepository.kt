@@ -6,13 +6,12 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -63,8 +62,7 @@ class DefaultPoseTemplateRepository internal constructor(
         imageDecoder = AndroidPoseImageDecoder
     )
 
-    private val cacheMutex = Mutex()
-    private val outlineCache = HashMap<String, ImageBitmap>()
+    private val outlineCache = ConcurrentHashMap<String, ImageBitmap>()
     private val templateById = LinkedHashMap<String, PoseTemplate>()
 
     private val _templates = MutableStateFlow<List<PoseTemplate>>(emptyList())
@@ -75,17 +73,14 @@ class DefaultPoseTemplateRepository internal constructor(
     }
 
     override suspend fun loadOutline(poseId: String): ImageBitmap = withContext(ioDispatcher) {
-        cacheMutex.withLock {
-            outlineCache[poseId]?.let { return@withLock it }
+        outlineCache[poseId]?.let { return@withContext it }
 
-            val template =
-                templateById[poseId]
-                    ?: throw IllegalArgumentException("Unknown pose template: '$poseId'")
-            val bytes = assetSource.readAssetBytes(template.assetPath)
-            val decoded = imageDecoder.decodeImageBitmap(bytes)
-            outlineCache[poseId] = decoded
-            decoded
-        }
+        val template =
+            templateById[poseId]
+                ?: throw IllegalArgumentException("Unknown pose template: '$poseId'")
+        val bytes = assetSource.readAssetBytes(template.assetPath)
+        val decoded = imageDecoder.decodeImageBitmap(bytes)
+        outlineCache.putIfAbsent(poseId, decoded) ?: decoded
     }
 
     private fun loadTemplatesSync() {

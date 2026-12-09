@@ -74,9 +74,9 @@ def test_taxonomy_v1_matches_spec_and_poses_json() -> None:
     assert taxonomy["shot_scales"]["PORTRAIT_CLOSEUP"]["zoom_range"] == [1.6, 3.0]
 
     poses = taxonomy["poses"]
-    assert len(poses) == 56
+    assert len(poses) == 60
     assert tuple(p["id"] for p in poses) == POSE_CLASSES
-    assert [p["index"] for p in poses] == list(range(56))
+    assert [p["index"] for p in poses] == list(range(60))
 
     for idx, base in enumerate(base_poses):
         assert poses[idx]["id"] == base["id"]

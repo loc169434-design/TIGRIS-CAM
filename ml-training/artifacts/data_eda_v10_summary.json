@@ -1,0 +1,53 @@
+{
+  "version": "v10_metric_depth_and_object_contact",
+  "total_source_images": 8280,
+  "total_samples": 24840,
+  "verified_min_cross_split_dhash_hamming": 9,
+  "split_source_counts": {
+    "train": 6254,
+    "val": 1015,
+    "test": 1011
+  },
+  "split_sample_counts": {
+    "train": 18762,
+    "val": 3045,
+    "test": 3033
+  },
+  "real_human_gt_sample_counts": {
+    "train": 9267,
+    "val": 1461,
+    "test": 1482
+  },
+  "distance_bucket_counts": {
+    "MID": 9350,
+    "NEAR": 7984,
+    "FAR": 7506
+  },
+  "affordance_counts": {
+    "FREE_STANDING": 11673,
+    "VERTICAL_LEAN": 4047,
+    "SIT_PROP": 3552,
+    "FLORAL_GARDEN": 465,
+    "VEHICLE_SIDE": 285,
+    "CLUTTER_RESCUE": 1038,
+    "BOOK_WORKSPACE": 522,
+    "TABLE_INTERACT": 3258
+  },
+  "body_h_quantiles": {
+    "min": 0.16,
+    "p10": 0.2172,
+    "p25": 0.3265,
+    "p50": 0.4876,
+    "p75": 0.6852,
+    "p90": 0.8689,
+    "max": 0.95
+  },
+  "depth_teacher_stats": {
+    "train_standing_human_count": 1488,
+    "val_standing_human_count": 239,
+    "teacher_train_height_mae": 0.1008,
+    "teacher_val_height_mae": 0.1293,
+    "teacher_train_rel_err": 0.2741,
+    "teacher_val_rel_err": 0.3582
+  }
+}

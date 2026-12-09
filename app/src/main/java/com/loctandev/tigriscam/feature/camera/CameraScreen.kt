@@ -95,8 +95,10 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowInfoTracker
+import com.loctandev.tigriscam.BuildConfig
 import com.loctandev.tigriscam.R
 import com.loctandev.tigriscam.ai.AutoShutterMode
 import com.loctandev.tigriscam.camera.CameraFlashMode
@@ -104,6 +106,8 @@ import com.loctandev.tigriscam.camera.CameraZoomPreset
 import com.loctandev.tigriscam.camera.TigrisCameraController
 import com.loctandev.tigriscam.data.pose.PoseCategory
 import com.loctandev.tigriscam.data.pose.PoseTemplate
+import com.loctandev.tigriscam.debug.DebugEmulatorSceneHarness
+import com.loctandev.tigriscam.debug.DebugInjectedScenePreview
 import com.loctandev.tigriscam.gl.GlCameraPreview
 import com.loctandev.tigriscam.ui.component.AiFindSpotButton
 import com.loctandev.tigriscam.ui.component.AiTelemetryDebugSheet
@@ -115,10 +119,12 @@ import com.loctandev.tigriscam.ui.component.CompositionGridOverlay
 import com.loctandev.tigriscam.ui.component.FocusExposureMarker
 import com.loctandev.tigriscam.ui.component.FriendlyToast
 import com.loctandev.tigriscam.ui.component.LevelIndicator
+import com.loctandev.tigriscam.ui.component.LightingCoachPill
 import com.loctandev.tigriscam.ui.component.ModeTabs
 import com.loctandev.tigriscam.ui.component.PitchGuidancePill
 import com.loctandev.tigriscam.ui.component.SceneCameraAngleSight
 import com.loctandev.tigriscam.ui.component.SceneSpotterPill
+import com.loctandev.tigriscam.ui.component.SubjectPlacementCoachPill
 import com.loctandev.tigriscam.ui.component.ThumbnailTile
 import com.loctandev.tigriscam.ui.component.TigerShutterButton
 import com.loctandev.tigriscam.ui.component.TigrisIconButton
@@ -232,8 +238,10 @@ fun CameraScreen(
             }
     }
 
+    val debugInjectedScene by DebugEmulatorSceneHarness.activeScene.collectAsStateWithLifecycle()
+
     ObservePitchRollAngles(
-        enabled = hasCameraPermission,
+        enabled = hasCameraPermission && (!BuildConfig.DEBUG || debugInjectedScene == null),
         onAnglesChanged = { pitch, roll, isAvailable ->
             onIntent(
                 CameraIntent.UpdateSensorAngles(
@@ -295,15 +303,20 @@ private fun CameraWorkspace(
     var wasPoseMatched by remember { mutableStateOf(false) }
     var wasAutoShutterFired by remember { mutableStateOf(false) }
 
+    val debugInjectedScene by DebugEmulatorSceneHarness.activeScene.collectAsStateWithLifecycle()
     val latestOnIntent by rememberUpdatedState(onIntent)
-    DisposableEffect(cameraController) {
-        cameraController.setFrameAnalyzer { bitmap224, timestampMs ->
-            latestOnIntent(
-                CameraIntent.AnalyzeCameraFrame(
-                    bitmap224 = bitmap224,
-                    timestampMs = timestampMs
+    DisposableEffect(cameraController, debugInjectedScene) {
+        if (BuildConfig.DEBUG && debugInjectedScene != null) {
+            cameraController.setFrameAnalyzer(null)
+        } else {
+            cameraController.setFrameAnalyzer { bitmap224, timestampMs ->
+                latestOnIntent(
+                    CameraIntent.AnalyzeCameraFrame(
+                        bitmap224 = bitmap224,
+                        timestampMs = timestampMs
+                    )
                 )
-            )
+            }
         }
         onDispose {
             cameraController.setFrameAnalyzer(null)
@@ -408,47 +421,65 @@ private fun CameraWorkspace(
         }
 
         CameraFoldPosture.FLAT -> {
-            Box(
+            Column(
                 modifier = modifier
                     .fillMaxSize()
                     .background(palette.obsidian)
             ) {
-                GlCameraPreview(
-                    controller = cameraController,
-                    modifier = Modifier.fillMaxSize(),
-                    onTapFocusPoint = { point ->
-                        focusPoint = point
-                        focusInteractionCounter += 1
-                    }
-                )
-
-                Column(modifier = Modifier.fillMaxSize()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
-                    ) {
-                        ViewfinderOverlayLayer(
-                            uiState = uiState,
-                            focusPoint = focusPoint,
-                            showCaptureFlash = showCaptureFlash,
-                            applyTopInsetPadding = true,
-                            onEvChange = { newEv ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                ) {
+                    val activeDebugScene = debugInjectedScene
+                    if (BuildConfig.DEBUG && activeDebugScene != null) {
+                        val effectiveVisualZoom =
+                            if (uiState.maxZoomRatio <= 1.05f &&
+                                uiState.aiTargetZoomRatio != null
+                            ) {
+                                uiState.aiTargetZoomRatio
+                            } else {
+                                uiState.zoomRatio
+                            }
+                        DebugInjectedScenePreview(
+                            scene = activeDebugScene,
+                            zoomRatio = effectiveVisualZoom,
+                            evValue = uiState.evValue,
+                            selectedPackId = uiState.selectedPackId,
+                            onIntent = onIntent,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        GlCameraPreview(
+                            controller = cameraController,
+                            modifier = Modifier.fillMaxSize(),
+                            onTapFocusPoint = { point ->
+                                focusPoint = point
                                 focusInteractionCounter += 1
-                                onIntent(CameraIntent.SetEv(newEv))
-                            },
-                            onIntent = onIntent
+                            }
                         )
                     }
 
-                    CameraBottomPanel(
+                    ViewfinderOverlayLayer(
                         uiState = uiState,
-                        tileSpacing = 8.dp,
-                        isTabletop = false,
-                        onIntent = onIntent,
-                        onShutterClick = onShutterClick
+                        focusPoint = focusPoint,
+                        showCaptureFlash = showCaptureFlash,
+                        applyTopInsetPadding = true,
+                        onEvChange = { newEv ->
+                            focusInteractionCounter += 1
+                            onIntent(CameraIntent.SetEv(newEv))
+                        },
+                        onIntent = onIntent
                     )
                 }
+
+                CameraBottomPanel(
+                    uiState = uiState,
+                    tileSpacing = 8.dp,
+                    isTabletop = false,
+                    onIntent = onIntent,
+                    onShutterClick = onShutterClick
+                )
             }
         }
     }
@@ -473,10 +504,14 @@ private fun BoxScope.ViewfinderOverlayLayer(
         heightFraction = uiState.poseAnchor.h,
         anchorCx = uiState.poseAnchor.cx,
         anchorCy = uiState.poseAnchor.cy,
-        isMatched = uiState.isPoseMatched,
+        isMatched = uiState.isPoseMatched ||
+            uiState.subjectCoach.action ==
+            com.loctandev.tigriscam.ai.SubjectCoachAction.POSE_MATCHED,
         mirrorHorizontally = uiState.isPoseMirrored,
         perspectiveTiltXDeg = uiState.posePerspectiveTiltXDeg,
         perspectiveRollZDeg = uiState.posePerspectiveRollZDeg,
+        subjectCenterX = uiState.subjectCoach.subjectCenterX,
+        subjectCenterY = uiState.subjectCoach.subjectCenterY,
         modifier = Modifier.fillMaxSize()
     )
 
@@ -552,6 +587,18 @@ private fun BoxScope.ViewfinderOverlayLayer(
         }
     }
 
+    if (uiState.toast == null &&
+        uiState.directorOutput?.lightingReport?.coachingBadgeVi != null
+    ) {
+        LightingCoachPill(
+            lighting = uiState.directorOutput.lightingReport,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .let { base -> if (applyTopInsetPadding) base.statusBarsPadding() else base }
+                .padding(top = 100.dp, start = 20.dp, end = 20.dp)
+        )
+    }
+
     FriendlyToast(
         message = uiState.toast?.message,
         iconRes = uiState.toast?.iconRes,
@@ -562,7 +609,14 @@ private fun BoxScope.ViewfinderOverlayLayer(
             .padding(top = 64.dp, start = 24.dp, end = 24.dp)
     )
 
-    if (uiState.toast == null && uiState.sceneSpotterHint != null) {
+    if (uiState.toast == null && uiState.subjectCoach.hasPerson) {
+        SubjectPlacementCoachPill(
+            feedback = uiState.subjectCoach,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 52.dp, start = 18.dp, end = 18.dp)
+        )
+    } else if (uiState.toast == null && uiState.sceneSpotterHint != null) {
         SceneSpotterPill(
             hint = uiState.sceneSpotterHint,
             onClick = { onIntent(CameraIntent.ApplySceneSpotterHint) },
@@ -572,9 +626,16 @@ private fun BoxScope.ViewfinderOverlayLayer(
         )
     }
 
+    val displayedZoomRatio =
+        if (uiState.maxZoomRatio <= 1.05f && uiState.aiTargetZoomRatio != null) {
+            uiState.aiTargetZoomRatio
+        } else {
+            uiState.zoomRatio
+        }
+
     ZoomPresetRow(
         selectedPreset = uiState.zoomPreset,
-        activeZoomRatio = uiState.zoomRatio,
+        activeZoomRatio = displayedZoomRatio,
         minZoomRatio = uiState.minZoomRatio,
         onSelectPreset = { onIntent(CameraIntent.SelectZoomPreset(it)) },
         modifier = Modifier

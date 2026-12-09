@@ -32,7 +32,7 @@ build_training_set = build_mod.build_training_set
 def test_scene_mappings_and_pose_targets() -> None:
     taxonomy = load_taxonomy()
     assert len(taxonomy.scene_classes) == 20
-    assert len(taxonomy.poses) == 56
+    assert len(taxonomy.poses) == 60
 
     assert map_sun397_label_to_scene("coffee shop", luma=0.65) == "cafe_table"
     assert map_sun397_label_to_scene("street", luma=0.65) == "street_walkway"
@@ -51,9 +51,9 @@ def test_scene_mappings_and_pose_targets() -> None:
         for group in taxonomy.subject_groups:
             for scale in taxonomy.shot_scale_names:
                 multi_hot, primary_idx = compute_pose_targets(taxonomy, scene, group, scale, rng)
-                assert len(multi_hot) == 56
+                assert len(multi_hot) == 60
                 assert sum(multi_hot) >= 1.0
-                assert 0 <= primary_idx < 56
+                assert 0 <= primary_idx < 60
                 assert multi_hot[primary_idx] == 1.0
 
 
@@ -257,7 +257,7 @@ def test_vnasia_integration_locks_existing_splits_and_clamps_anchors(tmp_path: P
 
     vnasia_mod = importlib.import_module("data_synth.03_fetch_vn_asia_scenes")
 
-    assert clamp_anchor_target((0.02, 0.99, 0.85)) == (
+    assert clamp_anchor_target((0.02, 0.99, 0.99)) == (
         ANCHOR_CX_BOUNDS[0],
         ANCHOR_CY_BOUNDS[1],
         ANCHOR_H_BOUNDS[1],

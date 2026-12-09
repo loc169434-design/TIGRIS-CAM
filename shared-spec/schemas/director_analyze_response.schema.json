@@ -139,7 +139,11 @@
           "duo_back_to_back_cool",
           "duo_bench_sit_chat",
           "duo_walking_look_each",
-          "crew_four_v_formation"
+          "crew_four_v_formation",
+          "her_car_window_portrait",
+          "her_car_hood_casual_lean",
+          "her_bicycle_basket_stand",
+          "her_cafe_chair_table_sit"
         ]
       }
     },

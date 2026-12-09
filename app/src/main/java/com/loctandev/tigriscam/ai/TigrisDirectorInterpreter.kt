@@ -26,7 +26,10 @@ data class TigrisDirectorRawOutput(
     val filterLogits: FloatArray,
     val cameraReg: FloatArray,
     val inferenceLatencyMs: Float,
-    val anchorHeatmap: FloatArray? = null
+    val anchorHeatmap: FloatArray? = null,
+    val affordanceLogits: FloatArray? = null,
+    val contactXy: FloatArray? = null,
+    val metricRefOut: FloatArray? = null
 )
 
 /**
@@ -69,7 +72,12 @@ class TigrisDirectorInterpreter(
     private val filterOutputBuffer = Array(1) { FloatArray(FILTER_CLASS_COUNT) }
     private val cameraRegOutputBuffer = Array(1) { FloatArray(CAMERA_REG_DIM) }
     private val anchorHeatmapOutputBuffer = Array(1) { FloatArray(ANCHOR_HEATMAP_DIM) }
+    private val affordanceOutputBuffer = Array(1) { FloatArray(AFFORDANCE_CLASS_COUNT) }
+    private val contactXyOutputBuffer = Array(1) { FloatArray(CONTACT_XY_DIM) }
+    private val metricRefOutputBuffer = Array(1) { FloatArray(METRIC_REF_OUT_DIM) }
     private val hasHeatmapOutput: Boolean
+    private val hasAffordanceAndContactOutputs: Boolean
+    private val hasMetricRefOutput: Boolean
     private val outputMap: Map<Int, Any>
 
     @Volatile
@@ -116,24 +124,60 @@ class TigrisDirectorInterpreter(
         hasHeatmapOutput =
             interpreter.outputTensorCount >= 6 &&
             interpreter.getOutputTensor(5).numElements() == ANCHOR_HEATMAP_DIM
+        hasAffordanceAndContactOutputs =
+            hasHeatmapOutput &&
+            interpreter.outputTensorCount >= 8 &&
+            interpreter.getOutputTensor(6).numElements() == AFFORDANCE_CLASS_COUNT &&
+            interpreter.getOutputTensor(7).numElements() == CONTACT_XY_DIM
+        hasMetricRefOutput =
+            hasAffordanceAndContactOutputs &&
+            interpreter.outputTensorCount >= 9 &&
+            interpreter.getOutputTensor(8).numElements() == METRIC_REF_OUT_DIM
         outputMap =
-            if (hasHeatmapOutput) {
-                mapOf(
-                    0 to rawSceneOutputBuffer,
-                    1 to shotScaleOutputBuffer,
-                    2 to rawPoseOutputBuffer,
-                    3 to filterOutputBuffer,
-                    4 to cameraRegOutputBuffer,
-                    5 to anchorHeatmapOutputBuffer
-                )
-            } else {
-                mapOf(
-                    0 to rawSceneOutputBuffer,
-                    1 to shotScaleOutputBuffer,
-                    2 to rawPoseOutputBuffer,
-                    3 to filterOutputBuffer,
-                    4 to cameraRegOutputBuffer
-                )
+            when {
+                hasMetricRefOutput ->
+                    mapOf(
+                        0 to rawSceneOutputBuffer,
+                        1 to shotScaleOutputBuffer,
+                        2 to rawPoseOutputBuffer,
+                        3 to filterOutputBuffer,
+                        4 to cameraRegOutputBuffer,
+                        5 to anchorHeatmapOutputBuffer,
+                        6 to affordanceOutputBuffer,
+                        7 to contactXyOutputBuffer,
+                        8 to metricRefOutputBuffer
+                    )
+
+                hasAffordanceAndContactOutputs ->
+                    mapOf(
+                        0 to rawSceneOutputBuffer,
+                        1 to shotScaleOutputBuffer,
+                        2 to rawPoseOutputBuffer,
+                        3 to filterOutputBuffer,
+                        4 to cameraRegOutputBuffer,
+                        5 to anchorHeatmapOutputBuffer,
+                        6 to affordanceOutputBuffer,
+                        7 to contactXyOutputBuffer
+                    )
+
+                hasHeatmapOutput ->
+                    mapOf(
+                        0 to rawSceneOutputBuffer,
+                        1 to shotScaleOutputBuffer,
+                        2 to rawPoseOutputBuffer,
+                        3 to filterOutputBuffer,
+                        4 to cameraRegOutputBuffer,
+                        5 to anchorHeatmapOutputBuffer
+                    )
+
+                else ->
+                    mapOf(
+                        0 to rawSceneOutputBuffer,
+                        1 to shotScaleOutputBuffer,
+                        2 to rawPoseOutputBuffer,
+                        3 to filterOutputBuffer,
+                        4 to cameraRegOutputBuffer
+                    )
             }
     }
 
@@ -195,7 +239,22 @@ class TigrisDirectorInterpreter(
                 filterLogits = filterOutputBuffer[0],
                 cameraReg = cameraRegOutputBuffer[0],
                 inferenceLatencyMs = latencyMs,
-                anchorHeatmap = if (hasHeatmapOutput) anchorHeatmapOutputBuffer[0] else null
+                anchorHeatmap = if (hasHeatmapOutput) anchorHeatmapOutputBuffer[0] else null,
+                affordanceLogits = if (hasAffordanceAndContactOutputs) {
+                    affordanceOutputBuffer[0]
+                } else {
+                    null
+                },
+                contactXy = if (hasAffordanceAndContactOutputs) {
+                    contactXyOutputBuffer[0]
+                } else {
+                    null
+                },
+                metricRefOut = if (hasMetricRefOutput) {
+                    metricRefOutputBuffer[0]
+                } else {
+                    null
+                }
             )
         }
     }
@@ -228,10 +287,13 @@ class TigrisDirectorInterpreter(
         const val TELEMETRY_DIM = 7
         const val SCENE_CLASS_COUNT = 20
         const val SHOT_SCALE_CLASS_COUNT = 3
-        const val POSE_CLASS_COUNT = 56
+        val POSE_CLASS_COUNT: Int = DirectorTaxonomy.POSE_CLASSES.size
         const val FILTER_CLASS_COUNT = 6
         const val CAMERA_REG_DIM = 6
         const val ANCHOR_HEATMAP_DIM = 49
+        const val AFFORDANCE_CLASS_COUNT = 8
+        const val CONTACT_XY_DIM = 2
+        const val METRIC_REF_OUT_DIM = 20
 
         const val IMAGE_FLOAT_COUNT = INPUT_CHANNELS * INPUT_HEIGHT * INPUT_WIDTH
         const val IMAGE_BUFFER_BYTES = IMAGE_FLOAT_COUNT * Float.SIZE_BYTES
@@ -320,7 +382,8 @@ class TigrisDirectorInterpreter(
 
         /**
          * Builds the `[1, 7]` telemetry vector matching `TigrisDirectorNet`:
-         * `[sin(pitchRad), cos(pitchRad), sin(rollRad), cos(rollRad), log2(zoomRatio), subjectGroupCode / 3.0f, shotScaleHint]`.
+         * `[sin(pitchRad), cos(pitchRad), sin(rollRad), cos(rollRad), log2(zoomRatio),`
+         * `subjectGroupCode / 3.0f, shotScaleHint]`.
          */
         fun buildTelemetryArray(
             pitchDeg: Float,

@@ -19,6 +19,8 @@ from models.tigris_director_net import (
     FILTER_CLASSES,
     HEATMAP_GRID,
     POSE_CLASSES,
+    REF_ANCHOR_CLASSES,
+    REF_GEOM_DIM,
     SCENE_CLASSES,
     SHOT_SCALE_CLASSES,
 )
@@ -254,11 +256,60 @@ class DirectorDataset(Dataset[dict[str, Any]]):
         cy_t = float(record["camera_reg_target"][4])
         heatmap_target = build_gaussian_heatmap_7x7(cx_t, cy_t)
 
-        # Mask out fake synthetic center anchors from empty scenes (`is_inpainted == False` on non-user_local)
-        if "is_inpainted" in record:
-            has_real_anchor = bool(record.get("is_inpainted")) or str(record.get("source_dataset")) == "user_local"
+        # Weight 1.0 for real human GT (`is_real_human_gt` / `is_inpainted` / `user_local`),
+        # 0.65 for v10 depth-teacher calibrated scenes (`body_h_target` present), 0.0 for legacy uncalibrated rows.
+        if record.get("is_real_human_gt") or record.get("is_inpainted") or str(record.get("source_dataset")) == "user_local":
+            anchor_weight = 1.0
+        elif "body_h_target" in record:
+            anchor_weight = 0.65
+        elif "is_inpainted" in record:
+            anchor_weight = 0.0
         else:
-            has_real_anchor = True
+            anchor_weight = 1.0
+
+        affordance_index = int(record.get("affordance_index", -1))
+        has_affordance = 0 <= affordance_index < 8
+        contact_raw = record.get("contact_xy_target")
+        foot_y_fallback = min(0.985, cy_t + 0.5 * float(record["camera_reg_target"][5]))
+        if isinstance(contact_raw, (list, tuple)) and len(contact_raw) == 2:
+            contact_xy_t = torch.tensor([float(contact_raw[0]), float(contact_raw[1])], dtype=torch.float32)
+            contact_mask = anchor_weight if anchor_weight > 0.0 else 0.5
+        else:
+            contact_xy_t = torch.tensor([cx_t, foot_y_fallback], dtype=torch.float32)
+            contact_mask = 0.0
+
+        ref_mh_raw = record.get("ref_anchor_multi_hot")
+        if isinstance(ref_mh_raw, (list, tuple)) and len(ref_mh_raw) == len(REF_ANCHOR_CLASSES):
+            ref_multi_hot_t = torch.tensor([float(v) for v in ref_mh_raw], dtype=torch.float32)
+            has_ref_labels = 1.0
+        else:
+            ref_multi_hot_t = torch.zeros(len(REF_ANCHOR_CLASSES), dtype=torch.float32)
+            has_ref_labels = 0.0
+
+        ref_geom_raw = record.get("metric_ref_target")
+        h_t = float(record["camera_reg_target"][5])
+        h_norm_default = float(np.clip((h_t - 0.15) / 0.80, 0.0, 1.0))
+        if isinstance(ref_geom_raw, (list, tuple)) and len(ref_geom_raw) == REF_GEOM_DIM:
+            # Note: ref_geom_raw[3] in manifest is raw human height in [0.15, 0.95] -> normalize to [0, 1] for sigmoid target!
+            r_h_norm = float(np.clip((float(ref_geom_raw[3]) - 0.15) / 0.80, 0.0, 1.0))
+            metric_ref_geom_t = torch.tensor(
+                [
+                    float(ref_geom_raw[0]),
+                    float(ref_geom_raw[1]),
+                    float(ref_geom_raw[2]),
+                    r_h_norm,
+                    float(ref_geom_raw[4]),
+                    float(ref_geom_raw[5]),
+                ],
+                dtype=torch.float32,
+            )
+            has_metric_ref = float(record.get("has_metric_ref", 0.0))
+        else:
+            metric_ref_geom_t = torch.tensor(
+                [cx_t, foot_y_fallback, 0.0, h_norm_default, 0.55, 0.25],
+                dtype=torch.float32,
+            )
+            has_metric_ref = 0.0
 
         return {
             "sample_id": str(record["sample_id"]),
@@ -271,5 +322,13 @@ class DirectorDataset(Dataset[dict[str, Any]]):
             "filter_index": torch.tensor(int(record["filter_index"]), dtype=torch.long),
             "camera_reg_target": camera_reg_target,
             "anchor_heatmap_target": heatmap_target,
-            "real_anchor_mask": torch.tensor(1.0 if has_real_anchor else 0.0, dtype=torch.float32),
+            "real_anchor_mask": torch.tensor(anchor_weight, dtype=torch.float32),
+            "affordance_index": torch.tensor(affordance_index if has_affordance else 0, dtype=torch.long),
+            "affordance_mask": torch.tensor(1.0 if has_affordance else 0.0, dtype=torch.float32),
+            "contact_xy_target": contact_xy_t,
+            "contact_mask": torch.tensor(contact_mask, dtype=torch.float32),
+            "ref_anchor_multi_hot": ref_multi_hot_t,
+            "has_ref_labels": torch.tensor(has_ref_labels, dtype=torch.float32),
+            "metric_ref_geom_target": metric_ref_geom_t,
+            "has_metric_ref": torch.tensor(has_metric_ref, dtype=torch.float32),
         }

@@ -277,7 +277,7 @@ class OnDeviceDirectorEngine internal constructor(
             }.getOrDefault(PerspectiveGeometry())
 
         val needFaceAndHand = autoShutterStateMachine.mode != AutoShutterMode.OFF
-        val perception = visionAnalyzer?.let { analyzer ->
+        val rawPerception = visionAnalyzer?.let { analyzer ->
             val visionBitmap = bitmapCopier(bitmap224) ?: bitmap224
             try {
                 runCatching {
@@ -299,11 +299,30 @@ class OnDeviceDirectorEngine internal constructor(
                 }
             }
         } ?: MediaPipePerception()
+        val perception = rawPerception.copy(
+            detectedObjects = runCatching {
+                ObjectContactDocker.upgradeMislabeledScooterDetections(
+                    argbPixels = propScratchPixels,
+                    width = bitmap224.width,
+                    height = bitmap224.height,
+                    detectedObjects = rawPerception.detectedObjects
+                )
+            }.getOrDefault(rawPerception.detectedObjects)
+        )
         val subjectGroupCode =
             DirectorTaxonomy.inferSubjectGroupCode(
                 personCount = perception.personCount,
                 preferredGroupCode = preferredSubjectGroupCode
             )
+        val lightingReport =
+            runCatching {
+                SceneLightingAnalyzer.analyzePixels(
+                    argbPixels = propScratchPixels,
+                    width = bitmap224.width,
+                    height = bitmap224.height,
+                    poseLandmarks = perception.poseLandmarks
+                )
+            }.getOrDefault(SceneLightingReport())
         val shotScaleHint = DirectorShotScale.hintFromZoomRatio(zoomRatio)
 
         val rawOutput =
@@ -328,26 +347,75 @@ class OnDeviceDirectorEngine internal constructor(
                 rawFilterLogits = rawOutput.filterLogits,
                 rawCameraReg = rawOutput.cameraReg,
                 timestampMs = timestampMs,
-                rawAnchorHeatmap = rawOutput.anchorHeatmap
+                rawAnchorHeatmap = rawOutput.anchorHeatmap,
+                rawAffordanceLogits = rawOutput.affordanceLogits,
+                rawContactXy = rawOutput.contactXy,
+                rawMetricRefOut = rawOutput.metricRefOut
             )
 
-        val topSceneIdx = smoothed.topSceneIndex
+        val neuralAffordance = smoothed.topAffordanceIndex?.let { idx ->
+            AffordanceKind.entries.getOrNull(idx)
+        }
+        val hasRealPersonInFrame =
+            perception.poseLandmarks.any { it.size >= 29 } ||
+                perception.detectedObjects.any { it.category == "person" && it.score >= 0.45f }
+        val rawFootY = (smoothed.anchor.cy + 0.5f * smoothed.anchor.h).coerceIn(0.58f, 0.985f)
+        val seatFacesLeft =
+            ObjectContactDocker.inferSeatFacesLeft(
+                argbPixels = propScratchPixels,
+                width = bitmap224.width,
+                height = bitmap224.height,
+                detectedObjects = perception.detectedObjects
+            )
+        val metricCalibration =
+            MetricReferenceScaleSolver.calibrate(
+                argbPixels = propScratchPixels,
+                width = bitmap224.width,
+                height = bitmap224.height,
+                detectedObjects = perception.detectedObjects,
+                verticalProp = propDetection,
+                perspectiveGeometry = perspectiveGeometry,
+                neuralBodyH = smoothed.anchor.h,
+                targetFootY = rawFootY,
+                pitchDeg = pitchDeg,
+                zoomRatio = zoomRatio,
+                subjectGroupCode = subjectGroupCode,
+                rawSceneProbabilities = smoothed.sceneProbabilities,
+                metricRefOut20 = smoothed.metricRefOut,
+                hasRealPersonInFrame = hasRealPersonInFrame,
+                neuralAffordanceKind = neuralAffordance
+            )
+
+        val topSceneIdx = metricCalibration.refinedTopSceneIndex
         val topSceneId = DirectorTaxonomy.SCENE_CLASSES[topSceneIdx]
-        val topSceneScore = smoothed.sceneProbabilities[topSceneIdx]
+        val refinedSceneProbs = metricCalibration.refinedSceneProbabilities
+        val topSceneScore = refinedSceneProbs[topSceneIdx]
         val topShotScaleIdx = smoothed.topShotScaleIndex
         val topFilterIdx = smoothed.topFilterIndex
+        val calibratedNeuralAnchor =
+            NormalizedAnchor(
+                cx = smoothed.anchor.cx,
+                cy = (rawFootY - 0.5f * metricCalibration.calibratedBodyH).coerceIn(0.14f, 0.88f),
+                h = metricCalibration.calibratedBodyH
+            )
 
         val spatialSolution =
             SpatialAffordanceSolver.solve(
                 detectedObjects = perception.detectedObjects,
                 verticalProp = propDetection,
-                neuralAnchor = smoothed.anchor,
+                neuralAnchor = calibratedNeuralAnchor,
                 anchorHeatmap49 = smoothed.anchorHeatmap,
                 neuralTopPoseIds = smoothed.topPoseIds,
                 topSceneId = topSceneId,
                 topSceneScore = topSceneScore,
                 subjectGroupCode = subjectGroupCode,
-                zoomRatio = zoomRatio
+                zoomRatio = zoomRatio,
+                poseLandmarks = perception.poseLandmarks,
+                neuralAffordanceKind = neuralAffordance,
+                neuralContactXy = smoothed.contactPointXy,
+                seatFacesLeft = seatFacesLeft,
+                primaryReferenceKind = metricCalibration.primaryRuler?.kind,
+                hasStrongRecedingAlley = perspectiveGeometry.hasStrongPerspective
             )
         val tracked =
             anchorTracker.update(
@@ -392,7 +460,7 @@ class OnDeviceDirectorEngine internal constructor(
                 timestampMs = timestampMs,
                 topSceneId = topSceneId,
                 topSceneScore = topSceneScore,
-                sceneScores = smoothed.sceneProbabilities,
+                sceneScores = refinedSceneProbs,
                 shotScale = DirectorShotScale.fromIndex(topShotScaleIdx),
                 shotScaleScore = smoothed.shotScaleProbabilities[topShotScaleIdx],
                 topPoseIds = resolvedTopPoseIds,
@@ -419,7 +487,17 @@ class OnDeviceDirectorEngine internal constructor(
                 primaryPropLabel = spatialSolution.primaryPropLabel,
                 isWorldLocked = tracked.isWorldLocked,
                 perspectiveGeometry = perspectiveGeometry,
-                isSceneCut = isSceneCut
+                isSceneCut = isSceneCut,
+                lightingReport = lightingReport,
+                neuralAffordanceKind = neuralAffordance,
+                contactPointXy = smoothed.contactPointXy,
+                verticalPropWidthFrac = propDetection.propWidthFraction,
+                neuralBodyH = metricCalibration.calibratedBodyH,
+                estimatedDistanceMeters = metricCalibration.estimatedDistanceMeters,
+                primaryReferenceKind = metricCalibration.primaryRuler?.kind,
+                distanceBadgeVi = metricCalibration.distanceBadgeVi,
+                hasForegroundDoorwayPortal = propDetection.hasForegroundDoorwayPortal,
+                seatFacesLeft = seatFacesLeft
             )
     }
 
