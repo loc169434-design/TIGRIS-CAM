@@ -1,0 +1,332 @@
+{
+  "version": "v15_depth_mirror_20scenes_80poses_16rulers",
+  "num_scenes": 20,
+  "num_poses": 80,
+  "num_ref_rulers": 16,
+  "zero_group_leakage_verified": true,
+  "quality_audit": {
+    "train": {
+      "rows": 25437,
+      "null_or_nan": 0,
+      "invalid_bounds": 0
+    },
+    "val": {
+      "rows": 3045,
+      "null_or_nan": 0,
+      "invalid_bounds": 0
+    },
+    "test": {
+      "rows": 3033,
+      "null_or_nan": 0,
+      "invalid_bounds": 0
+    }
+  },
+  "counts": {
+    "train_base": 18762,
+    "train_synthesized_multistyle_optically_cropped": 6675,
+    "train_total": 25437,
+    "val_total": 3045,
+    "test_total": 3033,
+    "test_real_human_gt_untouched": 1482,
+    "train_with_metric_ref": 18656,
+    "test_with_metric_ref": 2037
+  },
+  "scene_distribution": {
+    "train": {
+      "cafe_table": 1766,
+      "stairs_steps": 950,
+      "ledge_bench": 1229,
+      "railing_balcony": 1090,
+      "street_walkway": 1039,
+      "wall_facade": 984,
+      "park_foliage": 1415,
+      "waterfront_beach": 1755,
+      "indoor_window": 1376,
+      "corridor_arch": 1035,
+      "night_city": 1248,
+      "open_plaza": 2063,
+      "tree_pole_pillar": 950,
+      "doorway_shopfront": 1051,
+      "vehicle_motorbike_side": 1450,
+      "crosswalk_intersection": 950,
+      "garden_flowers": 1158,
+      "rooftop_skyline": 1139,
+      "mirror_elevator_indoor": 1742,
+      "bookstore_workspace": 1047
+    },
+    "val": {
+      "cafe_table": 261,
+      "stairs_steps": 135,
+      "ledge_bench": 193,
+      "railing_balcony": 145,
+      "street_walkway": 160,
+      "wall_facade": 176,
+      "park_foliage": 220,
+      "waterfront_beach": 225,
+      "indoor_window": 195,
+      "corridor_arch": 142,
+      "night_city": 241,
+      "open_plaza": 303,
+      "tree_pole_pillar": 66,
+      "doorway_shopfront": 45,
+      "vehicle_motorbike_side": 149,
+      "crosswalk_intersection": 81,
+      "garden_flowers": 199,
+      "rooftop_skyline": 20,
+      "mirror_elevator_indoor": 32,
+      "bookstore_workspace": 57
+    },
+    "test": {
+      "cafe_table": 217,
+      "stairs_steps": 167,
+      "ledge_bench": 176,
+      "railing_balcony": 157,
+      "street_walkway": 155,
+      "wall_facade": 123,
+      "park_foliage": 191,
+      "waterfront_beach": 257,
+      "indoor_window": 215,
+      "corridor_arch": 190,
+      "night_city": 222,
+      "open_plaza": 319,
+      "tree_pole_pillar": 115,
+      "doorway_shopfront": 36,
+      "vehicle_motorbike_side": 146,
+      "crosswalk_intersection": 71,
+      "garden_flowers": 154,
+      "rooftop_skyline": 28,
+      "mirror_elevator_indoor": 23,
+      "bookstore_workspace": 71
+    }
+  },
+  "ref_ruler_distribution": {
+    "train": {
+      "concrete_utility_pole": 1733,
+      "street_lamp_post": 952,
+      "doorway_entrance": 2690,
+      "ground_window_shutter": 3048,
+      "stair_riser_flight": 952,
+      "balcony_railing_ledge": 3540,
+      "low_wall_curb_bench": 1324,
+      "scooter_motorbike": 1099,
+      "bicycle_frame": 469,
+      "car_vehicle": 1295,
+      "standard_chair_bench": 6667,
+      "low_sidewalk_stool": 1355,
+      "cafe_work_table": 4029,
+      "crosswalk_stripe_band": 985,
+      "full_length_mirror": 1742,
+      "potted_plant_planter": 2920
+    },
+    "test": {
+      "concrete_utility_pole": 181,
+      "street_lamp_post": 125,
+      "doorway_entrance": 249,
+      "ground_window_shutter": 322,
+      "stair_riser_flight": 167,
+      "balcony_railing_ledge": 351,
+      "low_wall_curb_bench": 190,
+      "scooter_motorbike": 96,
+      "bicycle_frame": 57,
+      "car_vehicle": 153,
+      "standard_chair_bench": 738,
+      "low_sidewalk_stool": 132,
+      "cafe_work_table": 399,
+      "crosswalk_stripe_band": 76,
+      "full_length_mirror": 23,
+      "potted_plant_planter": 326
+    }
+  },
+  "subject_group_distribution_train": {
+    "HER": 9152,
+    "CREW": 2744,
+    "HIM": 8055,
+    "DUO": 5486
+  },
+  "pose_coverage_train": {
+    "min_pose": [
+      "duo_portrait_cheek",
+      750
+    ],
+    "max_pose": [
+      "him_hands_pocket",
+      2939
+    ],
+    "bottom_10": [
+      [
+        "duo_portrait_cheek",
+        750
+      ],
+      [
+        "her_window_daydream",
+        750
+      ],
+      [
+        "him_arms_crossed_wall",
+        750
+      ],
+      [
+        "her_flower_smell_closeup",
+        750
+      ],
+      [
+        "her_rooftop_breeze_arms",
+        750
+      ],
+      [
+        "her_mirror_phone_ootd",
+        750
+      ],
+      [
+        "him_mirror_casual_fit",
+        750
+      ],
+      [
+        "duo_sidewalk_stool_chat",
+        750
+      ],
+      [
+        "her_beach_hat_breeze",
+        751
+      ],
+      [
+        "her_car_window_portrait",
+        755
+      ]
+    ],
+    "new_8_v15_poses": {
+      "her_mirror_standing_ootd": 1280,
+      "him_mirror_standing_ootd": 1243,
+      "duo_mirror_standing_ootd": 779,
+      "her_scooter_side_stand_far": 1476,
+      "him_scooter_lean_casual": 1377,
+      "her_courtyard_plant_stand": 2198,
+      "duo_sidewalk_stool_chat": 750,
+      "crew_cafe_patio_gather": 1915
+    }
+  },
+  "pose_coverage_val": {
+    "min_pose": [
+      "her_mirror_phone_ootd",
+      33
+    ],
+    "max_pose": [
+      "him_hands_pocket",
+      352
+    ],
+    "bottom_10": [
+      [
+        "her_mirror_phone_ootd",
+        33
+      ],
+      [
+        "duo_mirror_ootd_selfie",
+        57
+      ],
+      [
+        "her_rooftop_breeze_arms",
+        65
+      ],
+      [
+        "duo_mirror_standing_ootd",
+        65
+      ],
+      [
+        "crew_table_toast",
+        71
+      ],
+      [
+        "her_window_daydream",
+        72
+      ],
+      [
+        "her_cafe_hold_cup",
+        73
+      ],
+      [
+        "her_beach_hat_breeze",
+        79
+      ],
+      [
+        "duo_back_to_back_cool",
+        81
+      ],
+      [
+        "duo_sidewalk_stool_chat",
+        81
+      ]
+    ],
+    "new_8_v15_poses": {
+      "her_mirror_standing_ootd": 131,
+      "him_mirror_standing_ootd": 127,
+      "duo_mirror_standing_ootd": 65,
+      "her_scooter_side_stand_far": 149,
+      "him_scooter_lean_casual": 195,
+      "her_courtyard_plant_stand": 340,
+      "duo_sidewalk_stool_chat": 81,
+      "crew_cafe_patio_gather": 143
+    }
+  },
+  "pose_coverage_test": {
+    "min_pose": [
+      "her_mirror_phone_ootd",
+      45
+    ],
+    "max_pose": [
+      "her_courtyard_plant_stand",
+      379
+    ],
+    "bottom_10": [
+      [
+        "her_mirror_phone_ootd",
+        45
+      ],
+      [
+        "her_rooftop_breeze_arms",
+        56
+      ],
+      [
+        "duo_mirror_ootd_selfie",
+        62
+      ],
+      [
+        "duo_mirror_standing_ootd",
+        64
+      ],
+      [
+        "her_window_daydream",
+        68
+      ],
+      [
+        "her_balcony_lean",
+        69
+      ],
+      [
+        "her_cafe_hold_cup",
+        70
+      ],
+      [
+        "her_cafe_chin_rest",
+        75
+      ],
+      [
+        "him_arms_crossed_wall",
+        79
+      ],
+      [
+        "duo_back_to_back_cool",
+        79
+      ]
+    ],
+    "new_8_v15_poses": {
+      "her_mirror_standing_ootd": 138,
+      "him_mirror_standing_ootd": 119,
+      "duo_mirror_standing_ootd": 64,
+      "her_scooter_side_stand_far": 147,
+      "him_scooter_lean_casual": 132,
+      "her_courtyard_plant_stand": 379,
+      "duo_sidewalk_stool_chat": 80,
+      "crew_cafe_patio_gather": 143
+    }
+  }
+}

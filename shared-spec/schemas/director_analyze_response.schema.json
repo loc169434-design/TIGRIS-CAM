@@ -143,7 +143,27 @@
           "her_car_window_portrait",
           "her_car_hood_casual_lean",
           "her_bicycle_basket_stand",
-          "her_cafe_chair_table_sit"
+          "her_cafe_chair_table_sit",
+          "him_car_hood_casual_lean",
+          "him_car_window_portrait",
+          "him_cafe_chair_table_sit",
+          "him_sidewalk_stool_coffee",
+          "her_sidewalk_stool_coffee",
+          "her_railing_sea_breeze",
+          "her_stairs_walk_up_back",
+          "her_tree_trunk_peek",
+          "duo_car_side_lean",
+          "duo_cafe_table_chat",
+          "duo_mirror_ootd_selfie",
+          "crew_stairs_sit_tier",
+          "her_mirror_standing_ootd",
+          "him_mirror_standing_ootd",
+          "duo_mirror_standing_ootd",
+          "her_scooter_side_stand_far",
+          "him_scooter_lean_casual",
+          "her_courtyard_plant_stand",
+          "duo_sidewalk_stool_chat",
+          "crew_cafe_patio_gather"
         ]
       }
     },

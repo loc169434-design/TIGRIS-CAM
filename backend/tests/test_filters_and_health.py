@@ -28,7 +28,7 @@ def test_health_endpoint_reports_taxonomy_and_vault_counts() -> None:
     body = resp.json()
     assert body["status"] == "ok"
     assert body["version"] == "1.0.0"
-    assert body["taxonomy"] == {"scenes": 20, "poses": 60, "filters": 6}
+    assert body["taxonomy"] == {"scenes": 20, "poses": 80, "filters": 6}
     assert body["vault_pack_count"] == 6
     assert body["vlm_mode"] == "on_device_fallback"
     assert "cache" in body

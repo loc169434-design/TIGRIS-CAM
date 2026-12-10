@@ -97,6 +97,26 @@ POSE_CLASSES: tuple[str, ...] = (
     "her_car_hood_casual_lean",
     "her_bicycle_basket_stand",
     "her_cafe_chair_table_sit",
+    "him_car_hood_casual_lean",
+    "him_car_window_portrait",
+    "him_cafe_chair_table_sit",
+    "him_sidewalk_stool_coffee",
+    "her_sidewalk_stool_coffee",
+    "her_railing_sea_breeze",
+    "her_stairs_walk_up_back",
+    "her_tree_trunk_peek",
+    "duo_car_side_lean",
+    "duo_cafe_table_chat",
+    "duo_mirror_ootd_selfie",
+    "crew_stairs_sit_tier",
+    "her_mirror_standing_ootd",
+    "him_mirror_standing_ootd",
+    "duo_mirror_standing_ootd",
+    "her_scooter_side_stand_far",
+    "him_scooter_lean_casual",
+    "her_courtyard_plant_stand",
+    "duo_sidewalk_stool_chat",
+    "crew_cafe_patio_gather",
 )
 
 FILTER_CLASSES: tuple[str, ...] = (
@@ -134,6 +154,8 @@ REF_ANCHOR_CLASSES: tuple[str, ...] = (
     "low_sidewalk_stool",
     "cafe_work_table",
     "crosswalk_stripe_band",
+    "full_length_mirror",
+    "potted_plant_planter",
 )
 
 HEATMAP_GRID = 7
@@ -180,7 +202,7 @@ class TigrisDirectorNet(nn.Module):
     Outputs (`dict` / `OUTPUT_NAMES`):
         0. `scene_logits`: `[B, 20]` (global + FPN ROI + 14-class reference-object evidence)
         1. `shot_scale_logits`: `[B, 3]`
-        2. `pose_logits`: `[B, 60]`
+        2. `pose_logits`: `[B, 72]`
         3. `filter_logits`: `[B, 6]`
         4. `camera_reg`: `[B, 6]` -> `(delta_pitch_deg, delta_roll_deg, delta_zoom_log2, cx, cy, h)`
         5. `anchor_heatmap`: `[B, 49]` (`7x7` spatial placement grid)
@@ -198,9 +220,9 @@ class TigrisDirectorNet(nn.Module):
         telemetry_hidden_dim: int = 64,
         fusion_dim: int = 256,
         fpn_dim: int = 128,
-        telemetry_dropout: float = 0.05,
-        shot_scale_hint_dropout: float = 0.50,
-        head_dropout: float = 0.15,
+        telemetry_dropout: float = 0.03,
+        shot_scale_hint_dropout: float = 0.18,
+        head_dropout: float = 0.14,
     ) -> None:
         super().__init__()
         self.backbone_name = backbone_name
@@ -299,6 +321,15 @@ class TigrisDirectorNet(nn.Module):
             nn.SiLU(),
             nn.Linear(128, len(POSE_CLASSES)),
         )
+        pose_ref_in_dim = fpn_dim + REF_CLASS_DIM + len(SCENE_CLASSES) + telemetry_dim
+        self.pose_fpn_ref_head = nn.Sequential(
+            nn.Linear(pose_ref_in_dim, 128),
+            nn.SiLU(),
+            nn.Dropout(p=0.10),
+            nn.Linear(128, len(POSE_CLASSES)),
+        )
+        nn.init.zeros_(self.pose_fpn_ref_head[3].weight)
+        nn.init.zeros_(self.pose_fpn_ref_head[3].bias)
         self.filter_head = nn.Linear(head_in_dim, len(FILTER_CLASSES))
         self.camera_reg_head = nn.Sequential(
             nn.Linear(head_in_dim, 128),
@@ -480,10 +511,16 @@ class TigrisDirectorNet(nn.Module):
         fpn_hm = self.fpn_heatmap_conv(fpn_7x7).reshape(bsz, ANCHOR_HEATMAP_DIM)
         anchor_heatmap = self.anchor_heatmap_head(spatial_head_in) + fpn_hm
 
-        # Reference-evidence conditioned Scene Head
+        # Reference-evidence conditioned Scene & Pose Heads
         scene_logits = self.scene_head(head_in) + self.scene_fpn_ref_head(
             torch.cat((ref_roi_feat, foot_roi_feat, ref_class_probs), dim=1)
         )
+        scene_probs = torch.softmax(scene_logits, dim=-1)
+        pose_ref_in = torch.cat(
+            (ref_roi_feat, ref_class_probs, scene_probs, pose_telemetry),
+            dim=1,
+        )
+        pose_logits = self.pose_head(pose_head_in) + self.pose_fpn_ref_head(pose_ref_in)
 
         affordance_in = torch.cat((spatial_head_in, ref_roi_feat), dim=1)
         contact_xy = 0.05 + 0.93 * torch.sigmoid(self.contact_head(affordance_in))
@@ -491,7 +528,7 @@ class TigrisDirectorNet(nn.Module):
         return {
             "scene_logits": scene_logits,
             "shot_scale_logits": self.shot_scale_head(pose_head_in),
-            "pose_logits": self.pose_head(pose_head_in),
+            "pose_logits": pose_logits,
             "filter_logits": self.filter_head(head_in),
             "camera_reg": camera_reg,
             "anchor_heatmap": anchor_heatmap,

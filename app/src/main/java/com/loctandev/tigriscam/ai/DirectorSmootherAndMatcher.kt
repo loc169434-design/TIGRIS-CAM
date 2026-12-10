@@ -51,7 +51,7 @@ class DirectorTemporalSmoother(
     private val emaHeatmap = FloatArray(HEATMAP_SIZE)
     private val emaAffordance = FloatArray(AFFORDANCE_SIZE)
     private val emaContactXy = FloatArray(CONTACT_XY_SIZE)
-    private val emaMetricRef = FloatArray(METRIC_REF_SIZE)
+    private var emaMetricRef = FloatArray(METRIC_REF_SIZE)
 
     private var lockedTop3Indices: List<Int> = emptyList()
     private var pendingSwitchStartMs: Long? = null
@@ -150,7 +150,14 @@ class DirectorTemporalSmoother(
                 null
             }
         val smoothedMetricRef =
-            if (rawMetricRefOut != null && rawMetricRefOut.size == METRIC_REF_SIZE) {
+            if (rawMetricRefOut != null &&
+                rawMetricRefOut.size in
+                MetricReferenceScaleSolver.LEGACY_METRIC_REF_OUT_DIM..METRIC_REF_SIZE
+            ) {
+                if (emaMetricRef.size != rawMetricRefOut.size) {
+                    emaMetricRef = FloatArray(rawMetricRefOut.size)
+                    isMetricRefInitialized = false
+                }
                 applyEma(rawMetricRefOut, emaMetricRef, isMetricRefInitialized, effectiveAlpha)
                 isMetricRefInitialized = true
                 emaMetricRef.copyOf()
@@ -262,7 +269,7 @@ class DirectorTemporalSmoother(
         private const val HEATMAP_SIZE = 49
         private const val AFFORDANCE_SIZE = 8
         private const val CONTACT_XY_SIZE = 2
-        private const val METRIC_REF_SIZE = 20
+        private const val METRIC_REF_SIZE = MetricReferenceScaleSolver.METRIC_REF_OUT_DIM
 
         fun softmax(logits: FloatArray): List<Float> {
             if (logits.isEmpty()) return emptyList()

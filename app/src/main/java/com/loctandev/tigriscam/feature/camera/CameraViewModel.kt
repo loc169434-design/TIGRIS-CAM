@@ -539,6 +539,8 @@ class CameraViewModel(
                     )
                 }
 
+                ensurePriorityPosesLoaded(output.topPoseIds)
+
                 if (shouldAutoCapture) {
                     capturePhoto()
                 }
@@ -1168,6 +1170,29 @@ class CameraViewModel(
                         state.copy(
                             filterThumbnails = state.filterThumbnails + (pack.id to thumbnail)
                         )
+                    }
+                }
+            }
+        }
+    }
+
+    private fun ensurePriorityPosesLoaded(poseIds: List<String>) {
+        val missing = poseIds.filter { it !in _uiState.value.poseThumbnails }
+        if (missing.isEmpty()) return
+        viewModelScope.launch {
+            for (poseId in missing) {
+                val outline =
+                    runCatching { poseTemplateRepository.loadOutline(poseId) }.getOrNull()
+                        ?: continue
+                _uiState.update { state ->
+                    val updatedThumbnails = state.poseThumbnails + (poseId to outline)
+                    if (state.selectedPoseId == poseId) {
+                        state.copy(
+                            poseThumbnails = updatedThumbnails,
+                            selectedPoseOutline = outline
+                        )
+                    } else {
+                        state.copy(poseThumbnails = updatedThumbnails)
                     }
                 }
             }

@@ -97,7 +97,29 @@ private val EXACT_VIETNAMESE_OVERRIDES = mapOf(
     "Nam ngồi xổm cool" to "Ngồi street",
     "Chụp gương OOTD" to "Gương OOTD",
     "Nam chụp gương" to "Nam soi gương",
-    "Nhóm đội hình V" to "Nhóm chữ V"
+    "Nhóm đội hình V" to "Nhóm chữ V",
+    "Tựa hông ô tô" to "Tựa ô tô",
+    "Đứng bên xe đạp hoa" to "Bên xe đạp",
+    "Nam tựa ô tô" to "Nam tựa xe",
+    "Nam bên kính xe" to "Bên kính xe",
+    "Nam ngồi bàn cafe" to "Nam bàn cafe",
+    "Nam ghế cóc cafe" to "Nam ghế cóc",
+    "Nữ ghế cóc cafe" to "Ghế cóc cafe",
+    "Tựa lan can biển" to "Lan can biển",
+    "Bước bậc ngoái lại" to "Bước lên bậc",
+    "Nép gốc cây nắng" to "Nép gốc cây",
+    "Đôi tựa bên ô tô" to "Đôi bên ô tô",
+    "Đôi trò chuyện cafe" to "Đôi bàn cafe",
+    "Đôi chụp gương OOTD" to "Đôi gương",
+    "Nhóm ngồi bậc thang" to "Nhóm bậc cao",
+    "Đứng trước gương" to "Trước gương",
+    "Nam đứng trước gương" to "Nam gương",
+    "Đôi đứng trước gương" to "Đôi gương xa",
+    "Đứng cạnh xe máy" to "Đứng bên xe",
+    "Nam đứng bên xe" to "Nam bên xe",
+    "Dáng đứng sân vườn" to "Sân vườn",
+    "Đôi ngồi ghế cóc" to "Đôi ghế cóc",
+    "Nhóm sân vườn cafe" to "Sân cafe"
 )
 
 /**

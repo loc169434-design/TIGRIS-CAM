@@ -49,8 +49,10 @@ from models.tigris_director_net import (
     DEFAULT_BACKBONE,
     FILTER_CLASSES,
     HEATMAP_GRID,
+    METRIC_REF_OUT_DIM,
     OUTPUT_NAMES,
     POSE_CLASSES,
+    REF_ANCHOR_CLASSES,
     SCENE_CLASSES,
     SHOT_SCALE_CLASSES,
     ExportWrapper,
@@ -634,6 +636,19 @@ def export_release_bundle(
                 "dtype": "float32",
                 "fields": ["contact_x", "contact_y"],
             },
+            "metric_ref_out": {
+                "shape": [1, METRIC_REF_OUT_DIM],
+                "dtype": "float32",
+                "fields": [
+                    "ref_class_logits_0..15",
+                    "ref_cx",
+                    "ref_foot_y",
+                    "ref_obs_size",
+                    "ref_implied_h_norm",
+                    "horizon_norm",
+                    "distance_m_norm",
+                ],
+            },
         },
         "classes": {
             "scene_classes": list(SCENE_CLASSES),
@@ -641,6 +656,7 @@ def export_release_bundle(
             "pose_classes": list(POSE_CLASSES),
             "filter_classes": list(FILTER_CLASSES),
             "affordance_classes": list(AFFORDANCE_CLASSES),
+            "ref_anchor_classes": list(REF_ANCHOR_CLASSES),
         },
         "artifacts": {
             "tflite_fp16": {

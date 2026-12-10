@@ -74,7 +74,8 @@ class TigrisDirectorInterpreter(
     private val anchorHeatmapOutputBuffer = Array(1) { FloatArray(ANCHOR_HEATMAP_DIM) }
     private val affordanceOutputBuffer = Array(1) { FloatArray(AFFORDANCE_CLASS_COUNT) }
     private val contactXyOutputBuffer = Array(1) { FloatArray(CONTACT_XY_DIM) }
-    private val metricRefOutputBuffer = Array(1) { FloatArray(METRIC_REF_OUT_DIM) }
+    private val rawMetricRefOutputBuffer: Array<FloatArray>
+    private val modelMetricRefDim: Int
     private val hasHeatmapOutput: Boolean
     private val hasAffordanceAndContactOutputs: Boolean
     private val hasMetricRefOutput: Boolean
@@ -132,7 +133,14 @@ class TigrisDirectorInterpreter(
         hasMetricRefOutput =
             hasAffordanceAndContactOutputs &&
             interpreter.outputTensorCount >= 9 &&
-            interpreter.getOutputTensor(8).numElements() == METRIC_REF_OUT_DIM
+            interpreter.getOutputTensor(8).numElements() in
+            MetricReferenceScaleSolver.LEGACY_METRIC_REF_OUT_DIM..METRIC_REF_OUT_DIM
+        modelMetricRefDim = if (hasMetricRefOutput) {
+            interpreter.getOutputTensor(8).numElements()
+        } else {
+            METRIC_REF_OUT_DIM
+        }
+        rawMetricRefOutputBuffer = Array(1) { FloatArray(modelMetricRefDim) }
         outputMap =
             when {
                 hasMetricRefOutput ->
@@ -145,7 +153,7 @@ class TigrisDirectorInterpreter(
                         5 to anchorHeatmapOutputBuffer,
                         6 to affordanceOutputBuffer,
                         7 to contactXyOutputBuffer,
-                        8 to metricRefOutputBuffer
+                        8 to rawMetricRefOutputBuffer
                     )
 
                 hasAffordanceAndContactOutputs ->
@@ -251,7 +259,7 @@ class TigrisDirectorInterpreter(
                     null
                 },
                 metricRefOut = if (hasMetricRefOutput) {
-                    metricRefOutputBuffer[0]
+                    rawMetricRefOutputBuffer[0]
                 } else {
                     null
                 }
@@ -293,7 +301,7 @@ class TigrisDirectorInterpreter(
         const val ANCHOR_HEATMAP_DIM = 49
         const val AFFORDANCE_CLASS_COUNT = 8
         const val CONTACT_XY_DIM = 2
-        const val METRIC_REF_OUT_DIM = 20
+        const val METRIC_REF_OUT_DIM = MetricReferenceScaleSolver.METRIC_REF_OUT_DIM
 
         const val IMAGE_FLOAT_COUNT = INPUT_CHANNELS * INPUT_HEIGHT * INPUT_WIDTH
         const val IMAGE_BUFFER_BYTES = IMAGE_FLOAT_COUNT * Float.SIZE_BYTES

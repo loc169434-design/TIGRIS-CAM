@@ -23,7 +23,9 @@ from common.paths import (
 from common.timing import ElapsedLogger, ensure_ssl_certs
 from models.tigris_director_net import (
     DEFAULT_BACKBONE,
+    POSE_CLASSES,
     REF_CLASS_DIM,
+    SCENE_CLASSES,
     TigrisDirectorNet,
 )
 from train.dataset import (
@@ -41,9 +43,9 @@ DEVICE_CHOICES: tuple[str, ...] = ("auto", "cuda", "mps", "cpu")
 
 @dataclass(frozen=True)
 class LossWeights:
-    """Multi-task loss coefficients for TigrisDirectorNet v11."""
+    """Multi-task loss coefficients for TigrisDirectorNet v15."""
 
-    scene: float = 2.20
+    scene: float = 2.45
     shot_scale: float = 1.15
     pose: float = 4.20
     filter: float = 0.55
@@ -51,7 +53,7 @@ class LossWeights:
     heatmap: float = 3.00
     affordance: float = 1.20
     contact: float = 2.30
-    metric_ref: float = 2.50
+    metric_ref: float = 3.40
 
 
 @dataclass(frozen=True)
@@ -171,7 +173,9 @@ def build_sample_weights(
     for rec in train_records:
         base_w = weight_by_ds.get(str(rec.get("source_dataset", "")), 1.0)
         if rec.get("is_inpainted") and str(rec.get("source_dataset", "")) != "user_local":
-            base_w *= 1.6
+            base_w *= 1.15
+        if "_v15_" in str(rec.get("sample_id", "")):
+            base_w *= 0.62
         weights_out.append(base_w)
     return weights_out
 
@@ -206,17 +210,71 @@ def _load_training_splits(
     return train_records, val_records
 
 
+def compute_scene_class_weights(train_records: Sequence[dict[str, Any]]) -> np.ndarray:
+    """Compute smoothed inverse-sqrt 20-scene weights strictly from `train_records` (`[0.70, 1.85]`)."""
+    counts = np.zeros(len(SCENE_CLASSES), dtype=np.float32)
+    for rec in train_records:
+        idx = int(rec.get("scene_index", 0))
+        if 0 <= idx < len(SCENE_CLASSES):
+            counts[idx] += 1.0
+    nonzero = counts[counts > 0]
+    if len(nonzero) == 0:
+        return np.ones(len(SCENE_CLASSES), dtype=np.float32)
+    median_cnt = float(np.median(nonzero))
+    weights = np.ones(len(SCENE_CLASSES), dtype=np.float32)
+    for i in range(len(SCENE_CLASSES)):
+        if counts[i] > 0:
+            weights[i] = float(np.clip(np.sqrt(median_cnt / counts[i]), 0.70, 1.85))
+    weights /= max(1e-6, float(np.mean(weights)))
+    return weights.astype(np.float32)
+
+
+def compute_pose_pos_weights(train_records: Sequence[dict[str, Any]]) -> np.ndarray:
+    """Compute clamped inverse-sqrt multi-label `pos_weight` (`[1.0, 4.5]`) strictly from `train_records`."""
+    n = max(1, len(train_records))
+    pos_counts = np.zeros(len(POSE_CLASSES), dtype=np.float32)
+    for rec in train_records:
+        mh = rec.get("pose_multi_hot")
+        if mh is not None and len(mh) == len(POSE_CLASSES):
+            pos_counts += np.asarray(mh, dtype=np.float32)
+    neg_counts = np.maximum(1.0, float(n) - pos_counts)
+    safe_pos = np.maximum(1.0, pos_counts)
+    raw_ratio = np.sqrt(neg_counts / safe_pos)
+    return np.clip(raw_ratio, 1.0, 1.95).astype(np.float32)
+
+
+def compute_ref_pos_weights(train_records: Sequence[dict[str, Any]]) -> np.ndarray:
+    """Compute mild inverse-sqrt 16-ruler `pos_weight` (`[1.0, 1.85]`) strictly from `train_records`."""
+    labeled_n = 0
+    pos_counts = np.zeros(REF_CLASS_DIM, dtype=np.float32)
+    for rec in train_records:
+        rmh = rec.get("ref_anchor_multi_hot")
+        if rmh is not None and len(rmh) == REF_CLASS_DIM:
+            labeled_n += 1
+            pos_counts += np.asarray(rmh, dtype=np.float32)
+    if labeled_n == 0:
+        return np.full(REF_CLASS_DIM, 1.5, dtype=np.float32)
+    neg_counts = np.maximum(1.0, float(labeled_n) - pos_counts)
+    safe_pos = np.maximum(1.0, pos_counts)
+    raw_ratio = np.sqrt(neg_counts / safe_pos)
+    return np.clip(raw_ratio, 1.0, 1.85).astype(np.float32)
+
+
 def compute_multitask_loss(
     outputs: dict[str, torch.Tensor],
     batch: dict[str, torch.Tensor],
     reg_scales: torch.Tensor,
     weights: LossWeights = LossWeights(),
+    scene_class_weights: torch.Tensor | None = None,
+    pose_pos_weights: torch.Tensor | None = None,
+    ref_pos_weights: torch.Tensor | None = None,
 ) -> tuple[torch.Tensor, dict[str, float]]:
     """Compute composite multi-task loss across classification, multi-label pose, and camera regression."""
     scene_loss = F.cross_entropy(
         outputs["scene_logits"],
         batch["scene_index"],
-        label_smoothing=0.10,
+        weight=scene_class_weights,
+        label_smoothing=0.05,
     )
     scale_loss = F.cross_entropy(outputs["shot_scale_logits"], batch["shot_scale_index"])
     filter_loss = F.cross_entropy(
@@ -224,7 +282,11 @@ def compute_multitask_loss(
         batch["filter_index"],
         label_smoothing=0.10,
     )
-    pose_loss = F.binary_cross_entropy_with_logits(outputs["pose_logits"], batch["pose_multi_hot"])
+    pose_loss = F.binary_cross_entropy_with_logits(
+        outputs["pose_logits"],
+        batch["pose_multi_hot"],
+        pos_weight=pose_pos_weights,
+    )
 
     scaled_pred = outputs["camera_reg"] / reg_scales
     scaled_target = batch["camera_reg_target"] / reg_scales
@@ -242,10 +304,13 @@ def compute_multitask_loss(
     ) -> torch.Tensor:
         # 1. Normalized coordinate SmoothL1
         base_l1 = F.smooth_l1_loss(norm_pred_anc, norm_true_anc, beta=0.02, reduction="none").mean(dim=1)
-        # 2. Scale-invariant Log-Height Ratio loss: penalizes 2x giant errors at far distance sharply!
+        # 2. Scale-invariant Log-Height Ratio + Direct Relative Height Error (`|h_p - h_t| / h_t`)
+        # Equalizes FAR (5-9m, h_t ~ 0.22) gradient with NEAR (h_t ~ 0.72)!
         h_p = torch.clamp(raw_pred_anc[:, 2], min=0.10, max=0.98)
         h_t = torch.clamp(raw_true_anc[:, 2], min=0.10, max=0.98)
         log_h_err = torch.abs(torch.log(h_p) - torch.log(h_t))
+        far_boost = torch.where(h_t < 0.36, 1.35, 1.0)
+        rel_h_err = (torch.abs(h_p - h_t) / torch.clamp(h_t, min=0.14)) * far_boost
         # 3. Ground foot-point error (shoes must sit on ground plane, never float!)
         foot_p = raw_pred_anc[:, 1] + 0.5 * h_p
         foot_t = raw_true_anc[:, 1] + 0.5 * h_t
@@ -256,7 +321,7 @@ def compute_multitask_loss(
         inter = torch.clamp(torch.minimum(foot_p, foot_t) - torch.maximum(top_p, top_t), min=0.0)
         union = torch.clamp(torch.maximum(foot_p, foot_t) - torch.minimum(top_p, top_t), min=1e-4)
         vert_iou_loss = 1.0 - (inter / union)
-        return 0.45 * base_l1 + 0.85 * log_h_err + 1.15 * foot_err + 0.45 * vert_iou_loss
+        return 0.38 * base_l1 + 0.72 * log_h_err + 0.88 * rel_h_err + 1.15 * foot_err + 0.45 * vert_iou_loss
 
     raw_pred_anchors = outputs["camera_reg"][:, 3:].contiguous()
     raw_target_anchors = batch["camera_reg_target"][:, 3:].contiguous()
@@ -316,17 +381,27 @@ def compute_multitask_loss(
     else:
         contact_loss = torch.zeros((), device=angle_zoom_loss.device, dtype=angle_zoom_loss.dtype)
 
-    # 14-class Reference-Object Metric Ruler + Horizon + Physical Distance supervision
+    # 16-class Reference-Object Metric Ruler + Horizon + Physical Distance supervision
     metric_ref_loss = torch.zeros((), device=angle_zoom_loss.device, dtype=angle_zoom_loss.dtype)
     if "metric_ref_out" in outputs and "ref_anchor_multi_hot" in batch:
         pred_ref_logits = outputs["metric_ref_out"][:, :REF_CLASS_DIM].contiguous()
         pred_ref_geom = outputs["metric_ref_out"][:, REF_CLASS_DIM:].contiguous()
         ref_lbl_mask = batch.get("has_ref_labels")
         if ref_lbl_mask is not None and float(ref_lbl_mask.sum().item()) > 0.25:
+            eff_ref_pos_w = (
+                ref_pos_weights
+                if ref_pos_weights is not None
+                else torch.full(
+                    (REF_CLASS_DIM,),
+                    3.5,
+                    device=pred_ref_logits.device,
+                    dtype=pred_ref_logits.dtype,
+                )
+            )
             per_ref_bce = F.binary_cross_entropy_with_logits(
                 pred_ref_logits,
                 batch["ref_anchor_multi_hot"].contiguous(),
-                pos_weight=torch.full((REF_CLASS_DIM,), 3.5, device=pred_ref_logits.device, dtype=pred_ref_logits.dtype),
+                pos_weight=eff_ref_pos_w,
                 reduction="none",
             ).mean(dim=1)
             ref_cls_loss = (per_ref_bce * ref_lbl_mask).sum() / torch.clamp(ref_lbl_mask.sum(), min=1.0)
@@ -340,6 +415,23 @@ def compute_multitask_loss(
             geom_t[:, 4:6].contiguous(),
             beta=0.025,
         )
+        # 1x optical distance-height consistency: at ~1x zoom, dist_m = (1.04 * 1.65) / body_h
+        unzoomed_mask = (torch.abs(batch["telemetry"][:, 4]) < 0.08).to(pred_ref_geom.dtype)
+        if real_mask is not None:
+            unzoomed_mask = unzoomed_mask * (real_mask > 0.25).to(pred_ref_geom.dtype)
+        if float(unzoomed_mask.sum().item()) > 0.5:
+            h_pred_detached = torch.clamp(raw_pred_anchors[:, 2].detach(), min=0.15, max=0.95)
+            implied_dist_norm = torch.clamp(((1.716 / h_pred_detached) - 1.0) / 11.0, 0.02, 0.98)
+            per_cons = F.smooth_l1_loss(
+                pred_ref_geom[:, 5].contiguous(),
+                implied_dist_norm,
+                beta=0.03,
+                reduction="none",
+            )
+            dist_cons_loss = (per_cons * unzoomed_mask).sum() / torch.clamp(unzoomed_mask.sum(), min=1.0)
+        else:
+            dist_cons_loss = torch.zeros((), device=angle_zoom_loss.device, dtype=angle_zoom_loss.dtype)
+
         has_mref = batch.get("has_metric_ref")
         if has_mref is not None and float(has_mref.sum().item()) > 0.25:
             per_ruler = F.smooth_l1_loss(
@@ -351,7 +443,12 @@ def compute_multitask_loss(
             ruler_geom_loss = (per_ruler * has_mref).sum() / torch.clamp(has_mref.sum(), min=1.0)
         else:
             ruler_geom_loss = torch.zeros((), device=angle_zoom_loss.device, dtype=angle_zoom_loss.dtype)
-        metric_ref_loss = 0.55 * ref_cls_loss + 0.85 * ruler_geom_loss + 0.50 * hor_dist_loss
+        metric_ref_loss = (
+            0.95 * ref_cls_loss
+            + 0.85 * ruler_geom_loss
+            + 0.50 * hor_dist_loss
+            + 0.25 * dist_cons_loss
+        )
 
     reg_loss = 0.40 * angle_zoom_loss + 0.60 * anchor_box_loss
 
@@ -460,10 +557,10 @@ def _apply_anti_overfit_spatial_augmentation(batch: dict[str, torch.Tensor]) -> 
             mrg[flip, 0] = 1.0 - mrg[flip, 0]
             batch["metric_ref_geom_target"] = mrg
 
-    # 2. Clean Real-Pixel Crop-Zoom (scale >= 1.0 in [1.00, 1.34], 52% probability)
-    # Zero mirror-reflection kaleidoscope artifacts while enforcing exact 1:1 metric scale proportionality!
-    if bsz >= 4 and float(torch.rand((), device=device).item()) < 0.52:
-        scale = float(torch.empty((), device=device).uniform_(1.02, 1.34).item())
+    # 2. Clean Real-Pixel Crop-Zoom (scale >= 1.0 in [1.02, 1.18], 25% probability)
+    # Preserves peripheral scene/ruler cues while enforcing exact 1:1 metric scale & heatmap sync!
+    if bsz >= 4 and float(torch.rand((), device=device).item()) < 0.25:
+        scale = float(torch.empty((), device=device).uniform_(1.02, 1.18).item())
         log2_s = float(np.log2(scale))
         theta = torch.zeros((bsz, 2, 3), device=device, dtype=images.dtype)
         inv_s = 1.0 / scale
@@ -487,6 +584,15 @@ def _apply_anti_overfit_spatial_augmentation(batch: dict[str, torch.Tensor]) -> 
         reg[:, 3], reg[:, 4], reg[:, 5] = cx_new, cy_new, h_new
         batch["telemetry"] = tel
         batch["camera_reg_target"] = reg
+        if "anchor_heatmap_target" in batch:
+            gx = (torch.clamp(cx_new, 0.0, 1.0) * 7.0 - 0.5).view(bsz, 1, 1)
+            gy = (torch.clamp(cy_new, 0.0, 1.0) * 7.0 - 0.5).view(bsz, 1, 1)
+            grid_rc = torch.arange(7, device=device, dtype=images.dtype)
+            dy2 = (grid_rc.view(1, 7, 1) - gy) ** 2
+            dx2 = (grid_rc.view(1, 1, 7) - gx) ** 2
+            hm_new = torch.exp(-(dx2 + dy2) / (2.0 * 0.85 * 0.85)).reshape(bsz, 49)
+            hm_peak = torch.clamp(hm_new.max(dim=1, keepdim=True).values, min=1e-6)
+            batch["anchor_heatmap_target"] = hm_new / hm_peak
 
         if "contact_xy_target" in batch:
             cxy = batch["contact_xy_target"].clone()
@@ -525,6 +631,9 @@ def _run_epoch(
     optimizer: torch.optim.Optimizer | None = None,
     grad_clip: float = 1.0,
     freeze_bn_stats: bool = False,
+    scene_class_weights: torch.Tensor | None = None,
+    pose_pos_weights: torch.Tensor | None = None,
+    ref_pos_weights: torch.Tensor | None = None,
 ) -> dict[str, float]:
     is_train = optimizer is not None
     model.train(is_train)
@@ -562,7 +671,15 @@ def _run_epoch(
                 optimizer.zero_grad(set_to_none=True)
 
             outputs = model(images, batch["telemetry"])
-            loss, components = compute_multitask_loss(outputs, batch, reg_scales, weights)
+            loss, components = compute_multitask_loss(
+                outputs,
+                batch,
+                reg_scales,
+                weights,
+                scene_class_weights=scene_class_weights,
+                pose_pos_weights=pose_pos_weights,
+                ref_pos_weights=ref_pos_weights,
+            )
 
             if is_train:
                 assert optimizer is not None
@@ -596,6 +713,12 @@ def train_model(config: TrainConfig, loss_weights: LossWeights = LossWeights()) 
     train_records, val_records = _load_training_splits(config.data_dir, logger)
     reg_scales_np = compute_regression_loss_scales(train_records)
     reg_scales = torch.tensor(reg_scales_np, dtype=torch.float32, device=device).view(1, 6)
+    scene_weights_np = compute_scene_class_weights(train_records)
+    pose_pos_weights_np = compute_pose_pos_weights(train_records)
+    ref_pos_weights_np = compute_ref_pos_weights(train_records)
+    scene_class_weights = torch.tensor(scene_weights_np, dtype=torch.float32, device=device)
+    pose_pos_weights = torch.tensor(pose_pos_weights_np, dtype=torch.float32, device=device)
+    ref_pos_weights = torch.tensor(ref_pos_weights_np, dtype=torch.float32, device=device)
 
     train_dataset = DirectorDataset(train_records, data_dir=config.data_dir)
     val_dataset = DirectorDataset(val_records, data_dir=config.data_dir)
@@ -665,9 +788,9 @@ def train_model(config: TrainConfig, loss_weights: LossWeights = LossWeights()) 
     ]
     optimizer = torch.optim.AdamW(
         [
-            {"params": backbone_params, "lr": config.lr * 0.15, "weight_decay": 1e-2},
-            {"params": non_backbone_params, "lr": config.lr, "weight_decay": 1e-3},
-            {"params": skip_params, "lr": config.lr * 5.0, "weight_decay": 0.0},
+            {"params": backbone_params, "lr": config.lr * 0.04, "weight_decay": 2e-2},
+            {"params": non_backbone_params, "lr": config.lr, "weight_decay": 2e-3},
+            {"params": skip_params, "lr": config.lr * 3.0, "weight_decay": 0.0},
         ]
     )
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
@@ -709,6 +832,9 @@ def train_model(config: TrainConfig, loss_weights: LossWeights = LossWeights()) 
             optimizer=optimizer,
             grad_clip=config.grad_clip,
             freeze_bn_stats=freeze_bn_stats or freeze_bb_now,
+            scene_class_weights=scene_class_weights,
+            pose_pos_weights=pose_pos_weights,
+            ref_pos_weights=ref_pos_weights,
         )
         val_metrics = _run_epoch(
             model=model,
@@ -717,6 +843,9 @@ def train_model(config: TrainConfig, loss_weights: LossWeights = LossWeights()) 
             reg_scales=reg_scales,
             weights=loss_weights,
             optimizer=None,
+            scene_class_weights=scene_class_weights,
+            pose_pos_weights=pose_pos_weights,
+            ref_pos_weights=ref_pos_weights,
         )
         scheduler.step()
 
@@ -736,7 +865,7 @@ def train_model(config: TrainConfig, loss_weights: LossWeights = LossWeights()) 
 
         logger.info(
             "Epoch %02d/%02d | lr=%.2e | train_loss=%.4f | val_loss=%.4f "
-            "(scene=%.3f scale=%.3f pose=%.3f reg=%.3f)",
+            "(scene=%.3f scale=%.3f pose=%.3f reg=%.3f mref=%.3f)",
             epoch,
             config.epochs,
             lr_now,
@@ -746,6 +875,7 @@ def train_model(config: TrainConfig, loss_weights: LossWeights = LossWeights()) 
             val_metrics["shot_scale"],
             val_metrics["pose"],
             val_metrics["camera_reg"],
+            val_metrics["metric_ref"],
         )
 
         if val_metrics["total"] < best_val_loss:

@@ -167,10 +167,30 @@ class PoseManifestParserTest {
                 Triple("her_car_window_portrait", PoseCategory.HER, "HALF_BODY"),
                 Triple("her_car_hood_casual_lean", PoseCategory.HER, "FULL_BODY"),
                 Triple("her_bicycle_basket_stand", PoseCategory.HER, "FULL_BODY"),
-                Triple("her_cafe_chair_table_sit", PoseCategory.HER, "FULL_BODY")
+                Triple("her_cafe_chair_table_sit", PoseCategory.HER, "FULL_BODY"),
+                Triple("him_car_hood_casual_lean", PoseCategory.HIM, "FULL_BODY"),
+                Triple("him_car_window_portrait", PoseCategory.HIM, "HALF_BODY"),
+                Triple("him_cafe_chair_table_sit", PoseCategory.HIM, "FULL_BODY"),
+                Triple("him_sidewalk_stool_coffee", PoseCategory.HIM, "FULL_BODY"),
+                Triple("her_sidewalk_stool_coffee", PoseCategory.HER, "FULL_BODY"),
+                Triple("her_railing_sea_breeze", PoseCategory.HER, "FULL_BODY"),
+                Triple("her_stairs_walk_up_back", PoseCategory.HER, "FULL_BODY"),
+                Triple("her_tree_trunk_peek", PoseCategory.HER, "HALF_BODY"),
+                Triple("duo_car_side_lean", PoseCategory.DUO, "FULL_BODY"),
+                Triple("duo_cafe_table_chat", PoseCategory.DUO, "HALF_BODY"),
+                Triple("duo_mirror_ootd_selfie", PoseCategory.DUO, "HALF_BODY"),
+                Triple("crew_stairs_sit_tier", PoseCategory.CREW, "FULL_BODY"),
+                Triple("her_mirror_standing_ootd", PoseCategory.HER, "FULL_BODY"),
+                Triple("him_mirror_standing_ootd", PoseCategory.HIM, "FULL_BODY"),
+                Triple("duo_mirror_standing_ootd", PoseCategory.DUO, "FULL_BODY"),
+                Triple("her_scooter_side_stand_far", PoseCategory.HER, "FULL_BODY"),
+                Triple("him_scooter_lean_casual", PoseCategory.HIM, "FULL_BODY"),
+                Triple("her_courtyard_plant_stand", PoseCategory.HER, "FULL_BODY"),
+                Triple("duo_sidewalk_stool_chat", PoseCategory.DUO, "FULL_BODY"),
+                Triple("crew_cafe_patio_gather", PoseCategory.CREW, "FULL_BODY")
             )
 
-        assertEquals(60, templates.size)
+        assertEquals(80, templates.size)
         assertEquals(
             expectedPoses,
             templates.map { Triple(it.id, it.category, it.shotScale) }

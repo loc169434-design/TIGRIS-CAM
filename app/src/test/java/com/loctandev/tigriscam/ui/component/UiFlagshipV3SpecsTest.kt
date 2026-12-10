@@ -56,7 +56,19 @@ class UiFlagshipV3SpecsTest {
             "Chân dung nam 3/4",
             "Cặp đôi bán thân",
             "Chân dung đôi cận mặt",
-            "Nhóm ngồi bàn"
+            "Nhóm ngồi bàn",
+            "Nam tựa ô tô",
+            "Nam bên kính xe",
+            "Nam ngồi bàn cafe",
+            "Nam ghế cóc cafe",
+            "Nữ ghế cóc cafe",
+            "Tựa lan can biển",
+            "Bước bậc ngoái lại",
+            "Nép gốc cây nắng",
+            "Đôi tựa bên ô tô",
+            "Đôi trò chuyện cafe",
+            "Đôi chụp gương OOTD",
+            "Nhóm ngồi bậc thang"
         )
         for (raw in allBundledLabels) {
             val formatted = formatCompactCardLabel(raw)

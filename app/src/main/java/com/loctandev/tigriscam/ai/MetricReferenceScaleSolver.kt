@@ -2,6 +2,7 @@ package com.loctandev.tigriscam.ai
 
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.tan
@@ -26,7 +27,9 @@ enum class ReferenceAnchorKind(val index: Int, val canonicalMeters: Float, val l
     STANDARD_CHAIR_BENCH(index = 10, canonicalMeters = 0.82f, labelVi = "Ghế tựa ~82cm"),
     LOW_SIDEWALK_STOOL(index = 11, canonicalMeters = 0.36f, labelVi = "Ghế thấp ~36cm"),
     CAFE_WORK_TABLE(index = 12, canonicalMeters = 0.73f, labelVi = "Bàn cafe ~73cm"),
-    CROSSWALK_STRIPE_BAND(index = 13, canonicalMeters = 0.45f, labelVi = "Vạch phố ~45cm");
+    CROSSWALK_STRIPE_BAND(index = 13, canonicalMeters = 0.45f, labelVi = "Vạch phố ~45cm"),
+    FULL_LENGTH_MIRROR(index = 14, canonicalMeters = 2.25f, labelVi = "Gương đứng ~2.25m"),
+    POTTED_PLANT_PLANTER(index = 15, canonicalMeters = 1.05f, labelVi = "Chậu cây ~1.05m");
 
     companion object {
         fun fromIndex(index: Int): ReferenceAnchorKind? = entries.firstOrNull { it.index == index }
@@ -42,7 +45,34 @@ data class MetricReferenceRuler(
     val cx: Float,
     val footY: Float,
     val observedSizeNorm: Float,
-    val impliedHumanHeightAtRef: Float
+    val impliedHumanHeightAtRef: Float,
+    val realMeters: Float = kind.canonicalMeters
+)
+
+/**
+ * Mirror-scene geometric analysis combining:
+ * 1. Reflected reference-object perspective projection (`cây / chậu bông / ghế trong gương` ->
+ *    `mép dưới gương`) to deduce the true physical height of the mirror glass [mirrorHeightMeters],
+ * 2. Pinterest 2-style subject framing:
+ *    - Style 1 (Framed Full-Body Shot, `1.0x..1.55x`): subject stands on the real floor right in
+ *      front of `mép dưới gương` (`[reflectedFootY] >= bottomY`) scaled by `H_human / H_mirror`,
+ *    - Style 2 (Close Waist-Up Mirror Selfie, `>= 1.60x`): waist-up crop flush with bottom edge.
+ */
+data class MirrorReflectionAnalysis(
+    val leftX: Float,
+    val topY: Float,
+    val rightX: Float,
+    val bottomY: Float,
+    val mirrorHeightMeters: Float,
+    val mirrorDistanceMeters: Float,
+    val subjectDistanceMeters: Float,
+    val virtualSubjectDistanceMeters: Float,
+    val reflectedHumanBodyH: Float,
+    val reflectedFootY: Float,
+    val isCloseHalfBodyMirror: Boolean,
+    val reflectedPropNameVi: String? = null,
+    val reflectedPropBehindUserMeters: Float? = null,
+    val mirrorBadgeVi: String
 )
 
 /**
@@ -71,9 +101,11 @@ data class MetricScaleCalibration(
  *    object co-occurrence evidence.
  */
 object MetricReferenceScaleSolver {
-    const val REF_CLASS_COUNT = 14
+    const val REF_CLASS_COUNT = 16
+    const val LEGACY_REF_CLASS_COUNT = 14
     const val REF_GEOM_COUNT = 6
     const val METRIC_REF_OUT_DIM = REF_CLASS_COUNT + REF_GEOM_COUNT
+    const val LEGACY_METRIC_REF_OUT_DIM = LEGACY_REF_CLASS_COUNT + REF_GEOM_COUNT
 
     private const val PORTRAIT_VIEWPORT_ASPECT = 0.68f
     private const val DEFAULT_VERTICAL_FOCAL_NORM = 1.04f
@@ -86,6 +118,313 @@ object MetricReferenceScaleSolver {
     private const val HIM_HEIGHT_M = 1.72f
     private const val DUO_HEIGHT_M = 1.69f
     private const val CREW_HEIGHT_M = 1.70f
+    private const val STANDING_MIRROR_HEIGHT_M = 2.15f
+    private const val STANDING_MIRROR_WIDTH_M = 0.65f
+    private const val REFLECTED_INDOOR_PLANT_HEIGHT_M = 1.24f
+    private const val SUBJECT_STEP_IN_FRONT_OF_MIRROR_M = 0.38f
+
+    /**
+     * Deduces true physical mirror height `H_kính (m)` from objects reflected inside the glass
+     * (`cây / chậu bông / ghế`) projected forward to `mép dưới gương`, then places the subject
+     * standing on the real floor right in front of `mép gương` (Pinterest Framed Full-Body Shot)
+     * or flush waist-up when zoomed in (`>= 1.60x`, Pinterest Mirror Selfie).
+     */
+    fun analyzeMirrorReflectionOptics(
+        verticalProp: VerticalPropDetection,
+        detectedObjects: List<DetectedSceneObject>,
+        argbPixels: IntArray? = null,
+        width: Int = 0,
+        height: Int = 0,
+        subjectGroupCode: Int = 0,
+        zoomRatio: Float = 1.0f,
+        pitchDeg: Float = 0f
+    ): MirrorReflectionAnalysis {
+        val leftX = (verticalProp.portalLeftJambX ?: 0.30f).coerceIn(0.03f, 0.46f)
+        val rightX = (verticalProp.portalRightJambX ?: 0.70f).coerceIn(leftX + 0.22f, 0.97f)
+        val rawTop = verticalProp.mirrorTopY ?: 0.08f
+        val rawBottom = verticalProp.mirrorBottomY ?: 0.86f
+        val topClipped = rawTop <= 0.02f
+        val bottomClipped = rawBottom >= 0.975f
+        val topY = rawTop.coerceIn(0.0f, 0.40f)
+        val bottomY = rawBottom.coerceIn(topY + 0.40f, 1.0f)
+
+        // 1. Reconstruct full unclipped normalized vertical span of the mirror frame
+        val mirrorW = (rightX - leftX).coerceIn(0.22f, 0.94f)
+        val measuredH = (bottomY - topY).coerceIn(0.40f, 1.0f)
+        val widthImpliedMirrorH =
+            mirrorW * PORTRAIT_VIEWPORT_ASPECT *
+                (STANDING_MIRROR_HEIGHT_M / STANDING_MIRROR_WIDTH_M)
+        val fullMirrorH = if (!topClipped && !bottomClipped) {
+            0.70f * measuredH + 0.30f * widthImpliedMirrorH
+        } else {
+            max(measuredH, widthImpliedMirrorH)
+        }.coerceIn(0.30f, 2.60f)
+        val (virtualTop, virtualBottom) = when {
+            !topClipped && !bottomClipped -> topY to bottomY
+            topClipped && !bottomClipped -> (bottomY - fullMirrorH) to bottomY
+            !topClipped && bottomClipped -> topY to (topY + fullMirrorH)
+            else -> (0.5f - 0.5f * fullMirrorH) to (0.5f + 0.5f * fullMirrorH)
+        }
+
+        val imuHorizon = 0.45f + tan(Math.toRadians(pitchDeg.toDouble())).toFloat() * 0.52f
+        val horizonY = (0.5f + (imuHorizon - 0.5f) * zoomRatio.coerceAtLeast(1.0f))
+            .coerceIn(virtualTop + 0.10f * fullMirrorH, virtualBottom - 0.15f * fullMirrorH)
+
+        // 2. Locate reflected reference object (`cây / chậu bông / ghế`) inside `[leftX..rightX]`
+        var bestPropLabel: String? = null
+        var bestPropTopY = 0f
+        var bestPropFootY = 0f
+        var bestPropRealM = REFLECTED_INDOOR_PLANT_HEIGHT_M
+
+        val reflectedCandidates = detectedObjects.filter { obj ->
+            obj.score >= 0.24f &&
+                obj.centerX in (leftX + 0.02f)..(rightX - 0.02f) &&
+                obj.bottom in (horizonY + 0.02f)..(virtualBottom - 0.01f) &&
+                obj.height >= 0.05f &&
+                obj.category in
+                setOf("potted plant", "vase", "bench", "chair", "couch", "dining table")
+        }
+        val bestObj = reflectedCandidates.firstOrNull { it.category == "potted plant" }
+            ?: reflectedCandidates.maxByOrNull { it.score }
+        if (bestObj != null) {
+            when (bestObj.category) {
+                "potted plant" -> {
+                    bestPropLabel = "Chậu cây"
+                    bestPropRealM = REFLECTED_INDOOR_PLANT_HEIGHT_M
+                }
+
+                "vase" -> {
+                    bestPropLabel = "Bình hoa"
+                    bestPropRealM = 0.45f
+                }
+
+                "bench" -> {
+                    bestPropLabel = "Ghế dài"
+                    bestPropRealM = 0.48f
+                }
+
+                "dining table" -> {
+                    bestPropLabel = "Bàn"
+                    bestPropRealM = 0.73f
+                }
+
+                else -> {
+                    bestPropLabel = "Ghế"
+                    bestPropRealM = 0.82f
+                }
+            }
+            bestPropTopY = bestObj.top
+            bestPropFootY = bestObj.bottom
+        } else if (verticalProp.reflectedPlantTopY != null &&
+            verticalProp.reflectedPlantFootY != null
+        ) {
+            bestPropLabel = "Chậu cây"
+            bestPropRealM = REFLECTED_INDOOR_PLANT_HEIGHT_M
+            bestPropTopY = verticalProp.reflectedPlantTopY
+            bestPropFootY = verticalProp.reflectedPlantFootY
+        } else if (argbPixels != null &&
+            width >= 32 &&
+            height >= 32 &&
+            argbPixels.size >= width * height
+        ) {
+            val px0 = ((leftX + 0.03f) * width).toInt().coerceIn(2, width - 4)
+            val px1 = ((rightX - 0.03f) * width).toInt().coerceIn(px0 + 2, width - 3)
+            val py0 = (max(virtualTop, 0f) * height).toInt().coerceIn(2, height - 4)
+            val py1 = (min(virtualBottom, 1f) * height).toInt().coerceIn(py0 + 2, height - 3)
+            val inv255 = 1f / 255f
+            val foliageYs = mutableListOf<Int>()
+            val foliageXs = mutableListOf<Int>()
+            for (y in py0..py1) {
+                for (x in px0..px1) {
+                    val px = argbPixels[y * width + x]
+                    val r = ((px ushr 16) and 0xFF) * inv255
+                    val g = ((px ushr 8) and 0xFF) * inv255
+                    val b = (px and 0xFF) * inv255
+                    val lum = 0.299f * r + 0.587f * g + 0.114f * b
+                    if (g >= r * 0.93f && g > b * 1.08f && lum in 0.03f..0.36f) {
+                        foliageYs += y
+                        foliageXs += x
+                    }
+                }
+            }
+            if (foliageYs.size >= 28) {
+                foliageYs.sort()
+                foliageXs.sort()
+                val yLow = foliageYs[(foliageYs.size * 0.05f).toInt()]
+                val yHigh = foliageYs[(foliageYs.size * 0.95f).toInt()]
+                val canopyH = (yHigh - yLow).toFloat() / height.toFloat()
+                val canopyW = (
+                    foliageXs[(foliageXs.size * 0.95f).toInt()] -
+                        foliageXs[(foliageXs.size * 0.05f).toInt()]
+                    ).toFloat() / width.toFloat()
+                if (canopyH in 0.022f..0.32f && canopyW in 0.025f..0.32f) {
+                    val bandX0 = foliageXs[(foliageXs.size * 0.05f).toInt()]
+                    val bandX1 = foliageXs[(foliageXs.size * 0.95f).toInt()]
+                    bestPropTopY = yLow.toFloat() / height.toFloat()
+                    bestPropFootY = scanPotFloorContactY(
+                        luma = argbPixels,
+                        width = width,
+                        height = height,
+                        x0 = bandX0,
+                        x1 = bandX1,
+                        startY = yHigh,
+                        endY = (min(virtualBottom, 0.99f) * height).toInt()
+                    ) ?: (yHigh.toFloat() / height + 0.85f * canopyH)
+                    bestPropLabel = "Chậu cây"
+                    bestPropRealM = REFLECTED_INDOOR_PLANT_HEIGHT_M
+                }
+            }
+        }
+
+        // 3. Project the reflected object forward from `bestPropFootY` to `mép dưới gương`
+        //    (`virtualBottom`) to deduce the true physical height of the mirror glass `H_kính (m)`!
+        val propHeightNorm = (bestPropFootY - bestPropTopY).coerceAtLeast(0f)
+        val deducedMirrorHeightM = if (bestPropLabel != null &&
+            propHeightNorm >= 0.045f &&
+            bestPropFootY > horizonY + 0.03f
+        ) {
+            val dyProp = (bestPropFootY - horizonY).coerceAtLeast(0.06f)
+            val dyMirrorBase = (virtualBottom - horizonY).coerceAtLeast(dyProp)
+            val scaleToMirrorPlane = (dyMirrorBase / dyProp).coerceIn(1.00f, 3.30f)
+            val propHeightAtMirrorNorm = (propHeightNorm * scaleToMirrorPlane).coerceAtLeast(0.08f)
+            val rawMirrorM = bestPropRealM * (fullMirrorH / propHeightAtMirrorNorm)
+            (0.80f * rawMirrorM + 0.20f * STANDING_MIRROR_HEIGHT_M).coerceIn(1.80f, 2.75f)
+        } else {
+            STANDING_MIRROR_HEIGHT_M
+        }
+
+        val effFocal = DEFAULT_VERTICAL_FOCAL_NORM * zoomRatio.coerceAtLeast(0.55f)
+        val mirrorDistM =
+            ((effFocal * deducedMirrorHeightM) / fullMirrorH).coerceIn(1.10f, 6.50f)
+        val virtualSubjectDistM = (2.0f * mirrorDistM).coerceIn(2.20f, 13.0f)
+
+        // 4. Pinterest 2-Style Subject Placement:
+        //    - Style 1 (`1.0x..1.55x`, `mép dưới gương` visible): Person stands ON THE REAL FLOOR
+        //      right in front of `mép dưới gương` (`footY >= virtualBottom`, never floating deep
+        //      inside the reflected corridor!) with height scaled by `H_human / H_kính`.
+        //    - Style 2 (`>= 1.60x` or very close mirror): Waist-up mirror selfie flush at bottom.
+        val humanM = humanHeightMetersForGroup(subjectGroupCode)
+        val isCloseHalfBody =
+            zoomRatio >= 1.60f ||
+                mirrorDistM <= 1.48f ||
+                (topClipped && bottomClipped) ||
+                virtualBottom > 1.03f
+
+        val subjectBodyH: Float
+        val subjectFootY: Float
+        val subjectDistM: Float
+        if (isCloseHalfBody) {
+            subjectDistM = (mirrorDistM - 0.35f).coerceAtLeast(0.90f)
+            subjectFootY = 0.985f
+            subjectBodyH = (0.52f + 0.10f * (zoomRatio - 1.50f).coerceAtLeast(0f))
+                .coerceIn(0.54f, 0.72f)
+        } else {
+            val desiredStepFrontM = SUBJECT_STEP_IN_FRONT_OF_MIRROR_M
+            val rawSubjDist = (mirrorDistM - desiredStepFrontM).coerceAtLeast(1.00f)
+            val rawForwardScale = (mirrorDistM / rawSubjDist).coerceIn(1.03f, 1.18f)
+            val dyMirrorBase = (virtualBottom - horizonY).coerceAtLeast(0.10f)
+            val rawFrontFootY = horizonY + dyMirrorBase * rawForwardScale
+            val minFrontFootY = min(0.958f, max(0.76f, virtualBottom + 0.015f))
+            subjectFootY = rawFrontFootY.coerceIn(minFrontFootY, 0.968f)
+            val effForwardScale = ((subjectFootY - horizonY) / dyMirrorBase).coerceIn(1.00f, 1.20f)
+            subjectDistM = (mirrorDistM / effForwardScale).coerceIn(1.00f, 6.20f)
+            val maxHeadroomBodyH = (subjectFootY - 0.23f).coerceIn(0.34f, 0.72f)
+            subjectBodyH = min(
+                fullMirrorH * (humanM / deducedMirrorHeightM) * effForwardScale,
+                maxHeadroomBodyH
+            ).coerceIn(0.32f, 0.72f)
+        }
+
+        var reflectedPropBehindM: Float? = null
+        if (bestPropLabel != null && bestPropFootY > horizonY + 0.03f) {
+            val dyMirrorBase = (virtualBottom - horizonY).coerceAtLeast(0.08f)
+            val opticalPropM = mirrorDistM * dyMirrorBase / (bestPropFootY - horizonY)
+            reflectedPropBehindM = (opticalPropM - mirrorDistM).coerceIn(0.4f, 9.0f)
+        }
+
+        val hGlassStr = String.format(Locale.US, "%.1fm", deducedMirrorHeightM)
+        val subjDistStr = String.format(Locale.US, "%.1fm", subjectDistM)
+        val stylePrefix = if (isCloseHalfBody) "Soi gương" else "Trước gương"
+        val badge = "$stylePrefix · Kính ~$hGlassStr · Cách ~$subjDistStr"
+
+        return MirrorReflectionAnalysis(
+            leftX = leftX,
+            topY = max(0f, virtualTop),
+            rightX = rightX,
+            bottomY = min(1f, virtualBottom),
+            mirrorHeightMeters = deducedMirrorHeightM,
+            mirrorDistanceMeters = mirrorDistM,
+            subjectDistanceMeters = subjectDistM,
+            virtualSubjectDistanceMeters = virtualSubjectDistM,
+            reflectedHumanBodyH = subjectBodyH,
+            reflectedFootY = subjectFootY,
+            isCloseHalfBodyMirror = isCloseHalfBody,
+            reflectedPropNameVi = bestPropLabel,
+            reflectedPropBehindUserMeters = reflectedPropBehindM,
+            mirrorBadgeVi = badge
+        )
+    }
+
+    /**
+     * Finds where a reflected potted plant's trunk + pot meets the uniform reflected floor by
+     * walking down a column band below the foliage while rows stay textured (pot edges, shadow).
+     */
+    private fun scanPotFloorContactY(
+        luma: IntArray,
+        width: Int,
+        height: Int,
+        x0: Int,
+        x1: Int,
+        startY: Int,
+        endY: Int
+    ): Float? {
+        val bx0 = (x0 - 2).coerceIn(1, width - 3)
+        val bx1 = (x1 + 2).coerceIn(bx0 + 2, width - 2)
+        val y0 = (startY + 1).coerceIn(1, height - 3)
+        val y1 = endY.coerceIn(y0 + 4, height - 2)
+        if (y1 - y0 < 6) return null
+        val inv255 = 1f / 255f
+        fun l(x: Int, y: Int): Float {
+            val p = luma[y * width + x]
+            return (
+                0.299f * ((p ushr 16) and 0xFF) + 0.587f * ((p ushr 8) and 0xFF) +
+                    0.114f * (p and 0xFF)
+                ) * inv255
+        }
+        val rowTex = FloatArray(y1 - y0 + 1)
+        val rowMean = FloatArray(y1 - y0 + 1)
+        for (y in y0..y1) {
+            var s = 0f
+            var m = l(bx0, y)
+            for (x in bx0 + 1..bx1) {
+                s += abs(l(x, y) - l(x - 1, y))
+                m += l(x, y)
+            }
+            rowTex[y - y0] = s / (bx1 - bx0).coerceAtLeast(1)
+            rowMean[y - y0] = m / (bx1 - bx0 + 1)
+        }
+        val floorStart = (rowTex.size * 0.75f).toInt()
+        val floorRows = rowTex.copyOfRange(floorStart, rowTex.size).sorted()
+        val floorTex = floorRows.getOrElse(floorRows.size / 2) { 0.01f }
+        val floorMeans = rowMean.copyOfRange(floorStart, rowMean.size).sorted()
+        val floorMean = floorMeans.getOrElse(floorMeans.size / 2) { 0.5f }
+        val thr = floorTex * 2.0f + 0.012f
+        var lastActive = -1
+        var gap = 0
+        for (i in rowTex.indices) {
+            // Trunk/pot rows are either textured or clearly darker/brighter than the floor
+            if (rowTex[i] > thr || abs(rowMean[i] - floorMean) > 0.10f) {
+                lastActive = i
+                gap = 0
+            } else {
+                gap++
+                if (gap > 4 && lastActive >= 0) break
+                if (gap > 6) break
+            }
+        }
+        if (lastActive < 2) return null
+        return (y0 + lastActive).toFloat() / height
+    }
 
     fun humanHeightMetersForGroup(subjectGroupCode: Int): Float = when (subjectGroupCode) {
         1 -> HIM_HEIGHT_M
@@ -173,11 +512,17 @@ object MetricReferenceScaleSolver {
                 vehicleSceneProb >= 0.12f ||
                 neuralScooterProb >= 0.28f
 
+        val activeMirrorLeft =
+            if (verticalProp.hasFullLengthMirrorFrame) verticalProp.portalLeftJambX else null
+        val activeMirrorRight =
+            if (verticalProp.hasFullLengthMirrorFrame) verticalProp.portalRightJambX else null
         val objectRulers = extractObjectBoxRulers(
             detectedObjects = detectedObjects,
             humanHeightM = humanM,
             targetFootY = safeFootY,
-            hasNeuralScooterContext = hasNeuralScooterContext
+            hasNeuralScooterContext = hasNeuralScooterContext,
+            mirrorLeftX = activeMirrorLeft,
+            mirrorRightX = activeMirrorRight
         )
         val archRulers = if (argbPixels != null &&
             width >= 32 &&
@@ -208,9 +553,47 @@ object MetricReferenceScaleSolver {
             baseProbabilities = rawSceneProbabilities,
             rulers = allRulers,
             neuralMetricRef20 = metricRefOut20,
-            hasForegroundDoorwayPortal = verticalProp.hasForegroundDoorwayPortal
+            hasForegroundDoorwayPortal = verticalProp.hasForegroundDoorwayPortal,
+            hasFullLengthMirrorFrame = verticalProp.hasFullLengthMirrorFrame,
+            hasCrosswalkStripes = verticalProp.hasCrosswalkStripes,
+            hasFloralCluster = verticalProp.hasFloralCluster
         )
         val topSceneIdx = refinedScenes.indices.maxByOrNull { refinedScenes[it] } ?: 0
+        val topSceneName = DirectorTaxonomy.SCENE_CLASSES.getOrElse(topSceneIdx) { "" }
+
+        // Dedicated Plane-Mirror Ray-Optics branch (`d_virtual = 2 * d_mirror`): never let distant
+        // reflected corridor benches/plants hijack camera distance to 8-10m!
+        if (!hasRealPersonInFrame &&
+            (verticalProp.hasFullLengthMirrorFrame || topSceneName == "mirror_elevator_indoor") &&
+            objectRulers.none {
+                it.kind in setOf(
+                    ReferenceAnchorKind.CAR_VEHICLE,
+                    ReferenceAnchorKind.SCOOTER_MOTORBIKE,
+                    ReferenceAnchorKind.BICYCLE_FRAME
+                )
+            }
+        ) {
+            val mirrorOptics = analyzeMirrorReflectionOptics(
+                verticalProp = verticalProp,
+                detectedObjects = detectedObjects,
+                argbPixels = argbPixels,
+                width = width,
+                height = height,
+                subjectGroupCode = subjectGroupCode,
+                zoomRatio = zoomRatio,
+                pitchDeg = pitchDeg
+            )
+            return MetricScaleCalibration(
+                calibratedBodyH = mirrorOptics.reflectedHumanBodyH,
+                estimatedDistanceMeters = mirrorOptics.subjectDistanceMeters,
+                horizonY = horizonY,
+                primaryRuler = allRulers.firstOrNull(),
+                detectedRulers = allRulers,
+                refinedSceneProbabilities = refinedScenes,
+                refinedTopSceneIndex = topSceneIdx,
+                distanceBadgeVi = mirrorOptics.mirrorBadgeVi
+            )
+        }
 
         if (hasRealPersonInFrame) {
             val distM = estimateCameraDistanceMeters(safeNeuralH, subjectGroupCode, zoomRatio)
@@ -266,15 +649,12 @@ object MetricReferenceScaleSolver {
             safeFootY
         }
         val calibratedH = if (strongPhysical.isNotEmpty()) {
-            val projected = strongPhysical.take(5).map { ruler ->
-                projectHeightViaGroundHorizon(
-                    refImpliedH = ruler.impliedHumanHeightAtRef,
-                    refFootY = ruler.footY,
-                    targetFootY = effectiveTargetFootY,
-                    horizonY = horizonY
-                )
-            }.sorted()
-            val medianPhysicalH = projected[projected.size / 2]
+            val consensusPhysicalH = resolveDepthLayerConsensusH(
+                rulers = strongPhysical,
+                targetCx = 0.50f,
+                targetFootY = effectiveTargetFootY,
+                horizonY = horizonY
+            )
             val topConf = strongPhysical.first().confidence.coerceIn(0.45f, 0.94f)
             val hasFacadePoleCap = strongPhysical.any {
                 it.kind in setOf(
@@ -305,15 +685,21 @@ object MetricReferenceScaleSolver {
             val rulerWeight = if (hasFacadePoleCap || hasDistantPoleRuler) {
                 0.86f
             } else {
-                (0.40f + 0.45f * topConf).coerceIn(0.56f, 0.84f)
+                (0.42f + 0.45f * topConf).coerceIn(0.58f, 0.86f)
             }
-            val blended = (rulerWeight * medianPhysicalH + (1f - rulerWeight) * safeNeuralH)
+            val blended = (rulerWeight * consensusPhysicalH + (1f - rulerWeight) * safeNeuralH)
+            val depthClamped = enforceNearFarDepthOrdering(
+                candidateBodyH = blended,
+                targetFootY = effectiveTargetFootY,
+                rulers = strongPhysical
+            )
             if (poleProjH != null) {
-                min(blended, max(0.35f, poleProjH * 1.25f)).coerceIn(MIN_BODY_H, 0.40f)
+                min(depthClamped, max(0.35f, poleProjH * 1.25f)).coerceIn(MIN_BODY_H, 0.40f)
             } else if (hasFacadePoleCap) {
-                min(blended, max(0.34f, medianPhysicalH * 1.15f)).coerceIn(MIN_BODY_H, MAX_BODY_H)
+                min(depthClamped, max(0.34f, consensusPhysicalH * 1.15f))
+                    .coerceIn(MIN_BODY_H, MAX_BODY_H)
             } else {
-                blended.coerceIn(MIN_BODY_H, MAX_BODY_H)
+                depthClamped.coerceIn(MIN_BODY_H, MAX_BODY_H)
             }
         } else if (hasNeuralScooterContext && objectRulers.isEmpty()) {
             val neuralScooterRuler = neuralRulers.firstOrNull {
@@ -355,14 +741,195 @@ object MetricReferenceScaleSolver {
         )
     }
 
+    /**
+     * Multi-object Near / Mid / Far depth-layer scale resolver:
+     * 1. Rejects elevated/hanging non-ground outliers that violate perspective ground monotonicity.
+     * 2. Clusters physical rulers by ground-contact `footY` proximity to [targetFootY] (`±0.13f`)
+     *    so multiple distant background objects never shrink a foreground subject (and vice-versa).
+     */
+    internal fun resolveDepthLayerConsensusH(
+        rulers: List<MetricReferenceRuler>,
+        targetCx: Float,
+        targetFootY: Float,
+        horizonY: Float
+    ): Float {
+        if (rulers.isEmpty()) return 0.54f
+        val closestGroundRuler = rulers.maxByOrNull { it.footY } ?: rulers.first()
+        // Reject elevated wall/hanging objects that claim to be taller than closer ground objects
+        val groundConsistent = rulers.filter { r ->
+            val isMuchHigherUp = r.footY < closestGroundRuler.footY - 0.15f
+            val maxAllowedH = closestGroundRuler.impliedHumanHeightAtRef * 1.12f
+            val violatesPerspective = isMuchHigherUp && r.impliedHumanHeightAtRef > maxAllowedH
+            !violatesPerspective
+        }.ifEmpty { rulers }
+
+        val sameLayer = groundConsistent.filter { abs(it.footY - targetFootY) <= 0.13f }
+        val activeLayer = sameLayer.ifEmpty {
+            val nearest = groundConsistent.minByOrNull { abs(it.footY - targetFootY) }
+                ?: groundConsistent.first()
+            groundConsistent.filter { abs(it.footY - nearest.footY) <= 0.10f }
+        }
+
+        var sumW = 0f
+        var sumH = 0f
+        for (ruler in activeLayer) {
+            val denom = (ruler.footY - horizonY).coerceAtLeast(0.09f)
+            val numer = (targetFootY - horizonY).coerceAtLeast(0.09f)
+            val tightRatio = (numer / denom).coerceIn(0.64f, 1.52f)
+            val projH = (ruler.impliedHumanHeightAtRef * tightRatio)
+                .coerceIn(MIN_BODY_H, MAX_BODY_H)
+            val depthW = exp((-abs(ruler.footY - targetFootY) / 0.09f).toDouble()).toFloat()
+            val horizW = exp((-abs(ruler.cx - targetCx) / 0.38f).toDouble()).toFloat()
+            val w = (ruler.confidence * depthW * horizW).coerceAtLeast(0.02f)
+            sumW += w
+            sumH += w * projH
+        }
+        return if (sumW > 1e-5f) {
+            (sumH / sumW).coerceIn(MIN_BODY_H, MAX_BODY_H)
+        } else {
+            groundConsistent.first().impliedHumanHeightAtRef
+        }
+    }
+
+    /**
+     * Enforces strict 3D near-to-far perspective ordering (`gần to - xa nhỏ`) across all ground
+     * objects: a subject standing in front of background objects (`footY` lower on screen) must
+     * appear taller than those background objects' human-height equivalent, and smaller than
+     * closer foreground objects in front of them.
+     */
+    internal fun enforceNearFarDepthOrdering(
+        candidateBodyH: Float,
+        targetFootY: Float,
+        rulers: List<MetricReferenceRuler>
+    ): Float {
+        var resolved = candidateBodyH
+        val behindRulers = rulers.filter {
+            it.confidence >= 0.54f &&
+                it.footY < targetFootY - 0.10f &&
+                it.kind != ReferenceAnchorKind.DOORWAY_ENTRANCE
+        }
+        if (behindRulers.isNotEmpty()) {
+            val maxBehindH = behindRulers.maxOf { it.impliedHumanHeightAtRef }
+            if (resolved < maxBehindH * 1.05f) {
+                resolved = min(MAX_BODY_H, maxBehindH * 1.08f)
+            }
+        }
+        val inFrontRulers = rulers.filter {
+            it.confidence >= 0.54f &&
+                it.footY > targetFootY + 0.10f
+        }
+        if (inFrontRulers.isNotEmpty()) {
+            val minFrontH = inFrontRulers.minOf { it.impliedHumanHeightAtRef }
+            if (resolved > minFrontH * 0.95f) {
+                resolved = max(MIN_BODY_H, minFrontH * 0.92f)
+            }
+        }
+        return resolved.coerceIn(MIN_BODY_H, MAX_BODY_H)
+    }
+
+    /**
+     * Re-aligns [MetricScaleCalibration.estimatedDistanceMeters] and [distanceBadgeVi] to the final
+     * object-docked [placedAnchor] so multi-object scenes and mirror reflections never display a
+     * background object's distance while docking the silhouette onto a foreground prop.
+     */
+    fun recalibrateForPlacedAnchor(
+        initialCalibration: MetricScaleCalibration,
+        placedAnchor: NormalizedAnchor,
+        primaryPropLabel: String?,
+        verticalProp: VerticalPropDetection,
+        detectedObjects: List<DetectedSceneObject>,
+        argbPixels: IntArray?,
+        width: Int,
+        height: Int,
+        subjectGroupCode: Int,
+        zoomRatio: Float
+    ): MetricScaleCalibration {
+        if (primaryPropLabel == "mirror_frame" || verticalProp.hasFullLengthMirrorFrame) {
+            val mirrorOptics = analyzeMirrorReflectionOptics(
+                verticalProp = verticalProp,
+                detectedObjects = detectedObjects,
+                argbPixels = argbPixels,
+                width = width,
+                height = height,
+                subjectGroupCode = subjectGroupCode,
+                zoomRatio = zoomRatio
+            )
+            return initialCalibration.copy(
+                calibratedBodyH = mirrorOptics.reflectedHumanBodyH,
+                estimatedDistanceMeters = mirrorOptics.subjectDistanceMeters,
+                distanceBadgeVi = mirrorOptics.mirrorBadgeVi
+            )
+        }
+        // Prefer the physical seat/table ruler ONLY when the silhouette is seated or leaning over
+        // a table (where seated pose height is shorter than a standing human body).
+        val seatedOrTableLabels = setOf(
+            "low_sidewalk_stool",
+            "bistro_chair_table",
+            "chair",
+            "bench",
+            "couch",
+            "dining table",
+            "cup",
+            "wine glass",
+            "bowl",
+            "bottle",
+            "laptop",
+            "book"
+        )
+        val placedFootY = (placedAnchor.cy + 0.462f * placedAnchor.h).coerceIn(0.40f, 0.99f)
+        val seatedRulerKinds = setOf(
+            ReferenceAnchorKind.STANDARD_CHAIR_BENCH,
+            ReferenceAnchorKind.LOW_SIDEWALK_STOOL,
+            ReferenceAnchorKind.CAFE_WORK_TABLE
+        )
+        val dockedRuler = if (primaryPropLabel in seatedOrTableLabels) {
+            initialCalibration.detectedRulers
+                .filter {
+                    it.kind in seatedRulerKinds &&
+                        it.confidence >= 0.40f &&
+                        it.observedSizeNorm >= 0.06f &&
+                        abs(it.footY - placedFootY) <= 0.14f
+                }
+                .minByOrNull { abs(it.footY - placedFootY) + 0.4f * abs(it.cx - placedAnchor.cx) }
+        } else {
+            null
+        }
+        if (dockedRuler != null) {
+            val effFocal = DEFAULT_VERTICAL_FOCAL_NORM * zoomRatio.coerceAtLeast(0.55f)
+            val rulerDistM =
+                ((effFocal * dockedRuler.realMeters) / dockedRuler.observedSizeNorm)
+                    .coerceIn(1.0f, 14.0f)
+            val placedBodyH = (placedAnchor.h * 0.925f).coerceIn(MIN_BODY_H, MAX_BODY_H)
+            return initialCalibration.copy(
+                estimatedDistanceMeters = rulerDistM,
+                distanceBadgeVi = formatDistanceBadgeVi(rulerDistM, placedBodyH)
+            )
+        }
+        val placedBodyH = (placedAnchor.h * 0.925f).coerceIn(MIN_BODY_H, MAX_BODY_H)
+        val placedDistM = estimateCameraDistanceMeters(placedBodyH, subjectGroupCode, zoomRatio)
+        return initialCalibration.copy(
+            estimatedDistanceMeters = placedDistM,
+            distanceBadgeVi = formatDistanceBadgeVi(placedDistM, placedBodyH)
+        )
+    }
+
     internal fun extractObjectBoxRulers(
         detectedObjects: List<DetectedSceneObject>,
         humanHeightM: Float,
         targetFootY: Float = 0.88f,
-        hasNeuralScooterContext: Boolean = false
+        hasNeuralScooterContext: Boolean = false,
+        mirrorLeftX: Float? = null,
+        mirrorRightX: Float? = null
     ): List<MetricReferenceRuler> {
         val rulers = mutableListOf<MetricReferenceRuler>()
         for (obj in detectedObjects) {
+            // Virtual objects reflected inside a mirror pane lie at 2d + d_behind, not real depth!
+            if (mirrorLeftX != null &&
+                mirrorRightX != null &&
+                obj.centerX in mirrorLeftX..mirrorRightX
+            ) {
+                continue
+            }
             val topUnclipped = obj.top > UNCLIPPED_MIN_EDGE
             val botUnclipped = obj.bottom < UNCLIPPED_MAX_EDGE
             val horizUnclipped = obj.left > UNCLIPPED_MIN_EDGE && obj.right < UNCLIPPED_MAX_EDGE
@@ -435,15 +1002,16 @@ object MetricReferenceScaleSolver {
                 }
 
                 "chair", "bench", "couch" -> if (obj.score >= 0.34f &&
-                    (obj.bottom >= 0.68f || obj.score >= 0.46f) &&
+                    (obj.bottom >= 0.56f || obj.score >= 0.46f) &&
                     bw < 0.84f &&
                     topUnclipped &&
                     (botUnclipped || (obj.bottom <= 0.995f && bh >= 0.34f))
                 ) {
                     val isLowStool = obj.category == "chair" &&
-                        bh <= 0.19f &&
-                        obj.bottom >= 0.78f &&
-                        (bh / bw.coerceAtLeast(0.03f)) <= 1.05f
+                        bh <= 0.33f &&
+                        obj.top >= 0.36f &&
+                        obj.bottom >= 0.54f &&
+                        (bh / bw.coerceAtLeast(0.03f)) <= 1.28f
                     val kind = if (isLowStool) {
                         ReferenceAnchorKind.LOW_SIDEWALK_STOOL
                     } else {
@@ -505,6 +1073,45 @@ object MetricReferenceScaleSolver {
                         observedSizeNorm = bh,
                         impliedHumanHeightAtRef = (bh * (humanHeightM / realH))
                             .coerceIn(0.26f, MAX_BODY_H)
+                    )
+                }
+
+                "potted plant" -> if (obj.score >= 0.32f &&
+                    obj.top >= 0.16f &&
+                    obj.bottom >= 0.44f &&
+                    bh in 0.08f..0.44f &&
+                    topUnclipped &&
+                    botUnclipped
+                ) {
+                    // Ground/patio planter pot + foliage (~0.88m canonical height)
+                    val planterM = 0.88f
+                    rulers += MetricReferenceRuler(
+                        kind = ReferenceAnchorKind.LOW_WALL_CURB_BENCH,
+                        confidence = min(0.72f, obj.score * 0.86f),
+                        cx = obj.centerX,
+                        footY = obj.bottom.coerceIn(0.50f, 0.96f),
+                        observedSizeNorm = bh,
+                        impliedHumanHeightAtRef = (bh * (humanHeightM / planterM))
+                            .coerceIn(MIN_BODY_H, MAX_BODY_H),
+                        realMeters = planterM
+                    )
+                }
+
+                "fire hydrant", "suitcase" -> if (obj.score >= 0.34f &&
+                    obj.bottom >= 0.50f &&
+                    topUnclipped &&
+                    botUnclipped
+                ) {
+                    val propM = if (obj.category == "fire hydrant") 0.68f else 0.58f
+                    rulers += MetricReferenceRuler(
+                        kind = ReferenceAnchorKind.LOW_WALL_CURB_BENCH,
+                        confidence = min(0.76f, obj.score * 0.88f),
+                        cx = obj.centerX,
+                        footY = obj.bottom.coerceIn(0.54f, 0.96f),
+                        observedSizeNorm = bh,
+                        impliedHumanHeightAtRef = (bh * (humanHeightM / propM))
+                            .coerceIn(MIN_BODY_H, MAX_BODY_H),
+                        realMeters = propM
                     )
                 }
             }
@@ -653,7 +1260,8 @@ object MetricReferenceScaleSolver {
         }
 
         // 2. Stair Riser Flight (~0.165m per step -> ~10 steps = 1.65m human)
-        if (verticalProp.stairRiserCount >= 4) {
+        // Skip flagstone garden path joints when blooming flower bushes flank the path (`c12`)!
+        if (verticalProp.stairRiserCount >= 4 && !verticalProp.hasFloralCluster) {
             val riserMeasure = measureStairForegroundRiserPitch(
                 luma = luma,
                 width = width,
@@ -675,7 +1283,7 @@ object MetricReferenceScaleSolver {
         }
 
         // 3. Doorway Entrance (~2.10m) & Ground-Floor Window (~1.25m) jamb+lintel scanner
-        if (frameRuler != null) {
+        if (frameRuler != null && !verticalProp.hasFullLengthMirrorFrame) {
             rulers += frameRuler
         }
 
@@ -927,12 +1535,17 @@ object MetricReferenceScaleSolver {
     }
 
     internal fun decodeNeuralMetricRulers(metricRefOut20: FloatArray?): List<MetricReferenceRuler> {
-        if (metricRefOut20 == null || metricRefOut20.size < METRIC_REF_OUT_DIM) {
+        if (metricRefOut20 == null || metricRefOut20.size < LEGACY_METRIC_REF_OUT_DIM) {
             return emptyList()
+        }
+        val effClassCount = if (metricRefOut20.size >= METRIC_REF_OUT_DIM) {
+            REF_CLASS_COUNT
+        } else {
+            LEGACY_REF_CLASS_COUNT
         }
         var bestIdx = -1
         var bestProb = 0f
-        for (i in 0 until REF_CLASS_COUNT) {
+        for (i in 0 until effClassCount) {
             val prob = sigmoidScalar(metricRefOut20[i])
             if (prob > bestProb) {
                 bestProb = prob
@@ -942,10 +1555,10 @@ object MetricReferenceScaleSolver {
         val kind = ReferenceAnchorKind.fromIndex(bestIdx) ?: return emptyList()
         if (bestProb < 0.48f) return emptyList()
 
-        val refCx = metricRefOut20[REF_CLASS_COUNT].coerceIn(0.05f, 0.95f)
-        val refFootY = metricRefOut20[REF_CLASS_COUNT + 1].coerceIn(0.48f, 0.98f)
-        val refObsSize = metricRefOut20[REF_CLASS_COUNT + 2].coerceIn(0.01f, 0.96f)
-        val refImpliedH = (0.15f + 0.80f * metricRefOut20[REF_CLASS_COUNT + 3])
+        val refCx = metricRefOut20[effClassCount].coerceIn(0.05f, 0.95f)
+        val refFootY = metricRefOut20[effClassCount + 1].coerceIn(0.48f, 0.98f)
+        val refObsSize = metricRefOut20[effClassCount + 2].coerceIn(0.01f, 0.96f)
+        val refImpliedH = (0.15f + 0.80f * metricRefOut20[effClassCount + 3])
             .coerceIn(MIN_BODY_H, MAX_BODY_H)
 
         return listOf(
@@ -968,9 +1581,14 @@ object MetricReferenceScaleSolver {
         val imuHorizon = (0.47f + tan(Math.toRadians(pitchDeg.toDouble())).toFloat() * 0.52f)
             .coerceIn(-0.08f, 0.78f)
         val neuralHorizon = if (metricRefOut20 != null &&
-            metricRefOut20.size >= METRIC_REF_OUT_DIM
+            metricRefOut20.size >= LEGACY_METRIC_REF_OUT_DIM
         ) {
-            (-0.15f + 1.00f * metricRefOut20[REF_CLASS_COUNT + 4]).coerceIn(-0.10f, 0.78f)
+            val effClassCount = if (metricRefOut20.size >= METRIC_REF_OUT_DIM) {
+                REF_CLASS_COUNT
+            } else {
+                LEGACY_REF_CLASS_COUNT
+            }
+            (-0.15f + 1.00f * metricRefOut20[effClassCount + 4]).coerceIn(-0.10f, 0.78f)
         } else {
             null
         }
@@ -1002,7 +1620,10 @@ object MetricReferenceScaleSolver {
         baseProbabilities: List<Float>,
         rulers: List<MetricReferenceRuler>,
         neuralMetricRef20: FloatArray?,
-        hasForegroundDoorwayPortal: Boolean = false
+        hasForegroundDoorwayPortal: Boolean = false,
+        hasFullLengthMirrorFrame: Boolean = false,
+        hasCrosswalkStripes: Boolean = false,
+        hasFloralCluster: Boolean = false
     ): List<Float> {
         if (baseProbabilities.size != DirectorTaxonomy.SCENE_CLASSES.size) {
             return baseProbabilities
@@ -1016,8 +1637,13 @@ object MetricReferenceScaleSolver {
                 kindStrength[idx] = ruler.confidence
             }
         }
-        if (neuralMetricRef20 != null && neuralMetricRef20.size >= REF_CLASS_COUNT) {
-            for (i in 0 until REF_CLASS_COUNT) {
+        if (neuralMetricRef20 != null && neuralMetricRef20.size >= LEGACY_REF_CLASS_COUNT) {
+            val effClasses = if (neuralMetricRef20.size >= METRIC_REF_OUT_DIM) {
+                REF_CLASS_COUNT
+            } else {
+                LEGACY_REF_CLASS_COUNT
+            }
+            for (i in 0 until effClasses) {
                 val p = sigmoidScalar(neuralMetricRef20[i])
                 if (p >= 0.50f) {
                     kindStrength[i] = max(kindStrength[i], p * 0.85f)
@@ -1034,6 +1660,15 @@ object MetricReferenceScaleSolver {
 
         if (hasForegroundDoorwayPortal) {
             addEvidence("doorway_shopfront", 0.52f)
+        }
+        if (hasFullLengthMirrorFrame) {
+            addEvidence("mirror_elevator_indoor", 0.58f)
+        }
+        if (hasCrosswalkStripes) {
+            addEvidence("crosswalk_intersection", 0.52f)
+        }
+        if (hasFloralCluster) {
+            addEvidence("garden_flowers", 0.42f)
         }
         val poleW = max(
             kindStrength[ReferenceAnchorKind.CONCRETE_UTILITY_POLE.index],
@@ -1088,6 +1723,15 @@ object MetricReferenceScaleSolver {
         val crosswalkW = kindStrength[ReferenceAnchorKind.CROSSWALK_STRIPE_BAND.index]
         if (crosswalkW >= 0.50f) {
             addEvidence("crosswalk_intersection", 0.26f * crosswalkW)
+        }
+        val mirrorW = kindStrength[ReferenceAnchorKind.FULL_LENGTH_MIRROR.index]
+        if (mirrorW >= 0.50f) {
+            addEvidence("mirror_elevator_indoor", 0.34f * mirrorW)
+        }
+        val plantW = kindStrength[ReferenceAnchorKind.POTTED_PLANT_PLANTER.index]
+        if (plantW >= 0.50f) {
+            addEvidence("garden_flowers", 0.18f * plantW)
+            addEvidence("park_foliage", 0.12f * plantW)
         }
 
         var sum = 0f

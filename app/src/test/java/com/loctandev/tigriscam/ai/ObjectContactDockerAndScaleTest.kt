@@ -379,4 +379,304 @@ class ObjectContactDockerAndScaleTest {
         assertEquals("porch_steps", porchSol.primaryPropLabel)
         assertEquals("her_stairs_sit_knees", porchSol.rankedPoseIds.first())
     }
+
+    @Test
+    fun solve_v13MultiStyleMirrorMaleCarLowStoolAndLaptopChair_resolvePhysically() {
+        // 1. Indoor full-length floor mirror (`c04`) -> Pinterest 2-style mirror framing:
+        //    - 1.0x / 1.4x full-length mirror -> subject stands on the real floor right in front
+        //      of `mép dưới gương` (`her_street_bag_ootd`), height calibrated from deduced `H_kính`
+        //    - 1.70x close mirror zoom -> waist-up mirror selfie (`her_mirror_phone_ootd`)
+        val mirrorProp = VerticalPropDetection(
+            hasFullLengthMirrorFrame = true,
+            portalLeftJambX = 0.34f,
+            portalRightJambX = 0.65f,
+            mirrorTopY = 0.16f,
+            mirrorBottomY = 0.84f,
+            reflectedPlantTopY = 0.495f,
+            reflectedPlantFootY = 0.620f
+        )
+        val mirrorSol = SpatialAffordanceSolver.solve(
+            detectedObjects = emptyList(),
+            verticalProp = mirrorProp,
+            neuralAnchor = NormalizedAnchor(cx = 0.50f, cy = 0.56f, h = 0.52f),
+            anchorHeatmap49 = null,
+            neuralTopPoseIds = listOf("her_tree_pole_lean"),
+            topSceneId = "mirror_elevator_indoor",
+            topSceneScore = 0.65f,
+            subjectGroupCode = 0,
+            zoomRatio = 1.0f
+        )
+        assertEquals(AffordanceKind.FREE_STANDING, mirrorSol.affordanceKind)
+        assertEquals("mirror_frame", mirrorSol.primaryPropLabel)
+        assertEquals("her_mirror_standing_ootd", mirrorSol.rankedPoseIds.first())
+        assertTrue(mirrorSol.anchor.cx in 0.44f..0.56f)
+        val mirrorFoot1x = mirrorSol.anchor.cy + 0.462f * mirrorSol.anchor.h
+        assertTrue(
+            "Subject feet at 1.0x must stand on real floor in front of mép gương (>= 0.84), got $mirrorFoot1x",
+            mirrorFoot1x >= 0.84f
+        )
+        assertTrue(
+            "Standing height in front of tall 2.5m mirror should be ~0.44..0.64, got ${mirrorSol.anchor.h}",
+            mirrorSol.anchor.h in 0.44f..0.64f
+        )
+
+        val mirrorZoom14Sol = SpatialAffordanceSolver.solve(
+            detectedObjects = emptyList(),
+            verticalProp = mirrorProp.copy(
+                portalLeftJambX = 0.27f,
+                portalRightJambX = 0.71f,
+                mirrorTopY = 0.0f,
+                mirrorBottomY = 0.95f
+            ),
+            neuralAnchor = NormalizedAnchor(cx = 0.49f, cy = 0.56f, h = 0.58f),
+            anchorHeatmap49 = null,
+            neuralTopPoseIds = listOf("her_tree_pole_lean"),
+            topSceneId = "mirror_elevator_indoor",
+            topSceneScore = 0.65f,
+            subjectGroupCode = 0,
+            zoomRatio = 1.40f
+        )
+        assertEquals("mirror_frame", mirrorZoom14Sol.primaryPropLabel)
+        assertEquals("her_mirror_standing_ootd", mirrorZoom14Sol.rankedPoseIds.first())
+        assertTrue(mirrorZoom14Sol.anchor.h in 0.50f..0.76f)
+
+        val mirrorCloseSelfieSol = SpatialAffordanceSolver.solve(
+            detectedObjects = emptyList(),
+            verticalProp = mirrorProp.copy(
+                portalLeftJambX = 0.18f,
+                portalRightJambX = 0.82f,
+                mirrorTopY = 0.01f,
+                mirrorBottomY = 0.97f
+            ),
+            neuralAnchor = NormalizedAnchor(cx = 0.50f, cy = 0.58f, h = 0.60f),
+            anchorHeatmap49 = null,
+            neuralTopPoseIds = listOf("her_tree_pole_lean"),
+            topSceneId = "mirror_elevator_indoor",
+            topSceneScore = 0.70f,
+            subjectGroupCode = 0,
+            zoomRatio = 1.70f
+        )
+        assertEquals("her_mirror_phone_ootd", mirrorCloseSelfieSol.rankedPoseIds.first())
+
+        // 2. Male beside parked classic car at ~4.5m (`c07`, car.bottom=0.52, car.height=0.22)
+        // -> docks shoes at car tire base (~0.535) and scales ~1.72m man to ~0.26..0.34 (not 0.54 giant!)
+        val classicCar = DetectedSceneObject("car", 0.72f, 0.08f, 0.30f, 0.92f, 0.52f)
+        val himCarSol = SpatialAffordanceSolver.solve(
+            detectedObjects = listOf(classicCar),
+            verticalProp = VerticalPropDetection(),
+            neuralAnchor = NormalizedAnchor(cx = 0.50f, cy = 0.52f, h = 0.54f),
+            anchorHeatmap49 = null,
+            neuralTopPoseIds = listOf("him_hands_pocket"),
+            topSceneId = "vehicle_motorbike_side",
+            topSceneScore = 0.68f,
+            subjectGroupCode = 1,
+            zoomRatio = 1.0f
+        )
+        assertEquals(AffordanceKind.VEHICLE_SIDE, himCarSol.affordanceKind)
+        assertEquals("him_car_hood_casual_lean", himCarSol.rankedPoseIds.first())
+        assertTrue(himCarSol.anchor.h in 0.24f..0.38f)
+
+        val himCarZoomSol = SpatialAffordanceSolver.solve(
+            detectedObjects = listOf(classicCar),
+            verticalProp = VerticalPropDetection(),
+            neuralAnchor = NormalizedAnchor(cx = 0.50f, cy = 0.52f, h = 0.58f),
+            anchorHeatmap49 = null,
+            neuralTopPoseIds = listOf("him_hands_pocket"),
+            topSceneId = "vehicle_motorbike_side",
+            topSceneScore = 0.68f,
+            subjectGroupCode = 1,
+            zoomRatio = 1.40f
+        )
+        assertEquals("him_car_window_portrait", himCarZoomSol.rankedPoseIds.first())
+
+        val duoCarSol = SpatialAffordanceSolver.solve(
+            detectedObjects = listOf(classicCar),
+            verticalProp = VerticalPropDetection(),
+            neuralAnchor = NormalizedAnchor(cx = 0.50f, cy = 0.52f, h = 0.54f),
+            anchorHeatmap49 = null,
+            neuralTopPoseIds = listOf("duo_lean_shoulder"),
+            topSceneId = "vehicle_motorbike_side",
+            topSceneScore = 0.68f,
+            subjectGroupCode = 2,
+            zoomRatio = 1.0f
+        )
+        assertEquals("duo_car_side_lean", duoCarSol.rankedPoseIds.first())
+
+        // 3. Vietnamese low sidewalk stool (`0.36m`, height=0.18, top=0.48, bottom=0.66)
+        // -> docks hip onto stool top and selects dedicated v14 stool coffee poses (`>=0.44` height)
+        val lowPlasticStool = DetectedSceneObject("chair", 0.64f, 0.56f, 0.48f, 0.76f, 0.66f)
+        val stoolSol = SpatialAffordanceSolver.solve(
+            detectedObjects = listOf(lowPlasticStool),
+            verticalProp = VerticalPropDetection(propCx = 0.20f, propScore = 0.42f),
+            neuralAnchor = NormalizedAnchor(cx = 0.32f, cy = 0.70f, h = 0.36f),
+            anchorHeatmap49 = null,
+            neuralTopPoseIds = listOf("him_tree_pole_lean"),
+            topSceneId = "ledge_bench",
+            topSceneScore = 0.58f,
+            subjectGroupCode = 1,
+            zoomRatio = 1.0f
+        )
+        assertEquals(AffordanceKind.SIT_PROP, stoolSol.affordanceKind)
+        assertEquals("him_sidewalk_stool_coffee", stoolSol.rankedPoseIds.first())
+        assertTrue(stoolSol.anchor.h >= 0.44f)
+
+        val herStoolSol = SpatialAffordanceSolver.solve(
+            detectedObjects = listOf(lowPlasticStool),
+            verticalProp = VerticalPropDetection(),
+            neuralAnchor = NormalizedAnchor(cx = 0.45f, cy = 0.66f, h = 0.40f),
+            anchorHeatmap49 = null,
+            neuralTopPoseIds = listOf("her_sitting_ledge"),
+            topSceneId = "ledge_bench",
+            topSceneScore = 0.58f,
+            subjectGroupCode = 0,
+            zoomRatio = 1.0f
+        )
+        assertEquals("her_sidewalk_stool_coffee", herStoolSol.rankedPoseIds.first())
+
+        // 4. Laptop on wooden cafe table + adjacent bentwood chair at 1.0x (`c01`)
+        // -> routes to seated `him_cafe_chair_table_sit` instead of standing book-reader!
+        val laptop = DetectedSceneObject("laptop", 0.78f, 0.12f, 0.26f, 0.48f, 0.44f)
+        val cafeTable = DetectedSceneObject("dining table", 0.74f, 0.08f, 0.36f, 0.84f, 0.88f)
+        val cafeChair = DetectedSceneObject("chair", 0.70f, 0.58f, 0.28f, 0.94f, 0.84f)
+        val laptopCafeSol = SpatialAffordanceSolver.solve(
+            detectedObjects = listOf(laptop, cafeTable, cafeChair),
+            verticalProp = VerticalPropDetection(),
+            neuralAnchor = NormalizedAnchor(cx = 0.52f, cy = 0.56f, h = 0.62f),
+            anchorHeatmap49 = null,
+            neuralTopPoseIds = listOf("him_bookstore_browse"),
+            topSceneId = "bookstore_workspace",
+            topSceneScore = 0.60f,
+            subjectGroupCode = 1,
+            zoomRatio = 1.0f
+        )
+        assertEquals(AffordanceKind.TABLE_INTERACT, laptopCafeSol.affordanceKind)
+        assertEquals("bistro_chair_table", laptopCafeSol.primaryPropLabel)
+        assertEquals("him_cafe_chair_table_sit", laptopCafeSol.rankedPoseIds.first())
+
+        // 5. Remaining v14 poses: DUO mirror, DUO cafe table, HER 1.35x tree peek, HER sea railing,
+        // HER ascending stairs, and CREW staggered stairs
+        val duoMirrorFullSol = SpatialAffordanceSolver.solve(
+            detectedObjects = emptyList(),
+            verticalProp = mirrorProp,
+            neuralAnchor = NormalizedAnchor(cx = 0.50f, cy = 0.56f, h = 0.56f),
+            anchorHeatmap49 = null,
+            neuralTopPoseIds = listOf("duo_halfbody_embrace"),
+            topSceneId = "mirror_elevator_indoor",
+            topSceneScore = 0.70f,
+            subjectGroupCode = 2,
+            zoomRatio = 1.15f
+        )
+        assertEquals("duo_mirror_standing_ootd", duoMirrorFullSol.rankedPoseIds.first())
+        assertTrue(duoMirrorFullSol.anchor.h in 0.46f..0.72f)
+        val farScooter6m = DetectedSceneObject("motorcycle", 0.62f, 0.38f, 0.44f, 0.58f, 0.61f)
+        val farScooterSol = SpatialAffordanceSolver.solve(
+            detectedObjects = listOf(farScooter6m),
+            verticalProp = VerticalPropDetection(
+                propCx = 0.70f,
+                propScore = 0.60f,
+                propBaseY = 0.62f
+            ),
+            neuralAnchor = NormalizedAnchor(cx = 0.66f, cy = 0.54f, h = 0.30f),
+            anchorHeatmap49 = null,
+            neuralTopPoseIds = listOf("her_tree_pole_lean"),
+            topSceneId = "tree_pole_pillar",
+            topSceneScore = 0.52f,
+            subjectGroupCode = 0,
+            zoomRatio = 1.0f
+        )
+        assertEquals(AffordanceKind.VEHICLE_SIDE, farScooterSol.affordanceKind)
+        assertEquals("her_scooter_side_stand_far", farScooterSol.rankedPoseIds.first())
+
+        val duoMirrorCloseSol = SpatialAffordanceSolver.solve(
+            detectedObjects = emptyList(),
+            verticalProp = mirrorProp.copy(
+                portalLeftJambX = 0.16f,
+                portalRightJambX = 0.84f,
+                mirrorBottomY = 0.97f
+            ),
+            neuralAnchor = NormalizedAnchor(cx = 0.50f, cy = 0.58f, h = 0.60f),
+            anchorHeatmap49 = null,
+            neuralTopPoseIds = listOf("duo_halfbody_embrace"),
+            topSceneId = "mirror_elevator_indoor",
+            topSceneScore = 0.70f,
+            subjectGroupCode = 2,
+            zoomRatio = 1.70f
+        )
+        assertEquals("duo_mirror_ootd_selfie", duoMirrorCloseSol.rankedPoseIds.first())
+
+        val duoCafeSol = SpatialAffordanceSolver.solve(
+            detectedObjects = listOf(cafeTable),
+            verticalProp = VerticalPropDetection(),
+            neuralAnchor = NormalizedAnchor(cx = 0.50f, cy = 0.58f, h = 0.54f),
+            anchorHeatmap49 = null,
+            neuralTopPoseIds = listOf("duo_halfbody_embrace"),
+            topSceneId = "cafe_table",
+            topSceneScore = 0.72f,
+            subjectGroupCode = 2,
+            zoomRatio = 1.25f
+        )
+        assertEquals("duo_cafe_table_chat", duoCafeSol.rankedPoseIds.first())
+
+        val treePeekSol = SpatialAffordanceSolver.solve(
+            detectedObjects = emptyList(),
+            verticalProp = VerticalPropDetection(
+                propCx = 0.20f,
+                propScore = 0.62f,
+                propBaseY = 0.76f,
+                propWidthFraction = 0.08f,
+                hasForegroundTreeTrunk = true
+            ),
+            neuralAnchor = NormalizedAnchor(cx = 0.44f, cy = 0.58f, h = 0.54f),
+            anchorHeatmap49 = null,
+            neuralTopPoseIds = listOf("her_tree_pole_lean"),
+            topSceneId = "tree_pole_pillar",
+            topSceneScore = 0.68f,
+            subjectGroupCode = 0,
+            zoomRatio = 1.35f
+        )
+        assertEquals("her_tree_trunk_peek", treePeekSol.rankedPoseIds.first())
+        assertTrue(
+            "Waist-cropped tree peek must stay flush near bottom (>=0.62 cy)",
+            treePeekSol.anchor.cy >= 0.60f
+        )
+
+        val seaRailingSol = SpatialAffordanceSolver.solve(
+            detectedObjects = emptyList(),
+            verticalProp = VerticalPropDetection(),
+            neuralAnchor = NormalizedAnchor(cx = 0.50f, cy = 0.56f, h = 0.62f),
+            anchorHeatmap49 = null,
+            neuralTopPoseIds = listOf("her_look_back"),
+            topSceneId = "waterfront_beach",
+            topSceneScore = 0.72f,
+            subjectGroupCode = 0,
+            zoomRatio = 1.0f
+        )
+        assertEquals("her_railing_sea_breeze", seaRailingSol.rankedPoseIds.first())
+
+        val tallStairsSol = SpatialAffordanceSolver.solve(
+            detectedObjects = emptyList(),
+            verticalProp = VerticalPropDetection(stairRiserCount = 14),
+            neuralAnchor = NormalizedAnchor(cx = 0.50f, cy = 0.64f, h = 0.42f),
+            anchorHeatmap49 = null,
+            neuralTopPoseIds = listOf("her_look_back"),
+            topSceneId = "stairs_steps",
+            topSceneScore = 0.75f,
+            subjectGroupCode = 0,
+            zoomRatio = 1.0f
+        )
+        assertEquals("her_stairs_walk_up_back", tallStairsSol.rankedPoseIds.first())
+
+        val crewStairsSol = SpatialAffordanceSolver.solve(
+            detectedObjects = emptyList(),
+            verticalProp = VerticalPropDetection(stairRiserCount = 6),
+            neuralAnchor = NormalizedAnchor(cx = 0.50f, cy = 0.58f, h = 0.62f),
+            anchorHeatmap49 = null,
+            neuralTopPoseIds = listOf("crew_three_standing"),
+            topSceneId = "stairs_steps",
+            topSceneScore = 0.75f,
+            subjectGroupCode = 3,
+            zoomRatio = 1.0f
+        )
+        assertEquals("crew_stairs_sit_tier", crewStairsSol.rankedPoseIds.first())
+    }
 }

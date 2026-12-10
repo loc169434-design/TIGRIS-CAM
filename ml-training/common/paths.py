@@ -168,6 +168,7 @@ def adapt_state_dict_for_model(
                     "fpn_spatial_attn.",
                     "fpn_heatmap_conv.",
                     "scene_fpn_ref_head.",
+                    "pose_fpn_ref_head.",
                     "fpn_spatial_reg_head.",
                     "metric_ref_class_head.",
                     "metric_ref_geom_head.",
@@ -180,6 +181,7 @@ def adapt_state_dict_for_model(
                         (
                             "fpn_heatmap_conv.",
                             "scene_fpn_ref_head.3.",
+                            "pose_fpn_ref_head.3.",
                             "fpn_spatial_reg_head.2.",
                             "ref_scale_gate.2.",
                         )
@@ -233,7 +235,7 @@ def adapt_state_dict_for_model(
                 # Row 19 (`him_tree_pole_lean`) <- 0.5 * `him_hands_pocket` (3) + 0.5 * `him_railing_look_away` (13)
                 if out.shape[0] > 19 and 19 >= n_old:
                     out[19] = 0.5 * (src[3] + src[13])
-                if n_old >= 56 and out.shape[0] >= 60:
+                if n_old >= 56 and out.shape[0] >= 60 and n_old < 60:
                     # 56: her_car_window_portrait <- 0.5 * her_balcony_lean (9) + 0.5 * her_motorbike_hip_lean (35)
                     out[56] = 0.5 * (src[9] + src[35])
                     # 57: her_car_hood_casual_lean <- 0.5 * her_standing_hip (0) + 0.5 * her_motorbike_hip_lean (35)
@@ -242,6 +244,54 @@ def adapt_state_dict_for_model(
                     out[58] = 0.5 * (src[37] + src[35])
                     # 59: her_cafe_chair_table_sit <- 0.5 * her_sitting_ledge (1) + 0.5 * her_cafe_chin_rest (8)
                     out[59] = 0.5 * (src[1] + src[8])
+                if n_old >= 56 and out.shape[0] >= 72:
+                    # Warm-start v14 poses 60..71 from semantically closest trained pose heads:
+                    src_56 = out[56]
+                    src_57 = out[57]
+                    src_59 = out[59]
+                    # 60: him_car_hood_casual_lean <- 0.5 * him_hands_pocket (3) + 0.5 * her_car_hood_casual_lean (57)
+                    out[60] = 0.5 * (src[3] + src_57)
+                    # 61: him_car_window_portrait <- 0.5 * him_railing_look_away (13) + 0.5 * her_car_window_portrait (56)
+                    out[61] = 0.5 * (src[13] + src_56)
+                    # 62: him_cafe_chair_table_sit <- 0.5 * him_cafe_lean_forward (12) + 0.5 * her_cafe_chair_table_sit (59)
+                    out[62] = 0.5 * (src[12] + src_59)
+                    # 63: him_sidewalk_stool_coffee <- 0.5 * him_sitting_steps (4) + 0.5 * him_cafe_hold_cup (27)
+                    out[63] = 0.5 * (src[4] + src[27])
+                    # 64: her_sidewalk_stool_coffee <- 0.5 * her_sitting_ledge (1) + 0.5 * her_cafe_hold_cup (26)
+                    out[64] = 0.5 * (src[1] + src[26])
+                    # 65: her_railing_sea_breeze <- 0.5 * her_balcony_lean (9) + 0.5 * her_beach_hat_breeze (47)
+                    out[65] = 0.5 * (src[9] + src[47])
+                    # 66: her_stairs_walk_up_back <- 0.5 * her_look_back (2) + 0.5 * her_stairs_sit_knees (43)
+                    out[66] = 0.5 * (src[2] + src[43])
+                    # 67: her_tree_trunk_peek <- 0.5 * her_tree_pole_lean (18) + 0.5 * her_portrait_hand_hair (11)
+                    out[67] = 0.5 * (src[18] + src[11])
+                    # 68: duo_car_side_lean <- 0.5 * duo_lean_shoulder (6) + 0.5 * her_car_hood_casual_lean (57)
+                    out[68] = 0.5 * (src[6] + src_57)
+                    # 69: duo_cafe_table_chat <- 0.5 * duo_halfbody_embrace (15) + 0.5 * her_cafe_hold_cup (26)
+                    out[69] = 0.5 * (src[15] + src[26])
+                    # 70: duo_mirror_ootd_selfie <- 0.5 * duo_halfbody_embrace (15) + 0.5 * her_mirror_phone_ootd (50)
+                    out[70] = 0.5 * (src[15] + src[50])
+                    # 71: crew_stairs_sit_tier <- 0.5 * crew_three_standing (7) + 0.5 * him_stairs_elbow_knee (44)
+                    out[71] = 0.5 * (src[7] + src[44])
+                if n_old >= 56 and out.shape[0] >= 80:
+                    # Warm-start v15 poses 72..79 from closest trained pose prototypes:
+                    src_37 = src[37]  # her_street_bag_ootd
+                    src_50 = src[50]  # her_mirror_phone_ootd
+                    src_51 = src[51]  # him_mirror_casual_fit
+                    src_60 = out[60]  # him_car_hood_casual_lean
+                    src_63 = out[63]  # him_sidewalk_stool_coffee
+                    src_64 = out[64]  # her_sidewalk_stool_coffee
+                    out[72] = 0.5 * (src_37 + src_50)
+                    out[73] = 0.5 * (src_60 + src_51)
+                    out[74] = 0.5 * (src[6] + out[70])
+                    out[75] = 0.5 * (src[35] + out[57])
+                    out[76] = 0.5 * (src[24] + src[36])
+                    out[77] = 0.5 * (out[58] + src[41])
+                    out[78] = 0.5 * (src[53] + 0.5 * (src_63 + src_64))
+                    out[79] = 0.5 * (src[7] + src[55])
+            elif key.startswith("metric_ref_class_head.3.") and n_old >= 14 and out.shape[0] >= 16:
+                out[14] = src[2]
+                out[15] = src[6]
             adapted[key] = out
             continue
 

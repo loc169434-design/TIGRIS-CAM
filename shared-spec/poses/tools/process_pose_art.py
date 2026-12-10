@@ -27,6 +27,12 @@ DEFAULT_RAW_V2_DIR = Path(
 DEFAULT_RAW_V3_DIR = Path(
     "/Users/loc.nguyen2/.gemini/antigravity/brain/504a2e4d-c09f-4a38-85f6-f190f3fa139d/scratch/pose_raw_v3"
 )
+DEFAULT_RAW_V4_DIR = Path(
+    "/Users/loc.nguyen2/.gemini/antigravity/brain/504a2e4d-c09f-4a38-85f6-f190f3fa139d/scratch/pose_raw_v4"
+)
+DEFAULT_RAW_V5_DIR = Path(
+    "/Users/loc.nguyen2/.gemini/antigravity/brain/504a2e4d-c09f-4a38-85f6-f190f3fa139d/scratch/pose_raw_v5"
+)
 ALPHA_NOISE_THRESHOLD = 40
 BBOX_PADDING_RATIO = 0.04
 TARGET_POSE_HEIGHT = 1280
@@ -108,6 +114,30 @@ POSE_SPECS: tuple[PoseSpec, ...] = (
     PoseSpec("duo_bench_sit_chat", "DUO", "FULL_BODY", "Đôi ngồi ghế"),
     PoseSpec("duo_walking_look_each", "DUO", "FULL_BODY", "Đôi dạo phố"),
     PoseSpec("crew_four_v_formation", "CREW", "FULL_BODY", "Nhóm đội hình V"),
+    PoseSpec("her_car_window_portrait", "HER", "HALF_BODY", "Chân dung bên ô tô"),
+    PoseSpec("her_car_hood_casual_lean", "HER", "FULL_BODY", "Tựa hông ô tô"),
+    PoseSpec("her_bicycle_basket_stand", "HER", "FULL_BODY", "Đứng bên xe đạp hoa"),
+    PoseSpec("her_cafe_chair_table_sit", "HER", "FULL_BODY", "Ngồi ghế bàn cafe"),
+    PoseSpec("him_car_hood_casual_lean", "HIM", "FULL_BODY", "Nam tựa ô tô"),
+    PoseSpec("him_car_window_portrait", "HIM", "HALF_BODY", "Nam bên kính xe"),
+    PoseSpec("him_cafe_chair_table_sit", "HIM", "FULL_BODY", "Nam ngồi bàn cafe"),
+    PoseSpec("him_sidewalk_stool_coffee", "HIM", "FULL_BODY", "Nam ghế cóc cafe"),
+    PoseSpec("her_sidewalk_stool_coffee", "HER", "FULL_BODY", "Nữ ghế cóc cafe"),
+    PoseSpec("her_railing_sea_breeze", "HER", "FULL_BODY", "Tựa lan can biển"),
+    PoseSpec("her_stairs_walk_up_back", "HER", "FULL_BODY", "Bước bậc ngoái lại"),
+    PoseSpec("her_tree_trunk_peek", "HER", "HALF_BODY", "Nép gốc cây nắng"),
+    PoseSpec("duo_car_side_lean", "DUO", "FULL_BODY", "Đôi tựa bên ô tô"),
+    PoseSpec("duo_cafe_table_chat", "DUO", "HALF_BODY", "Đôi trò chuyện cafe"),
+    PoseSpec("duo_mirror_ootd_selfie", "DUO", "HALF_BODY", "Đôi chụp gương OOTD"),
+    PoseSpec("crew_stairs_sit_tier", "CREW", "FULL_BODY", "Nhóm ngồi bậc thang"),
+    PoseSpec("her_mirror_standing_ootd", "HER", "FULL_BODY", "Đứng trước gương"),
+    PoseSpec("him_mirror_standing_ootd", "HIM", "FULL_BODY", "Nam đứng trước gương"),
+    PoseSpec("duo_mirror_standing_ootd", "DUO", "FULL_BODY", "Đôi đứng trước gương"),
+    PoseSpec("her_scooter_side_stand_far", "HER", "FULL_BODY", "Đứng cạnh xe máy"),
+    PoseSpec("him_scooter_lean_casual", "HIM", "FULL_BODY", "Nam đứng bên xe"),
+    PoseSpec("her_courtyard_plant_stand", "HER", "FULL_BODY", "Dáng đứng sân vườn"),
+    PoseSpec("duo_sidewalk_stool_chat", "DUO", "FULL_BODY", "Đôi ngồi ghế cóc"),
+    PoseSpec("crew_cafe_patio_gather", "CREW", "FULL_BODY", "Nhóm sân vườn cafe"),
 )
 
 
@@ -223,6 +253,8 @@ def run(
     raw_v2_dir: Path,
     repo_root: Path,
     raw_v3_dir: Path = DEFAULT_RAW_V3_DIR,
+    raw_v4_dir: Path = DEFAULT_RAW_V4_DIR,
+    raw_v5_dir: Path = DEFAULT_RAW_V5_DIR,
 ) -> None:
     shared_poses_dir = repo_root / "shared-spec" / "poses"
     assets_poses_dir = repo_root / "app" / "src" / "main" / "assets" / "poses"
@@ -233,7 +265,7 @@ def run(
     shared_poses_dir.mkdir(parents=True, exist_ok=True)
     assets_poses_dir.mkdir(parents=True, exist_ok=True)
 
-    raw_dirs = (raw_dir, raw_v2_dir, raw_v3_dir)
+    raw_dirs = (raw_v5_dir, raw_v4_dir, raw_v3_dir, raw_v2_dir, raw_dir)
     manifest_entries: list[dict[str, str]] = []
     for spec in POSE_SPECS:
         shared_png = shared_poses_dir / spec.asset_filename
@@ -284,6 +316,8 @@ def main() -> None:
     parser.add_argument("--raw-dir", type=Path, default=DEFAULT_RAW_DIR)
     parser.add_argument("--raw-v2-dir", type=Path, default=DEFAULT_RAW_V2_DIR)
     parser.add_argument("--raw-v3-dir", type=Path, default=DEFAULT_RAW_V3_DIR)
+    parser.add_argument("--raw-v4-dir", type=Path, default=DEFAULT_RAW_V4_DIR)
+    parser.add_argument("--raw-v5-dir", type=Path, default=DEFAULT_RAW_V5_DIR)
     parser.add_argument("--repo-root", type=Path, default=repo_root)
     args = parser.parse_args()
     run(
@@ -291,6 +325,8 @@ def main() -> None:
         raw_v2_dir=args.raw_v2_dir,
         repo_root=args.repo_root,
         raw_v3_dir=args.raw_v3_dir,
+        raw_v4_dir=args.raw_v4_dir,
+        raw_v5_dir=args.raw_v5_dir,
     )
 
 

@@ -24,7 +24,13 @@ data class VerticalPropDetection(
     val stairRiserCount: Int = 0,
     val hasForegroundDoorwayPortal: Boolean = false,
     val portalLeftJambX: Float? = null,
-    val portalRightJambX: Float? = null
+    val portalRightJambX: Float? = null,
+    val hasFullLengthMirrorFrame: Boolean = false,
+    val mirrorTopY: Float? = null,
+    val mirrorBottomY: Float? = null,
+    val reflectedPlantTopY: Float? = null,
+    val reflectedPlantFootY: Float? = null,
+    val hasForegroundTreeTrunk: Boolean = false
 ) {
     val isDetected: Boolean
         get() = propCx != null && propScore >= DETECTION_THRESHOLD
@@ -40,6 +46,8 @@ data class VerticalPropDetection(
  * pillars (`tree_pole_pillar`) and isotropic background clutter on `ARGB_8888` pixel arrays.
  */
 object VerticalPropAnalyzer {
+    private const val MIRROR_VIEW_ASPECT = 0.68f
+    private const val MIRROR_HEIGHT_TO_WIDTH = 2.00f / 0.62f
     private const val MIN_X_FRACTION = 0.05f
     private const val MAX_X_FRACTION = 0.95f
     private const val MIN_Y_FRACTION = 0.08f
@@ -75,41 +83,63 @@ object VerticalPropAnalyzer {
         val chroma = FloatArray(width * height)
         val inv255 = 1f / 255f
         var blossomCount = 0
+        var blueBlossomCount = 0
         var foliageCount = 0
         var blossomXSum = 0f
         var blossomYSum = 0f
+        val minBlueBlossomRow = (height * 0.26f).toInt()
         for (i in 0 until width * height) {
             val px = argbPixels[i]
             val r = ((px ushr 16) and 0xFF) * inv255
             val g = ((px ushr 8) and 0xFF) * inv255
             val b = (px and 0xFF) * inv255
             luma[i] = 0.299f * r + 0.587f * g + 0.114f * b
-            chroma[i] = max(r, max(g, b)) - min(r, min(g, b))
-            // Detect magenta/pink/coral/rose blossoms + green foliage leaves
+            val ch = max(r, max(g, b)) - min(r, min(g, b))
+            chroma[i] = ch
+            val rowIdx = i / width
+            // Detect magenta/pink/coral blossoms + lower-garden hydrangea blue/lavender blossoms
             if (r >= 0.44f && r > g * 1.28f && (r - g) >= 0.14f && b >= g * 0.72f) {
                 blossomCount++
                 blossomXSum += (i % width).toFloat() / width.toFloat()
-                blossomYSum += (i / width).toFloat() / height.toFloat()
+                blossomYSum += rowIdx.toFloat() / height.toFloat()
+            } else if (
+                rowIdx >= minBlueBlossomRow &&
+                b >= 0.42f &&
+                b > g * 1.05f &&
+                (b - g) >= 0.035f &&
+                ch >= 0.10f
+            ) {
+                blueBlossomCount++
+                blossomXSum += (i % width).toFloat() / width.toFloat()
+                blossomYSum += rowIdx.toFloat() / height.toFloat()
             } else if (g >= 0.24f && g > r * 1.08f && g > b * 1.15f) {
                 foliageCount++
             }
         }
         val totalPx = (width * height).coerceAtLeast(1)
+        val pinkRatio = blossomCount.toFloat() / totalPx
+        val totalBlossomCount = blossomCount + blueBlossomCount
+        val totalBlossomRatio = totalBlossomCount.toFloat() / totalPx
+        val foliageRatio = foliageCount.toFloat() / totalPx
         val hasFloralCluster =
-            (blossomCount.toFloat() / totalPx) >= 0.038f &&
-                (foliageCount.toFloat() / totalPx) >= 0.035f
-        val floralCx = if (hasFloralCluster && blossomCount > 0) {
-            (blossomXSum / blossomCount).coerceIn(MIN_X_FRACTION, MAX_X_FRACTION)
+            (pinkRatio >= 0.038f && foliageRatio >= 0.035f) ||
+                (totalBlossomRatio >= 0.022f && foliageRatio >= 0.16f)
+        val floralCx = if (hasFloralCluster && totalBlossomCount > 0) {
+            (blossomXSum / totalBlossomCount).coerceIn(MIN_X_FRACTION, MAX_X_FRACTION)
         } else {
             null
         }
-        val floralCy = if (hasFloralCluster && blossomCount > 0) {
-            (blossomYSum / blossomCount).coerceIn(0.10f, 0.95f)
+        val floralCy = if (hasFloralCluster && totalBlossomCount > 0) {
+            (blossomYSum / totalBlossomCount).coerceIn(0.10f, 0.95f)
         } else {
             null
         }
         val hasCrosswalkStripes = detectLowerZebraCrosswalk(luma, chroma, width, height)
-        val stairRiserCount = estimateStairRiserCount(luma, chroma, width, height)
+        val stairRiserCount = if (foliageRatio >= 0.155f) {
+            0
+        } else {
+            estimateStairRiserCount(luma, chroma, width, height)
+        }
         val groundLineY = estimateLowerGroundLineY(luma, width, height)
 
         val xStart = (width * MIN_X_FRACTION).toInt().coerceIn(2, width - 3)
@@ -256,11 +286,54 @@ object VerticalPropAnalyzer {
             )
         }
 
+        val mirrorBounds = if (foliageRatio < 0.08f && !hasCrosswalkStripes) {
+            detectFullLengthMirrorFrame(
+                argbPixels = argbPixels,
+                luma = luma,
+                colStrength = colStrength,
+                colContinuity = colContinuity,
+                colUpperContinuity = colUpperContinuity,
+                colLowerContinuity = colLowerContinuity,
+                width = width,
+                height = height
+            )
+        } else {
+            null
+        }
+        if (mirrorBounds != null) {
+            val reflectedPlant = scanReflectedMirrorPlantBounds(
+                argbPixels = argbPixels,
+                luma = luma,
+                width = width,
+                height = height,
+                mirrorBounds = mirrorBounds
+            )
+            return VerticalPropDetection(
+                propCx = null,
+                propScore = 0f,
+                clutterScore = clutterScore,
+                candidateCx = null,
+                groundLineY = max(groundLineY, 0.92f),
+                hasFloralCluster = false,
+                hasCrosswalkStripes = false,
+                stairRiserCount = 0,
+                portalLeftJambX = mirrorBounds.leftX,
+                portalRightJambX = mirrorBounds.rightX,
+                hasFullLengthMirrorFrame = true,
+                mirrorTopY = mirrorBounds.topY,
+                mirrorBottomY = mirrorBounds.bottomY,
+                reflectedPlantTopY = reflectedPlant?.first,
+                reflectedPlantFootY = reflectedPlant?.second
+            )
+        }
+
         var bestX = -1
         var bestPeak = 0f
         var bestRawProminence = 0f
-        val poleMinX = max(xStart + wideHalf, (width * 0.18f).toInt())
-        val poleMaxX = min(xEnd - wideHalf, (width * 0.82f).toInt())
+        val minScanFrac = if (foliageRatio >= 0.11f) 0.12f else 0.18f
+        val maxScanFrac = if (foliageRatio >= 0.11f) 0.88f else 0.82f
+        val poleMinX = max(xStart + wideHalf, (width * minScanFrac).toInt())
+        val poleMaxX = min(xEnd - wideHalf, (width * maxScanFrac).toInt())
         for (x in poleMinX..poleMaxX) {
             val rawProminence = bandScores[x] - bgMean * 0.78f
             // Foreground poles/trunks extend down onto the sidewalk (y = 0.82..0.95), whereas
@@ -278,7 +351,33 @@ object VerticalPropAnalyzer {
             }
         }
 
+        val hasLeftParkTrunk =
+            foliageRatio >= 0.11f &&
+                isDarkTreeTrunkNextToWalkway(
+                    luma = luma,
+                    width = width,
+                    height = height,
+                    isLeftTrunk = true,
+                    foliageRatio = foliageRatio
+                )
         if (bestX < 0) {
+            if (hasLeftParkTrunk) {
+                return VerticalPropDetection(
+                    propCx = 0.17f,
+                    propScore = 0.52f,
+                    clutterScore = clutterScore,
+                    candidateCx = 0.17f,
+                    propBaseY = 0.76f,
+                    propWidthFraction = 0.075f,
+                    groundLineY = groundLineY,
+                    hasFloralCluster = hasFloralCluster,
+                    floralCx = floralCx,
+                    floralCy = floralCy,
+                    hasCrosswalkStripes = false,
+                    stairRiserCount = stairRiserCount,
+                    hasForegroundTreeTrunk = true
+                )
+            }
             return VerticalPropDetection(
                 propCx = null,
                 propScore = 0f,
@@ -312,20 +411,75 @@ object VerticalPropAnalyzer {
         } else {
             null
         }
+        val useLeftParkTrunk = hasLeftParkTrunk && (propCx == null || normalizedScore < 0.46f)
+        val effectivePropCx = if (useLeftParkTrunk) 0.17f else propCx
+        val effectiveScore = if (useLeftParkTrunk) {
+            max(normalizedScore, 0.52f)
+        } else {
+            normalizedScore
+        }
+        val effectiveWidth = if (useLeftParkTrunk) {
+            0.075f
+        } else {
+            measuredWidthFrac
+        }
         return VerticalPropDetection(
-            propCx = propCx,
-            propScore = normalizedScore,
+            propCx = effectivePropCx,
+            propScore = effectiveScore,
             clutterScore = clutterScore,
-            candidateCx = candidateCx,
-            propBaseY = measuredBaseY,
-            propWidthFraction = measuredWidthFrac,
+            candidateCx = if (useLeftParkTrunk) 0.17f else (candidateCx ?: effectivePropCx),
+            propBaseY = if (useLeftParkTrunk) {
+                0.76f
+            } else {
+                measuredBaseY
+            },
+            propWidthFraction = effectiveWidth,
             groundLineY = groundLineY,
             hasFloralCluster = hasFloralCluster,
             floralCx = floralCx,
             floralCy = floralCy,
-            hasCrosswalkStripes = hasCrosswalkStripes && normalizedScore < 0.46f,
-            stairRiserCount = stairRiserCount
+            hasCrosswalkStripes = hasCrosswalkStripes && effectiveScore < 0.46f,
+            stairRiserCount = stairRiserCount,
+            hasForegroundTreeTrunk = useLeftParkTrunk || (hasLeftParkTrunk && rawCx <= 0.26f)
         )
+    }
+
+    private fun isDarkTreeTrunkNextToWalkway(
+        luma: FloatArray,
+        width: Int,
+        height: Int,
+        isLeftTrunk: Boolean,
+        foliageRatio: Float = 0f
+    ): Boolean {
+        val y0 = (height * 0.20f).toInt().coerceIn(2, height - 6)
+        val y1 = (height * 0.68f).toInt().coerceIn(y0 + 4, height - 3)
+        val bx0 = ((if (isLeftTrunk) 0.02f else 0.80f) * width).toInt().coerceIn(1, width - 4)
+        val bx1 = ((if (isLeftTrunk) 0.14f else 0.96f) * width).toInt().coerceIn(bx0 + 2, width - 2)
+        var barkSum = 0f
+        var barkCnt = 0
+        for (y in y0..y1 step 2) {
+            for (x in bx0..bx1 step 2) {
+                barkSum += luma[y * width + x]
+                barkCnt++
+            }
+        }
+        val py0 = (height * 0.50f).toInt().coerceIn(2, height - 6)
+        val py1 = (height * 0.85f).toInt().coerceIn(py0 + 4, height - 3)
+        val px0 = ((if (isLeftTrunk) 0.26f else 0.46f) * width).toInt().coerceIn(1, width - 4)
+        val px1 = ((if (isLeftTrunk) 0.54f else 0.74f) * width).toInt().coerceIn(px0 + 2, width - 2)
+        var pathSum = 0f
+        var pathCnt = 0
+        for (y in py0..py1 step 2) {
+            for (x in px0..px1 step 2) {
+                pathSum += luma[y * width + x]
+                pathCnt++
+            }
+        }
+        if (barkCnt == 0 || pathCnt == 0) return false
+        val barkLuma = barkSum / barkCnt
+        val pathLuma = pathSum / pathCnt
+        return (barkLuma <= 0.32f && (pathLuma - barkLuma) >= 0.18f) ||
+            (foliageRatio >= 0.15f && barkLuma <= 0.45f && (pathLuma - barkLuma) >= 0.14f)
     }
 
     private fun estimateLowerGroundLineY(luma: FloatArray, width: Int, height: Int): Float {
@@ -458,10 +612,437 @@ object VerticalPropAnalyzer {
         }
         val interiorLuma = if (interiorCount > 0) interiorLumaSum / interiorCount else 0.5f
         val outerWallLuma = if (outerCount > 0) outerWallLumaSum / outerCount else interiorLuma
-        // Recessed cafe/shop interior is darker than the sunlit exterior doorframe/wall
-        if (interiorLuma > 0.50f || interiorLuma > outerWallLuma * 0.96f) return null
+        // Recessed cafe/shop interior is distinctly darker than the sunlit exterior doorframe/wall
+        // (whereas an indoor floor mirror reflects a bright room >= 0.80x outer wall luma!)
+        if (interiorLuma > 0.42f || interiorLuma > outerWallLuma * 0.78f) return null
 
         return (bestLeftX.toFloat() / width.toFloat()) to (bestRightX.toFloat() / width.toFloat())
+    }
+
+    private data class MirrorFrameBounds(
+        val leftX: Float,
+        val topY: Float,
+        val rightX: Float,
+        val bottomY: Float
+    )
+
+    private fun scanReflectedMirrorPlantBounds(
+        argbPixels: IntArray,
+        luma: FloatArray,
+        width: Int,
+        height: Int,
+        mirrorBounds: MirrorFrameBounds
+    ): Pair<Float, Float>? {
+        val px0 = ((mirrorBounds.leftX + 0.03f) * width).toInt().coerceIn(2, width - 4)
+        val px1 = ((mirrorBounds.rightX - 0.03f) * width).toInt().coerceIn(px0 + 2, width - 3)
+        val py0 = (max(mirrorBounds.topY, 0.04f) * height).toInt().coerceIn(2, height - 4)
+        val py1 = (min(mirrorBounds.bottomY, 0.96f) * height).toInt().coerceIn(py0 + 2, height - 3)
+        val inv255 = 1f / 255f
+        val foliageYs = mutableListOf<Int>()
+        val foliageXs = mutableListOf<Int>()
+        for (y in py0..py1) {
+            for (x in px0..px1) {
+                val idx = y * width + x
+                val px = argbPixels[idx]
+                val r = ((px ushr 16) and 0xFF) * inv255
+                val g = ((px ushr 8) and 0xFF) * inv255
+                val b = (px and 0xFF) * inv255
+                val lum = luma[idx]
+                if (g >= r * 0.93f && g > b * 1.08f && lum in 0.03f..0.36f) {
+                    foliageYs += y
+                    foliageXs += x
+                }
+            }
+        }
+        if (foliageYs.size < 28) return null
+        foliageYs.sort()
+        foliageXs.sort()
+        val yLow = foliageYs[(foliageYs.size * 0.05f).toInt()]
+        val yHigh = foliageYs[(foliageYs.size * 0.95f).toInt()]
+        val xLow = foliageXs[(foliageXs.size * 0.05f).toInt()]
+        val xHigh = foliageXs[(foliageXs.size * 0.95f).toInt()]
+        val canopyH = (yHigh - yLow).toFloat() / height.toFloat()
+        val canopyW = (xHigh - xLow).toFloat() / width.toFloat()
+        if (canopyH !in 0.022f..0.32f || canopyW !in 0.025f..0.32f) return null
+
+        val bx0 = (xLow - 2).coerceIn(1, width - 3)
+        val bx1 = (xHigh + 2).coerceIn(bx0 + 2, width - 2)
+        val sy0 = (yHigh + 1).coerceIn(1, height - 3)
+        val sy1 = (min(mirrorBounds.bottomY, 0.98f) * height).toInt().coerceIn(sy0 + 4, height - 2)
+        var footNorm = (yHigh.toFloat() / height) + 0.85f * canopyH
+        if (sy1 - sy0 >= 6) {
+            val rowTex = FloatArray(sy1 - sy0 + 1)
+            val rowMean = FloatArray(sy1 - sy0 + 1)
+            for (y in sy0..sy1) {
+                var s = 0f
+                var m = luma[y * width + bx0]
+                for (x in bx0 + 1..bx1) {
+                    s += abs(luma[y * width + x] - luma[y * width + x - 1])
+                    m += luma[y * width + x]
+                }
+                rowTex[y - sy0] = s / (bx1 - bx0).coerceAtLeast(1)
+                rowMean[y - sy0] = m / (bx1 - bx0 + 1)
+            }
+            val floorStart = (rowTex.size * 0.75f).toInt()
+            val floorRows = rowTex.copyOfRange(floorStart, rowTex.size).sorted()
+            val floorTex = floorRows.getOrElse(floorRows.size / 2) { 0.01f }
+            val floorMeans = rowMean.copyOfRange(floorStart, rowMean.size).sorted()
+            val floorMean = floorMeans.getOrElse(floorMeans.size / 2) { 0.5f }
+            val thr = floorTex * 2.0f + 0.012f
+            var lastActive = -1
+            var gap = 0
+            for (i in rowTex.indices) {
+                if (rowTex[i] > thr || abs(rowMean[i] - floorMean) > 0.10f) {
+                    lastActive = i
+                    gap = 0
+                } else {
+                    gap++
+                    if (gap > 4 && lastActive >= 0) break
+                    if (gap > 6) break
+                }
+            }
+            if (lastActive >= 2) {
+                footNorm = (sy0 + lastActive).toFloat() / height.toFloat()
+            }
+        }
+        val topNorm = (yLow.toFloat() / height.toFloat()).coerceIn(0.04f, 0.85f)
+        val safeFootNorm = footNorm.coerceIn(topNorm + 0.05f, 0.94f)
+        return topNorm to safeFootNorm
+    }
+
+    /**
+     * Per-column fraction of mid-frame rows (`0.30..0.74`) where the column is a thin DARK ridge
+     * (darker than both neighbours at offset 2..7px). A bronze/black mirror bezel is a ridge, while
+     * a wall corner or door edge is only a one-sided step edge.
+     */
+    internal fun computeDarkRidgeFractions(luma: FloatArray, width: Int, height: Int): FloatArray {
+        val out = FloatArray(width)
+        val y0 = (height * 0.30f).toInt().coerceIn(1, height - 2)
+        val y1 = (height * 0.74f).toInt().coerceIn(y0 + 1, height - 1)
+        val rows = (y1 - y0).coerceAtLeast(1)
+        val offsets = intArrayOf(2, 3, 5, 7)
+        for (x in 8 until width - 8) {
+            var ridgeRows = 0
+            for (y in y0 until y1) {
+                val row = y * width
+                val c = luma[row + x]
+                var isRidge = false
+                for (k in offsets) {
+                    if (c + 0.05f < luma[row + x - k] && c + 0.05f < luma[row + x + k]) {
+                        isRidge = true
+                        break
+                    }
+                }
+                if (isRidge) ridgeRows++
+            }
+            out[x] = ridgeRows.toFloat() / rows
+        }
+        return out
+    }
+
+    private fun findDarkBezelRidgePair(luma: FloatArray, width: Int, height: Int): Pair<Int, Int>? {
+        val frac = computeDarkRidgeFractions(luma, width, height)
+        // Collapse adjacent ridge columns into peaks (bezels are 2..10px wide)
+        val peaks = mutableListOf<Pair<Int, Float>>()
+        var x = 8
+        while (x < width - 8) {
+            if (frac[x] >= 0.62f) {
+                var bestX = x
+                var bestF = frac[x]
+                var e = x
+                while (e + 1 < width - 8 && frac[e + 1] >= 0.62f) {
+                    e++
+                    if (frac[e] > bestF) {
+                        bestF = frac[e]
+                        bestX = e
+                    }
+                }
+                peaks += bestX to bestF
+                x = e + 1
+            } else {
+                x++
+            }
+        }
+        var best: Pair<Int, Int>? = null
+        var bestScore = 0f
+        for ((lx, lf) in peaks) {
+            val ln = lx.toFloat() / width
+            if (ln !in 0.03f..0.46f) continue
+            for ((rx, rf) in peaks) {
+                val rn = rx.toFloat() / width
+                if (rn !in 0.54f..0.97f) continue
+                val span = rn - ln
+                if (span !in 0.22f..0.92f) continue
+                if (abs((ln + rn) - 1.0f) > 0.30f) continue
+                if (min(lf, rf) / max(lf, rf) < 0.70f) continue
+                val score = lf + rf + 0.25f * span
+                if (score > bestScore) {
+                    bestScore = score
+                    best = lx to rx
+                }
+            }
+        }
+        return best
+    }
+
+    private fun detectFullLengthMirrorFrame(
+        argbPixels: IntArray,
+        luma: FloatArray,
+        colStrength: FloatArray,
+        colContinuity: FloatArray,
+        colUpperContinuity: FloatArray,
+        colLowerContinuity: FloatArray,
+        width: Int,
+        height: Int
+    ): MirrorFrameBounds? {
+        val leftX0 = (width * 0.05f).toInt().coerceIn(2, width - 6)
+        val leftX1 = (width * 0.42f).toInt().coerceIn(leftX0 + 1, width - 5)
+        val rightX0 = (width * 0.58f).toInt().coerceIn(leftX1 + 2, width - 4)
+        val rightX1 = (width * 0.95f).toInt().coerceIn(rightX0 + 1, width - 3)
+
+        // Primary: thin dark bezel ridges (robust at 1.0x..1.85x zoom, never a wall corner step)
+        val ridgePair = findDarkBezelRidgePair(luma, width, height)
+        var bestLeftX = ridgePair?.first ?: -1
+        var bestLeftScore = if (ridgePair != null) 1f else 0f
+        for (x in leftX0..leftX1) {
+            if (ridgePair != null) break
+            if (colContinuity[x] >= 0.50f &&
+                colUpperContinuity[x] >= 0.42f &&
+                colLowerContinuity[x] >= 0.42f &&
+                colStrength[x] >= 0.075f
+            ) {
+                val score = colStrength[x] * colContinuity[x]
+                if (score > bestLeftScore) {
+                    bestLeftScore = score
+                    bestLeftX = x
+                }
+            }
+        }
+        var bestRightX = ridgePair?.second ?: -1
+        var bestRightScore = if (ridgePair != null) 1f else 0f
+        for (x in rightX0..rightX1) {
+            if (ridgePair != null) break
+            if (colContinuity[x] >= 0.50f &&
+                colUpperContinuity[x] >= 0.42f &&
+                colLowerContinuity[x] >= 0.42f &&
+                colStrength[x] >= 0.075f
+            ) {
+                val score = colStrength[x] * colContinuity[x]
+                if (score > bestRightScore) {
+                    bestRightScore = score
+                    bestRightX = x
+                }
+            }
+        }
+        if (bestLeftX < 0 || bestRightX < 0) return null
+
+        val leftNorm = bestLeftX.toFloat() / width.toFloat()
+        val rightNorm = bestRightX.toFloat() / width.toFloat()
+        val spanNorm = rightNorm - leftNorm
+        if (spanNorm !in 0.24f..0.90f) return null
+        if (abs((leftNorm + rightNorm) - 1.0f) > 0.24f) return null
+
+        val minBezel = min(bestLeftScore, bestRightScore)
+        val maxBezel = max(bestLeftScore, bestRightScore).coerceAtLeast(1e-4f)
+        if (ridgePair == null && minBezel / maxBezel < 0.52f) return null
+
+        val midX0 = (bestLeftX + (width * 0.05f).toInt()).coerceIn(2, width - 4)
+        val midX1 = (bestRightX - (width * 0.05f).toInt()).coerceIn(midX0 + 1, width - 3)
+        val topY0 = (height * 0.04f).toInt().coerceIn(1, height - 4)
+        val topY1 = (height * 0.24f).toInt().coerceIn(topY0 + 1, height - 3)
+        var skyBluePixels = 0
+        var topSamples = 0
+        val inv255 = 1f / 255f
+        for (y in topY0..topY1 step 2) {
+            for (x in midX0..midX1 step 2) {
+                val idx = y * width + x
+                val px = argbPixels[idx]
+                val r = ((px ushr 16) and 0xFF) * inv255
+                val b = (px and 0xFF) * inv255
+                if (luma[idx] >= 0.62f && b >= r * 1.04f) {
+                    skyBluePixels++
+                }
+                topSamples++
+            }
+        }
+        if (topSamples == 0 || (skyBluePixels.toFloat() / topSamples) >= 0.12f) return null
+
+        val midY0 = (height * 0.28f).toInt().coerceIn(2, height - 4)
+        val midY1 = (height * 0.78f).toInt().coerceIn(midY0 + 1, height - 3)
+        var interiorSum = 0f
+        var interiorCnt = 0
+        for (y in midY0..midY1 step 3) {
+            for (x in midX0..midX1 step 3) {
+                interiorSum += luma[y * width + x]
+                interiorCnt++
+            }
+        }
+        var outerSum = 0f
+        var outerCnt = 0
+        val outerLeftEnd = (bestLeftX - 4).coerceAtLeast(2)
+        val outerRightStart = (bestRightX + 4).coerceAtMost(width - 3)
+        for (y in midY0..midY1 step 3) {
+            for (x in 1..outerLeftEnd step 2) {
+                outerSum += luma[y * width + x]
+                outerCnt++
+            }
+            for (x in outerRightStart until (width - 1) step 2) {
+                outerSum += luma[y * width + x]
+                outerCnt++
+            }
+        }
+        val interiorLuma = if (interiorCnt > 0) interiorSum / interiorCnt else 0.5f
+        val outerLuma = if (outerCnt > 0) outerSum / outerCnt else interiorLuma
+        // Zoomed-in mirrors reflect a dimmer corridor than the lit wall beside them; thin dark
+        // bezel ridges on both sides already prove a framed pane, so relax the brightness ratio.
+        val minInteriorRatio = if (ridgePair != null) 0.66f else 0.84f
+        val minInteriorLuma = if (ridgePair != null) 0.30f else 0.36f
+        if (interiorLuma < minInteriorLuma ||
+            interiorLuma < outerLuma * minInteriorRatio
+        ) {
+            return null
+        }
+
+        // Locate top and bottom horizontal mirror bezel lines between [bestLeftX .. bestRightX]
+        val innerX0 = (bestLeftX + 4).coerceIn(2, width - 4)
+        val innerX1 = (bestRightX - 4).coerceIn(innerX0 + 1, width - 3)
+        val innerSpan = ((innerX1 - innerX0) / 2).coerceAtLeast(1)
+
+        if (ridgePair != null) {
+            // Horizontal dark-ridge bezels; when out of frame (zoomed in) report as clipped edge
+            fun rowRidgeFrac(y: Int): Float {
+                var hits = 0
+                var total = 0
+                for (x in innerX0..innerX1 step 2) {
+                    val c = luma[y * width + x]
+                    var isRidge = false
+                    for (k in intArrayOf(2, 3, 5, 7)) {
+                        if (y - k < 0 || y + k >= height) continue
+                        if (c + 0.05f < luma[(y - k) * width + x] &&
+                            c + 0.05f < luma[(y + k) * width + x]
+                        ) {
+                            isRidge = true
+                            break
+                        }
+                    }
+                    if (isRidge) hits++
+                    total++
+                }
+                return if (total > 0) hits.toFloat() / total else 0f
+            }
+            var topRow = -1
+            var topFrac = 0f
+            for (y in 6..(height * 0.40f).toInt()) {
+                val f = rowRidgeFrac(y)
+                if (f > topFrac) {
+                    topFrac = f
+                    topRow = y
+                }
+            }
+            var botRow = -1
+            var botFrac = 0f
+            for (y in (height * 0.60f).toInt()..(height - 7)) {
+                val f = rowRidgeFrac(y)
+                if (f > botFrac) {
+                    botFrac = f
+                    botRow = y
+                }
+            }
+            val ridgeTop = if (topFrac >= 0.32f && topRow >= (height * 0.03f).toInt()) {
+                topRow.toFloat() / height
+            } else {
+                null
+            }
+            val ridgeBot = if (botFrac >= 0.32f && botRow > 0) {
+                botRow.toFloat() / height
+            } else {
+                null
+            }
+            // Cross-check horizontal bezels against the 2.00m x 0.62m width ruler so a reflected
+            // corridor baseboard inside the glass is never mistaken for the mirror's bottom edge.
+            val widthImpliedH = spanNorm * MIRROR_VIEW_ASPECT * MIRROR_HEIGHT_TO_WIDTH
+            data class Extent(val top: Float, val bottom: Float, val detected: Int)
+            val combos = buildList {
+                if (ridgeTop != null && ridgeBot != null) add(Extent(ridgeTop, ridgeBot, 2))
+                if (ridgeTop != null) add(Extent(ridgeTop, 1.0f, 1))
+                if (ridgeBot != null) add(Extent(0.0f, ridgeBot, 1))
+                add(Extent(0.0f, 1.0f, 0))
+            }
+            fun virtualExtent(e: Extent): Pair<Float, Float> = when {
+                e.top > 0f && e.bottom < 1f -> e.top to e.bottom
+                e.top > 0f -> e.top to (e.top + widthImpliedH)
+                e.bottom < 1f -> (e.bottom - widthImpliedH) to e.bottom
+                else -> (0.5f - 0.5f * widthImpliedH) to (0.5f + 0.5f * widthImpliedH)
+            }
+            val valid = combos.filter { e ->
+                val (vt, vb) = virtualExtent(e)
+                val h = vb - vt
+                val heightOk = abs(h - widthImpliedH) <= 0.25f * widthImpliedH ||
+                    (e.detected < 2)
+                val clipOk = (e.top > 0f || vt <= 0.04f) && (e.bottom < 1f || vb >= 0.96f)
+                val centerOk = abs(0.5f * (vt + vb) - 0.5f) <= 0.25f
+                heightOk && clipOk && centerOk
+            }
+            val chosen = valid.maxWithOrNull(
+                compareBy<Extent> { it.detected }.thenByDescending {
+                    val (vt, vb) = virtualExtent(it)
+                    abs(0.5f * (vt + vb) - 0.5f)
+                }
+            ) ?: Extent(ridgeTop ?: 0.0f, ridgeBot ?: 1.0f, 0)
+            return MirrorFrameBounds(
+                leftX = leftNorm,
+                topY = chosen.top,
+                rightX = rightNorm,
+                bottomY = chosen.bottom
+            )
+        }
+
+        var bestTopY = 1
+        var bestTopGrad = 0f
+        val topScanEnd = (height * 0.26f).toInt().coerceIn(3, height - 4)
+        for (y in 2..topScanEnd) {
+            var gSum = 0f
+            for (x in innerX0..innerX1 step 2) {
+                gSum += abs(luma[(y + 1) * width + x] - luma[(y - 1) * width + x])
+            }
+            val avg = gSum / innerSpan
+            if (avg > bestTopGrad) {
+                bestTopGrad = avg
+                bestTopY = y
+            }
+        }
+        var bestBotY = height - 3
+        var bestBotGrad = 0f
+        val botScanStart = (height * 0.68f).toInt().coerceIn(4, height - 5)
+        for (y in botScanStart..(height - 3)) {
+            var gSum = 0f
+            for (x in innerX0..innerX1 step 2) {
+                gSum += abs(luma[(y + 1) * width + x] - luma[(y - 1) * width + x])
+            }
+            val avg = gSum / innerSpan
+            if (avg > bestBotGrad) {
+                bestBotGrad = avg
+                bestBotY = y
+            }
+        }
+        val resolvedTopNorm = if (bestTopGrad >= 0.065f) {
+            (bestTopY.toFloat() / height.toFloat()).coerceIn(0.01f, 0.26f)
+        } else {
+            0.01f
+        }
+        val resolvedBotNorm = if (bestBotGrad >= 0.075f) {
+            (bestBotY.toFloat() / height.toFloat()).coerceIn(0.68f, 0.98f)
+        } else {
+            0.98f
+        }
+        if (resolvedBotNorm - resolvedTopNorm < 0.48f) return null
+
+        return MirrorFrameBounds(
+            leftX = leftNorm,
+            topY = resolvedTopNorm,
+            rightX = rightNorm,
+            bottomY = resolvedBotNorm
+        )
     }
 
     private fun measurePropBaseAndWidth(
@@ -655,7 +1236,58 @@ object VerticalPropAnalyzer {
                 zebraCols++
             }
         }
-        return zebraCols >= 2
+        if (zebraCols >= 2) return true
+
+        // Horizontal zebra-stripe bar scan for perspective crosswalks (including wet night streets)
+        val x0 = (width * 0.10f).toInt().coerceIn(2, width - 6)
+        val x1 = (width * 0.90f).toInt().coerceIn(x0 + 4, width - 3)
+        val probeRows = intArrayOf(
+            (height * 0.64f).toInt(),
+            (height * 0.72f).toInt(),
+            (height * 0.80f).toInt(),
+            (height * 0.88f).toInt()
+        )
+        var zebraRows = 0
+        for (ry in probeRows) {
+            if (ry !in 2 until (height - 2)) continue
+            var rowSum = 0f
+            var rowCnt = 0
+            for (x in x0..x1 step 2) {
+                rowSum += luma[ry * width + x]
+                rowCnt++
+            }
+            val rowMean = if (rowCnt > 0) rowSum / rowCnt else 0.35f
+            val brightThresh = max(0.36f, min(0.62f, rowMean * 1.32f))
+            val darkThresh = min(0.34f, max(0.12f, rowMean * 0.80f))
+            var transitions = 0
+            var state = 0
+            var runLen = 0
+            var confirmedState = 0
+            for (x in x0..x1) {
+                val i = ry * width + x
+                val avgL = (luma[i - width] + luma[i] + luma[i + width]) / 3f
+                val avgC = (chroma[i - width] + chroma[i] + chroma[i + width]) / 3f
+                val rawState = when {
+                    avgL >= brightThresh && avgC <= 0.22f -> 1
+                    avgL <= darkThresh && avgC <= 0.24f -> -1
+                    else -> 0
+                }
+                if (rawState != 0 && rawState == state) {
+                    runLen++
+                    if (runLen >= 4 && confirmedState != rawState) {
+                        if (confirmedState != 0) transitions++
+                        confirmedState = rawState
+                    }
+                } else if (rawState != 0) {
+                    state = rawState
+                    runLen = 1
+                }
+            }
+            if (transitions >= 4) {
+                zebraRows++
+            }
+        }
+        return zebraRows >= 2
     }
 
     private fun estimateStairRiserCount(
@@ -761,12 +1393,16 @@ object VerticalPropAnalyzer {
         if (poseId == null || propCx == null) return false
         return when (poseId) {
             "her_tree_pole_lean",
+            "her_tree_trunk_peek",
             "her_doorway_peek_lean",
             "her_motorbike_hip_lean" -> propCx > anchorCx
 
             "her_car_window_portrait",
+            "him_car_window_portrait",
             "her_bicycle_basket_stand",
             "her_cafe_chair_table_sit",
+            "him_cafe_chair_table_sit",
+            "her_sidewalk_stool_coffee",
             "him_tree_pole_lean",
             "him_wall_depth_lean",
             "him_doorway_frame_lean",

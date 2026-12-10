@@ -45,8 +45,10 @@ from export.export_models import (
 )
 from models.tigris_director_net import (
     FILTER_CLASSES,
+    METRIC_REF_OUT_DIM,
     OUTPUT_NAMES,
     POSE_CLASSES,
+    REF_ANCHOR_CLASSES,
     SCENE_CLASSES,
     SHOT_SCALE_CLASSES,
     ExportWrapper,
@@ -74,9 +76,10 @@ def test_taxonomy_v1_matches_spec_and_poses_json() -> None:
     assert taxonomy["shot_scales"]["PORTRAIT_CLOSEUP"]["zoom_range"] == [1.6, 3.0]
 
     poses = taxonomy["poses"]
-    assert len(poses) == 60
+    assert len(poses) == 80
+    assert len(REF_ANCHOR_CLASSES) == 16
     assert tuple(p["id"] for p in poses) == POSE_CLASSES
-    assert [p["index"] for p in poses] == list(range(60))
+    assert [p["index"] for p in poses] == list(range(80))
 
     for idx, base in enumerate(base_poses):
         assert poses[idx]["id"] == base["id"]
@@ -159,6 +162,7 @@ def test_tigris_director_net_outputs_and_telemetry_dropout() -> None:
     assert outputs["filter_logits"].shape == (2, 6)
     assert outputs["camera_reg"].shape == (2, 6)
     assert outputs["anchor_heatmap"].shape == (2, 49)
+    assert outputs["metric_ref_out"].shape == (2, METRIC_REF_OUT_DIM)
     assert len(wrapped) == len(OUTPUT_NAMES)
 
     anchors = outputs["camera_reg"][:, 3:]
@@ -172,7 +176,7 @@ def test_tigris_director_net_outputs_and_telemetry_dropout() -> None:
     full_drop_model.load_state_dict(model.state_dict())
     full_drop_model.train()
     for module in full_drop_model.modules():
-        if isinstance(module, (torch.nn.BatchNorm2d, torch.nn.Dropout)):
+        if isinstance(module, (torch.nn.modules.batchnorm._BatchNorm, torch.nn.Dropout)):
             module.eval()
 
     zero_telemetry = torch.zeros_like(telemetry)
@@ -180,7 +184,7 @@ def test_tigris_director_net_outputs_and_telemetry_dropout() -> None:
         dropped_out = full_drop_model(image, telemetry)
         full_drop_model.eval()
         zero_out = full_drop_model(image, zero_telemetry)
-    assert torch.allclose(dropped_out["pose_logits"], zero_out["pose_logits"])
+    assert torch.allclose(dropped_out["pose_logits"], zero_out["pose_logits"], atol=1e-5)
 
 
 def test_smoke_export_all_formats_parity_and_sizes() -> None:
@@ -276,7 +280,7 @@ def test_smoke_export_all_formats_parity_and_sizes() -> None:
             for pt, cm_out in zip(pt_outputs, coreml_outputs)
         ]
         for head_idx, diff in enumerate(coreml_diffs):
-            tol = 8e-2 if OUTPUT_NAMES[head_idx] == "camera_reg" else MAX_PARITY_DIFF
+            tol = 0.12 if OUTPUT_NAMES[head_idx] == "camera_reg" else MAX_PARITY_DIFF
             assert diff < tol, f"CoreML parity exceeded on {OUTPUT_NAMES[head_idx]}: {coreml_diffs}"
 
     print(

@@ -367,13 +367,44 @@ class OnDeviceDirectorEngine internal constructor(
                 height = bitmap224.height,
                 detectedObjects = perception.detectedObjects
             )
+        val mirrorSceneIdx = DirectorTaxonomy.SCENE_CLASSES.indexOf("mirror_elevator_indoor")
+        val rawMirrorSceneProb = smoothed.sceneProbabilities.getOrElse(mirrorSceneIdx) { 0f }
+        val rawTopSceneId =
+            DirectorTaxonomy.SCENE_CLASSES.getOrElse(smoothed.topSceneIndex) { "open_plaza" }
+        val neuralMirrorRulerProb = smoothed.metricRefOut?.let { mref ->
+            if (mref.size > ReferenceAnchorKind.FULL_LENGTH_MIRROR.index) {
+                val logit = mref[ReferenceAnchorKind.FULL_LENGTH_MIRROR.index].coerceIn(-16f, 16f)
+                1f / (1f + kotlin.math.exp(-logit))
+            } else {
+                0f
+            }
+        } ?: 0f
+        val hasOutdoorVehicle = perception.detectedObjects.any {
+            it.category in OUTDOOR_VEHICLE_CATEGORIES && it.score >= 0.22f
+        }
+        val hasIndoorMirrorEvidence =
+            rawTopSceneId in INDOOR_MIRROR_COMPATIBLE_SCENES ||
+                rawMirrorSceneProb >= 0.12f ||
+                neuralMirrorRulerProb >= 0.34f
+        val isOutdoorNotMirror =
+            propDetection.hasFullLengthMirrorFrame &&
+                (hasOutdoorVehicle || !hasIndoorMirrorEvidence)
+        val effectiveProp = if (isOutdoorNotMirror) {
+            propDetection.copy(
+                hasFullLengthMirrorFrame = false,
+                mirrorTopY = null,
+                mirrorBottomY = null
+            )
+        } else {
+            propDetection
+        }
         val metricCalibration =
             MetricReferenceScaleSolver.calibrate(
                 argbPixels = propScratchPixels,
                 width = bitmap224.width,
                 height = bitmap224.height,
                 detectedObjects = perception.detectedObjects,
-                verticalProp = propDetection,
+                verticalProp = effectiveProp,
                 perspectiveGeometry = perspectiveGeometry,
                 neuralBodyH = smoothed.anchor.h,
                 targetFootY = rawFootY,
@@ -402,7 +433,7 @@ class OnDeviceDirectorEngine internal constructor(
         val spatialSolution =
             SpatialAffordanceSolver.solve(
                 detectedObjects = perception.detectedObjects,
-                verticalProp = propDetection,
+                verticalProp = effectiveProp,
                 neuralAnchor = calibratedNeuralAnchor,
                 anchorHeatmap49 = smoothed.anchorHeatmap,
                 neuralTopPoseIds = smoothed.topPoseIds,
@@ -428,6 +459,22 @@ class OnDeviceDirectorEngine internal constructor(
             )
         val resolvedTopPoseIds = spatialSolution.rankedPoseIds
         val resolvedAnchor = tracked.anchor
+        val finalMetricCalibration = if (!hasRealPersonInFrame) {
+            MetricReferenceScaleSolver.recalibrateForPlacedAnchor(
+                initialCalibration = metricCalibration,
+                placedAnchor = resolvedAnchor,
+                primaryPropLabel = spatialSolution.primaryPropLabel,
+                verticalProp = effectiveProp,
+                detectedObjects = perception.detectedObjects,
+                argbPixels = propScratchPixels,
+                width = bitmap224.width,
+                height = bitmap224.height,
+                subjectGroupCode = subjectGroupCode,
+                zoomRatio = zoomRatio
+            )
+        } else {
+            metricCalibration
+        }
 
         val activePoseId = selectedPoseId ?: resolvedTopPoseIds.firstOrNull()
         val activeTemplate = activePoseId?.let { poseTemplates[it] }
@@ -492,11 +539,15 @@ class OnDeviceDirectorEngine internal constructor(
                 neuralAffordanceKind = neuralAffordance,
                 contactPointXy = smoothed.contactPointXy,
                 verticalPropWidthFrac = propDetection.propWidthFraction,
-                neuralBodyH = metricCalibration.calibratedBodyH,
-                estimatedDistanceMeters = metricCalibration.estimatedDistanceMeters,
-                primaryReferenceKind = metricCalibration.primaryRuler?.kind,
-                distanceBadgeVi = metricCalibration.distanceBadgeVi,
-                hasForegroundDoorwayPortal = propDetection.hasForegroundDoorwayPortal,
+                neuralBodyH = finalMetricCalibration.calibratedBodyH,
+                estimatedDistanceMeters = finalMetricCalibration.estimatedDistanceMeters,
+                primaryReferenceKind = finalMetricCalibration.primaryRuler?.kind,
+                distanceBadgeVi = finalMetricCalibration.distanceBadgeVi,
+                hasForegroundDoorwayPortal = effectiveProp.hasForegroundDoorwayPortal,
+                hasFullLengthMirrorFrame = effectiveProp.hasFullLengthMirrorFrame,
+                mirrorLeftX = effectiveProp.portalLeftJambX,
+                mirrorRightX = effectiveProp.portalRightJambX,
+                mirrorBottomY = effectiveProp.mirrorBottomY,
                 seatFacesLeft = seatFacesLeft
             )
     }
@@ -588,6 +639,33 @@ class OnDeviceDirectorEngine internal constructor(
         ): () -> Map<String, CanonicalPoseTemplate> = {
             loadBundledTaxonomy(appContext)
         }
+
+        private val OUTDOOR_VEHICLE_CATEGORIES = setOf(
+            "motorcycle",
+            "bicycle",
+            "car",
+            "bus",
+            "truck"
+        )
+        private val INDOOR_MIRROR_COMPATIBLE_SCENES = setOf(
+            "mirror_elevator_indoor"
+        )
+        private val NON_MIRROR_OUTDOOR_SCENES = setOf(
+            "corridor_arch",
+            "doorway_shopfront",
+            "vehicle_motorbike_side",
+            "cafe_table",
+            "tree_pole_pillar",
+            "wall_facade",
+            "park_foliage",
+            "garden_flowers",
+            "street_walkway",
+            "open_plaza",
+            "stairs_steps",
+            "waterfront_beach",
+            "crosswalk_intersection",
+            "rooftop_skyline"
+        )
 
         private fun computeAiFps(previousTimestampMs: Long, currentTimestampMs: Long): Float {
             if (previousTimestampMs == Long.MIN_VALUE) return 0f

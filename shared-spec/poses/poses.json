@@ -418,5 +418,145 @@
     "shot_scale": "FULL_BODY",
     "display_name_vi": "Ngồi ghế bàn cafe",
     "asset": "her_cafe_chair_table_sit.png"
+  },
+  {
+    "id": "him_car_hood_casual_lean",
+    "category": "HIM",
+    "shot_scale": "FULL_BODY",
+    "display_name_vi": "Nam tựa ô tô",
+    "asset": "him_car_hood_casual_lean.png"
+  },
+  {
+    "id": "him_car_window_portrait",
+    "category": "HIM",
+    "shot_scale": "HALF_BODY",
+    "display_name_vi": "Nam bên kính xe",
+    "asset": "him_car_window_portrait.png"
+  },
+  {
+    "id": "him_cafe_chair_table_sit",
+    "category": "HIM",
+    "shot_scale": "FULL_BODY",
+    "display_name_vi": "Nam ngồi bàn cafe",
+    "asset": "him_cafe_chair_table_sit.png"
+  },
+  {
+    "id": "him_sidewalk_stool_coffee",
+    "category": "HIM",
+    "shot_scale": "FULL_BODY",
+    "display_name_vi": "Nam ghế cóc cafe",
+    "asset": "him_sidewalk_stool_coffee.png"
+  },
+  {
+    "id": "her_sidewalk_stool_coffee",
+    "category": "HER",
+    "shot_scale": "FULL_BODY",
+    "display_name_vi": "Nữ ghế cóc cafe",
+    "asset": "her_sidewalk_stool_coffee.png"
+  },
+  {
+    "id": "her_railing_sea_breeze",
+    "category": "HER",
+    "shot_scale": "FULL_BODY",
+    "display_name_vi": "Tựa lan can biển",
+    "asset": "her_railing_sea_breeze.png"
+  },
+  {
+    "id": "her_stairs_walk_up_back",
+    "category": "HER",
+    "shot_scale": "FULL_BODY",
+    "display_name_vi": "Bước bậc ngoái lại",
+    "asset": "her_stairs_walk_up_back.png"
+  },
+  {
+    "id": "her_tree_trunk_peek",
+    "category": "HER",
+    "shot_scale": "HALF_BODY",
+    "display_name_vi": "Nép gốc cây nắng",
+    "asset": "her_tree_trunk_peek.png"
+  },
+  {
+    "id": "duo_car_side_lean",
+    "category": "DUO",
+    "shot_scale": "FULL_BODY",
+    "display_name_vi": "Đôi tựa bên ô tô",
+    "asset": "duo_car_side_lean.png"
+  },
+  {
+    "id": "duo_cafe_table_chat",
+    "category": "DUO",
+    "shot_scale": "HALF_BODY",
+    "display_name_vi": "Đôi trò chuyện cafe",
+    "asset": "duo_cafe_table_chat.png"
+  },
+  {
+    "id": "duo_mirror_ootd_selfie",
+    "category": "DUO",
+    "shot_scale": "HALF_BODY",
+    "display_name_vi": "Đôi chụp gương OOTD",
+    "asset": "duo_mirror_ootd_selfie.png"
+  },
+  {
+    "id": "crew_stairs_sit_tier",
+    "category": "CREW",
+    "shot_scale": "FULL_BODY",
+    "display_name_vi": "Nhóm ngồi bậc thang",
+    "asset": "crew_stairs_sit_tier.png"
+  },
+  {
+    "id": "her_mirror_standing_ootd",
+    "category": "HER",
+    "shot_scale": "FULL_BODY",
+    "display_name_vi": "Đứng trước gương",
+    "asset": "her_mirror_standing_ootd.png"
+  },
+  {
+    "id": "him_mirror_standing_ootd",
+    "category": "HIM",
+    "shot_scale": "FULL_BODY",
+    "display_name_vi": "Nam đứng trước gương",
+    "asset": "him_mirror_standing_ootd.png"
+  },
+  {
+    "id": "duo_mirror_standing_ootd",
+    "category": "DUO",
+    "shot_scale": "FULL_BODY",
+    "display_name_vi": "Đôi đứng trước gương",
+    "asset": "duo_mirror_standing_ootd.png"
+  },
+  {
+    "id": "her_scooter_side_stand_far",
+    "category": "HER",
+    "shot_scale": "FULL_BODY",
+    "display_name_vi": "Đứng cạnh xe máy",
+    "asset": "her_scooter_side_stand_far.png"
+  },
+  {
+    "id": "him_scooter_lean_casual",
+    "category": "HIM",
+    "shot_scale": "FULL_BODY",
+    "display_name_vi": "Nam đứng bên xe",
+    "asset": "him_scooter_lean_casual.png"
+  },
+  {
+    "id": "her_courtyard_plant_stand",
+    "category": "HER",
+    "shot_scale": "FULL_BODY",
+    "display_name_vi": "Dáng đứng sân vườn",
+    "asset": "her_courtyard_plant_stand.png"
+  },
+  {
+    "id": "duo_sidewalk_stool_chat",
+    "category": "DUO",
+    "shot_scale": "FULL_BODY",
+    "display_name_vi": "Đôi ngồi ghế cóc",
+    "asset": "duo_sidewalk_stool_chat.png"
+  },
+  {
+    "id": "crew_cafe_patio_gather",
+    "category": "CREW",
+    "shot_scale": "FULL_BODY",
+    "display_name_vi": "Nhóm sân vườn cafe",
+    "asset": "crew_cafe_patio_gather.png"
   }
 ]

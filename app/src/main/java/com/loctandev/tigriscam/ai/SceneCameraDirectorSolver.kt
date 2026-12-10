@@ -166,6 +166,11 @@ object SceneCameraDirectorSolver {
             neuralContactXy = output.contactPointXy,
             hasRealPersonInFrame = hasRealPerson,
             hasForegroundDoorwayPortal = output.hasForegroundDoorwayPortal,
+            hasFullLengthMirrorFrame = output.hasFullLengthMirrorFrame ||
+                output.primaryPropLabel == "mirror_frame",
+            mirrorLeftX = output.mirrorLeftX,
+            mirrorRightX = output.mirrorRightX,
+            mirrorBottomY = output.mirrorBottomY,
             seatFacesLeft = output.seatFacesLeft
         )
         val groundedAnchor = dockedPlacement.anchor
@@ -254,6 +259,7 @@ object SceneCameraDirectorSolver {
         val isCrew = category == PoseCategory.CREW
         val hasDrinkware = output.primaryPropLabel in setOf("cup", "wine glass", "bowl", "bottle")
         val isBistroChairTable = output.primaryPropLabel == "bistro_chair_table"
+        val isLowSidewalkStool = output.primaryPropLabel == "low_sidewalk_stool"
         val isPorchSteps = output.primaryPropLabel == "porch_steps"
         val isDoorway = output.hasForegroundDoorwayPortal ||
             output.topSceneId == "doorway_shopfront" ||
@@ -269,18 +275,33 @@ object SceneCameraDirectorSolver {
 
             AffordanceKind.BOOK_WORKSPACE -> when {
                 isCrew -> "crew_table_toast"
-                isDuo -> "duo_halfbody_embrace"
-                isMale -> "him_bookstore_browse"
+
+                isDuo -> "duo_cafe_table_chat"
+
+                isMale -> if (output.primaryPropLabel == "laptop") {
+                    "him_cafe_lean_forward"
+                } else {
+                    "him_bookstore_browse"
+                }
+
                 else -> "her_reading_book_cafe"
             }
 
             AffordanceKind.TABLE_INTERACT -> when {
-                isCrew -> "crew_table_toast"
+                isCrew -> if (isBistroChairTable && currentZoomRatio < 1.38f) {
+                    "crew_cafe_patio_gather"
+                } else {
+                    "crew_table_toast"
+                }
 
-                isDuo -> if (isBistroChairTable) "duo_bench_sit_chat" else "duo_halfbody_embrace"
+                isDuo -> if (isBistroChairTable && currentZoomRatio < 1.38f) {
+                    "duo_bench_sit_chat"
+                } else {
+                    "duo_cafe_table_chat"
+                }
 
                 isMale -> when {
-                    isBistroChairTable -> "him_sitting_steps"
+                    isBistroChairTable -> "him_cafe_chair_table_sit"
                     hasDrinkware -> "him_cafe_hold_cup"
                     else -> "him_cafe_lean_forward"
                 }
@@ -296,15 +317,25 @@ object SceneCameraDirectorSolver {
             }
 
             AffordanceKind.SIT_PROP -> when {
-                isCrew -> "crew_four_v_formation"
-
-                isDuo -> "duo_bench_sit_chat"
-
-                isMale -> if (isPorchSteps || output.topSceneId == "stairs_steps") {
-                    "him_stairs_elbow_knee"
+                isCrew -> if (isPorchSteps || output.topSceneId == "stairs_steps") {
+                    "crew_stairs_sit_tier"
                 } else {
-                    "him_sitting_steps"
+                    "crew_four_v_formation"
                 }
+
+                isDuo -> if (isLowSidewalkStool) {
+                    "duo_sidewalk_stool_chat"
+                } else {
+                    "duo_bench_sit_chat"
+                }
+
+                isMale -> when {
+                    isLowSidewalkStool -> "him_sidewalk_stool_coffee"
+                    isPorchSteps || output.topSceneId == "stairs_steps" -> "him_stairs_elbow_knee"
+                    else -> "him_sitting_steps"
+                }
+
+                isLowSidewalkStool -> "her_sidewalk_stool_coffee"
 
                 isPorchSteps || output.topSceneId == "stairs_steps" -> "her_stairs_sit_knees"
 
@@ -313,16 +344,27 @@ object SceneCameraDirectorSolver {
 
             AffordanceKind.VERTICAL_LEAN -> when {
                 isCrew -> "crew_four_v_formation"
+
                 isDuo -> "duo_lean_shoulder"
+
                 isMale -> if (isDoorway) "him_doorway_frame_lean" else "him_tree_pole_lean"
+
                 isDoorway -> "her_doorway_peek_lean"
+
+                currentZoomRatio >= 1.26f || output.shotScale != DirectorShotScale.FULL_BODY ->
+                    "her_tree_trunk_peek"
+
                 else -> "her_tree_pole_lean"
             }
 
             AffordanceKind.FLORAL_GARDEN -> when {
                 isCrew -> "crew_four_v_formation"
 
-                isDuo -> "duo_bench_sit_chat"
+                isDuo -> if (isLowSidewalkStool) {
+                    "duo_sidewalk_stool_chat"
+                } else {
+                    "duo_bench_sit_chat"
+                }
 
                 isMale -> "him_street_crouch_cool"
 
@@ -336,12 +378,32 @@ object SceneCameraDirectorSolver {
             AffordanceKind.VEHICLE_SIDE -> when {
                 isCrew -> "crew_four_v_formation"
 
-                isDuo -> "duo_back_to_back_cool"
+                isDuo -> if (output.primaryPropLabel == "car") {
+                    "duo_car_side_lean"
+                } else {
+                    "duo_back_to_back_cool"
+                }
 
                 isMale -> when (output.primaryPropLabel) {
-                    "car" -> "him_hands_pocket"
+                    "car" -> if (
+                        currentZoomRatio >= 1.28f ||
+                        output.topPoseIds.firstOrNull() == "him_car_window_portrait"
+                    ) {
+                        "him_car_window_portrait"
+                    } else {
+                        "him_car_hood_casual_lean"
+                    }
+
                     "bicycle", "scooter_front_angle" -> "him_jacket_over_shoulder"
-                    else -> "him_motorbike_sit_cool"
+
+                    else -> if (
+                        output.topPoseIds.firstOrNull() == "him_scooter_lean_casual" ||
+                        output.estimatedDistanceMeters >= 4.2f
+                    ) {
+                        "him_scooter_lean_casual"
+                    } else {
+                        "him_motorbike_sit_cool"
+                    }
                 }
 
                 else -> when (output.primaryPropLabel) {
@@ -356,11 +418,60 @@ object SceneCameraDirectorSolver {
 
                     "bicycle", "scooter_front_angle" -> "her_bicycle_basket_stand"
 
-                    else -> "her_motorbike_hip_lean"
+                    else -> if (
+                        output.topPoseIds.firstOrNull() == "her_scooter_side_stand_far" ||
+                        output.estimatedDistanceMeters >= 4.2f
+                    ) {
+                        "her_scooter_side_stand_far"
+                    } else {
+                        "her_motorbike_hip_lean"
+                    }
                 }
             }
 
-            AffordanceKind.FREE_STANDING -> null
+            AffordanceKind.FREE_STANDING -> when {
+                output.primaryPropLabel == "mirror_frame" ||
+                    output.topSceneId == "mirror_elevator_indoor" -> {
+                    val catPrefix = when (category) {
+                        PoseCategory.HER -> "her_"
+                        PoseCategory.HIM -> "him_"
+                        PoseCategory.DUO -> "duo_"
+                        PoseCategory.CREW -> "crew_"
+                    }
+                    val rankedMatch = output.topPoseIds.firstOrNull { it.startsWith(catPrefix) }
+                    rankedMatch ?: when {
+                        isCrew -> "crew_three_standing"
+
+                        isDuo -> if (currentZoomRatio >= 1.62f) {
+                            "duo_mirror_ootd_selfie"
+                        } else {
+                            "duo_mirror_standing_ootd"
+                        }
+
+                        isMale -> if (currentZoomRatio >= 1.62f) {
+                            "him_mirror_casual_fit"
+                        } else {
+                            "him_mirror_standing_ootd"
+                        }
+
+                        else -> if (currentZoomRatio >= 1.62f) {
+                            "her_mirror_phone_ootd"
+                        } else {
+                            "her_mirror_standing_ootd"
+                        }
+                    }
+                }
+
+                output.primaryPropLabel == "crosswalk" ||
+                    output.topSceneId == "crosswalk_intersection" -> when {
+                    isCrew -> "crew_three_standing"
+                    isDuo -> "duo_walking_look_each"
+                    isMale -> "him_crosswalk_stride"
+                    else -> "her_crosswalk_stride"
+                }
+
+                else -> null
+            }
         }
         if (affordancePose != null) {
             return affordancePose
@@ -457,9 +568,21 @@ object SceneCameraDirectorSolver {
         if (lightingCond == LightingCondition.HARSH_SUN_GLARE && !isCrew) {
             return when {
                 isDuo -> "duo_walking_look_each"
+
                 isMale -> "him_jacket_over_shoulder"
-                output.topSceneId == "waterfront_beach" -> "her_beach_hat_breeze"
+
+                output.topSceneId == "waterfront_beach" ->
+                    if (
+                        currentZoomRatio >= 1.28f ||
+                        output.shotScale != DirectorShotScale.FULL_BODY
+                    ) {
+                        "her_beach_hat_breeze"
+                    } else {
+                        "her_railing_sea_breeze"
+                    }
+
                 currentZoomRatio >= 1.35f -> "her_portrait_hand_hair"
+
                 else -> "her_look_back"
             }
         }
@@ -501,6 +624,8 @@ object SceneCameraDirectorSolver {
 
     private fun isSittingOrCrouchPose(poseId: String): Boolean = poseId.contains("sitting") ||
         poseId.contains("bench") ||
+        poseId.contains("stool") ||
+        poseId.contains("chair_table_sit") ||
         poseId.contains("stairs_sit") ||
         poseId.contains("stairs_elbow") ||
         poseId.contains("crouch")
@@ -597,14 +722,14 @@ object SceneCameraDirectorSolver {
 
         "mirror_elevator_indoor" -> when {
             isCrew -> "crew_three_standing"
-            isDuo -> "duo_halfbody_embrace"
+            isDuo -> "duo_mirror_ootd_selfie"
             isMale -> "him_mirror_casual_fit"
             else -> "her_mirror_phone_ootd"
         }
 
         "bookstore_workspace" -> when {
             isCrew -> "crew_table_toast"
-            isDuo -> "duo_halfbody_embrace"
+            isDuo -> "duo_cafe_table_chat"
             isMale -> "him_bookstore_browse"
             else -> "her_reading_book_cafe"
         }
@@ -618,7 +743,7 @@ object SceneCameraDirectorSolver {
 
         "cafe_table" -> when {
             isCrew -> "crew_table_toast"
-            isDuo -> "duo_halfbody_embrace"
+            isDuo -> "duo_cafe_table_chat"
             isMale -> "him_cafe_hold_cup"
             else -> "her_cafe_hold_cup"
         }
@@ -631,10 +756,10 @@ object SceneCameraDirectorSolver {
         }
 
         "stairs_steps" -> when {
-            isCrew -> "crew_four_v_formation"
+            isCrew -> "crew_stairs_sit_tier"
             isDuo -> "duo_bench_sit_chat"
             isMale -> "him_stairs_elbow_knee"
-            else -> "her_stairs_sit_knees"
+            else -> "her_stairs_walk_up_back"
         }
 
         "ledge_bench" -> when {
@@ -648,7 +773,7 @@ object SceneCameraDirectorSolver {
             isCrew -> "crew_four_v_formation"
             isDuo -> "duo_walking_look_each"
             isMale -> "him_rooftop_railing_lean"
-            else -> "her_beach_hat_breeze"
+            else -> "her_railing_sea_breeze"
         }
 
         "tree_pole_pillar" -> when {
@@ -720,16 +845,34 @@ object SceneCameraDirectorSolver {
 
             "her_flower_smell_closeup" -> return 1.85f.coerceIn(effectiveMin, effectiveMax)
 
-            "her_car_window_portrait" -> return 1.35f.coerceIn(effectiveMin, effectiveMax)
+            "her_car_window_portrait",
+            "him_car_window_portrait",
+            "her_tree_trunk_peek" -> return 1.35f.coerceIn(effectiveMin, effectiveMax)
+
+            "duo_cafe_table_chat" -> return 1.25f.coerceIn(effectiveMin, effectiveMax)
 
             "her_car_hood_casual_lean",
+            "him_car_hood_casual_lean",
+            "duo_car_side_lean",
             "her_bicycle_basket_stand",
             "her_cafe_chair_table_sit",
+            "him_cafe_chair_table_sit",
+            "him_sidewalk_stool_coffee",
+            "her_sidewalk_stool_coffee",
+            "her_railing_sea_breeze",
+            "her_stairs_walk_up_back",
+            "crew_stairs_sit_tier",
             "her_stairs_sit_knees",
             "him_stairs_elbow_knee" -> return 1.0f.coerceIn(effectiveMin, effectiveMax)
 
-            "her_mirror_phone_ootd", "him_mirror_casual_fit" ->
-                return 1.15f.coerceIn(effectiveMin, effectiveMax)
+            "her_mirror_phone_ootd",
+            "him_mirror_casual_fit",
+            "duo_mirror_ootd_selfie" ->
+                return currentZoomRatio.coerceAtLeast(1.60f).coerceIn(effectiveMin, effectiveMax)
+        }
+
+        if (output.primaryPropLabel == "mirror_frame" || output.hasFullLengthMirrorFrame) {
+            return currentZoomRatio.coerceIn(effectiveMin, effectiveMax)
         }
 
         if (output.hasForegroundDoorwayPortal ||
@@ -879,7 +1022,8 @@ object SceneCameraDirectorSolver {
             LightingCondition.LOW_LIGHT_NEON -> "cinestill_800t"
 
             LightingCondition.BALANCED -> when {
-                output.topSceneId == "night_city" -> "cinestill_800t"
+                output.topSceneId == "night_city" ||
+                    output.recommendedFilterId == "cinestill_800t" -> "cinestill_800t"
 
                 output.topSceneId in setOf(
                     "park_foliage",
@@ -992,7 +1136,24 @@ object SceneCameraDirectorSolver {
 
             poseId == "him_wall_depth_lean" -> "Tựa tường điểm tụ"
 
-            poseId == "her_car_window_portrait" -> "Chân dung bên ô tô"
+            poseId in setOf("her_car_window_portrait", "him_car_window_portrait") ->
+                "Chân dung bên ô tô"
+
+            output.primaryPropLabel == "low_sidewalk_stool" ||
+                poseId in setOf("him_sidewalk_stool_coffee", "her_sidewalk_stool_coffee") ->
+                "Góc cafe vỉa hè"
+
+            output.primaryPropLabel == "mirror_frame" ||
+                poseId in setOf(
+                    "her_mirror_phone_ootd",
+                    "him_mirror_casual_fit",
+                    "duo_mirror_ootd_selfie"
+                ) ->
+                "Góc chụp gương"
+
+            output.primaryPropLabel == "crosswalk" ||
+                poseId in setOf("her_crosswalk_stride", "him_crosswalk_stride") ->
+                "Qua vạch phố"
 
             output.affordanceKind == AffordanceKind.VEHICLE_SIDE -> when (output.primaryPropLabel) {
                 "car" -> "Góc chụp ô tô"
@@ -1042,6 +1203,12 @@ object SceneCameraDirectorSolver {
             ?.takeIf { it.isNotBlank() && output.affordanceKind != AffordanceKind.CLUTTER_RESCUE }
             ?.let { " · $it" }
             ?: ""
+        val isMirrorOpticsBadge = output.primaryPropLabel == "mirror_frame" &&
+            !output.distanceBadgeVi.isNullOrBlank()
+        if (isMirrorOpticsBadge && (!isHandheld || isAngleMatched)) {
+            // Concise mirror-height & standing-distance badge fits cleanly on one line
+            return output.distanceBadgeVi.orEmpty()
+        }
         if (!isHandheld) {
             return "AI đã căn $sceneTag · $zoomTag$distSuffix"
         }

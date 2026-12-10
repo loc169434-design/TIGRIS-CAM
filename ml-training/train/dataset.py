@@ -257,11 +257,11 @@ class DirectorDataset(Dataset[dict[str, Any]]):
         heatmap_target = build_gaussian_heatmap_7x7(cx_t, cy_t)
 
         # Weight 1.0 for real human GT (`is_real_human_gt` / `is_inpainted` / `user_local`),
-        # 0.65 for v10 depth-teacher calibrated scenes (`body_h_target` present), 0.0 for legacy uncalibrated rows.
+        # 0.90 for depth/metric-ruler calibrated empty scenes (`body_h_target` present), 0.0 for legacy uncalibrated rows.
         if record.get("is_real_human_gt") or record.get("is_inpainted") or str(record.get("source_dataset")) == "user_local":
             anchor_weight = 1.0
         elif "body_h_target" in record:
-            anchor_weight = 0.65
+            anchor_weight = 0.90
         elif "is_inpainted" in record:
             anchor_weight = 0.0
         else:

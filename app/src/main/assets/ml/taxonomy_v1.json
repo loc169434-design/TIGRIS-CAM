@@ -6108,6 +6108,2479 @@
         "png_aspect": 0.571,
         "native_prop_side": "RIGHT"
       }
+    },
+    {
+      "id": "him_car_hood_casual_lean",
+      "index": 60,
+      "category": "HIM",
+      "shot_scale": "FULL_BODY",
+      "display_name_vi": "Nam tựa ô tô",
+      "ideal_zoom_range": [
+        0.8,
+        1.25
+      ],
+      "ideal_pitch_range_deg": [
+        -5.0,
+        4.0
+      ],
+      "compatible_scenes": [
+        "vehicle_motorbike_side",
+        "street_walkway",
+        "wall_facade",
+        "open_plaza",
+        "night_city"
+      ],
+      "default_anchor": {
+        "cx": 0.5,
+        "cy": 0.54,
+        "h": 0.72
+      },
+      "skeleton_points": [
+        {
+          "head": [
+            0.5,
+            0.18
+          ],
+          "neck": [
+            0.49,
+            0.25
+          ],
+          "l_shoulder": [
+            0.41,
+            0.29
+          ],
+          "r_shoulder": [
+            0.58,
+            0.29
+          ],
+          "l_elbow": [
+            0.37,
+            0.41
+          ],
+          "r_elbow": [
+            0.61,
+            0.41
+          ],
+          "l_wrist": [
+            0.42,
+            0.5
+          ],
+          "r_wrist": [
+            0.63,
+            0.51
+          ],
+          "l_hip": [
+            0.44,
+            0.5
+          ],
+          "r_hip": [
+            0.56,
+            0.5
+          ],
+          "l_knee": [
+            0.47,
+            0.69
+          ],
+          "r_knee": [
+            0.61,
+            0.68
+          ],
+          "l_ankle": [
+            0.53,
+            0.89
+          ],
+          "r_ankle": [
+            0.46,
+            0.85
+          ]
+        }
+      ],
+      "interaction_spec": {
+        "type": "CAR_BODY_LEAN",
+        "contact_uv": [
+          0.5,
+          0.5
+        ],
+        "foot_v": 0.963,
+        "head_v": 0.037,
+        "png_aspect": 0.315,
+        "native_prop_side": "CENTER"
+      }
+    },
+    {
+      "id": "him_car_window_portrait",
+      "index": 61,
+      "category": "HIM",
+      "shot_scale": "HALF_BODY",
+      "display_name_vi": "Nam bên kính xe",
+      "ideal_zoom_range": [
+        1.15,
+        1.75
+      ],
+      "ideal_pitch_range_deg": [
+        -3.0,
+        5.0
+      ],
+      "compatible_scenes": [
+        "vehicle_motorbike_side",
+        "street_walkway",
+        "wall_facade",
+        "open_plaza",
+        "night_city"
+      ],
+      "default_anchor": {
+        "cx": 0.48,
+        "cy": 0.56,
+        "h": 0.68
+      },
+      "skeleton_points": [
+        {
+          "head": [
+            0.51,
+            0.22
+          ],
+          "neck": [
+            0.47,
+            0.34
+          ],
+          "l_shoulder": [
+            0.24,
+            0.44
+          ],
+          "r_shoulder": [
+            0.62,
+            0.41
+          ],
+          "l_elbow": [
+            0.2,
+            0.68
+          ],
+          "r_elbow": [
+            0.86,
+            0.49
+          ],
+          "l_wrist": [
+            0.26,
+            0.91
+          ],
+          "r_wrist": [
+            0.79,
+            0.62
+          ],
+          "l_hip": [
+            0.3,
+            0.92
+          ],
+          "r_hip": [
+            0.58,
+            0.91
+          ],
+          "l_knee": [
+            0.3,
+            0.96
+          ],
+          "r_knee": [
+            0.58,
+            0.96
+          ],
+          "l_ankle": [
+            0.3,
+            0.98
+          ],
+          "r_ankle": [
+            0.58,
+            0.98
+          ]
+        }
+      ],
+      "interaction_spec": {
+        "type": "CAR_WINDOW_LEAN",
+        "contact_uv": [
+          0.82,
+          0.5
+        ],
+        "foot_v": 0.962,
+        "head_v": 0.037,
+        "png_aspect": 0.709,
+        "native_prop_side": "RIGHT"
+      }
+    },
+    {
+      "id": "him_cafe_chair_table_sit",
+      "index": 62,
+      "category": "HIM",
+      "shot_scale": "FULL_BODY",
+      "display_name_vi": "Nam ngồi bàn cafe",
+      "ideal_zoom_range": [
+        0.85,
+        1.35
+      ],
+      "ideal_pitch_range_deg": [
+        -6.0,
+        3.0
+      ],
+      "compatible_scenes": [
+        "cafe_table",
+        "bookstore_workspace",
+        "ledge_bench",
+        "doorway_shopfront",
+        "indoor_window"
+      ],
+      "default_anchor": {
+        "cx": 0.54,
+        "cy": 0.56,
+        "h": 0.66
+      },
+      "skeleton_points": [
+        {
+          "head": [
+            0.52,
+            0.19
+          ],
+          "neck": [
+            0.55,
+            0.27
+          ],
+          "l_shoulder": [
+            0.48,
+            0.31
+          ],
+          "r_shoulder": [
+            0.65,
+            0.31
+          ],
+          "l_elbow": [
+            0.39,
+            0.41
+          ],
+          "r_elbow": [
+            0.57,
+            0.44
+          ],
+          "l_wrist": [
+            0.26,
+            0.44
+          ],
+          "r_wrist": [
+            0.32,
+            0.45
+          ],
+          "l_hip": [
+            0.55,
+            0.53
+          ],
+          "r_hip": [
+            0.69,
+            0.55
+          ],
+          "l_knee": [
+            0.34,
+            0.56
+          ],
+          "r_knee": [
+            0.49,
+            0.6
+          ],
+          "l_ankle": [
+            0.33,
+            0.78
+          ],
+          "r_ankle": [
+            0.48,
+            0.83
+          ]
+        }
+      ],
+      "interaction_spec": {
+        "type": "CAFE_CHAIR_TABLE_SIT",
+        "contact_uv": [
+          0.72,
+          0.58
+        ],
+        "foot_v": 0.963,
+        "head_v": 0.037,
+        "png_aspect": 0.542,
+        "native_prop_side": "RIGHT"
+      }
+    },
+    {
+      "id": "him_sidewalk_stool_coffee",
+      "index": 63,
+      "category": "HIM",
+      "shot_scale": "FULL_BODY",
+      "display_name_vi": "Nam ghế cóc cafe",
+      "ideal_zoom_range": [
+        0.8,
+        1.3
+      ],
+      "ideal_pitch_range_deg": [
+        -7.0,
+        3.0
+      ],
+      "compatible_scenes": [
+        "cafe_table",
+        "ledge_bench",
+        "street_walkway",
+        "doorway_shopfront",
+        "night_city"
+      ],
+      "default_anchor": {
+        "cx": 0.5,
+        "cy": 0.58,
+        "h": 0.62
+      },
+      "skeleton_points": [
+        {
+          "head": [
+            0.48,
+            0.2
+          ],
+          "neck": [
+            0.5,
+            0.29
+          ],
+          "l_shoulder": [
+            0.38,
+            0.34
+          ],
+          "r_shoulder": [
+            0.68,
+            0.33
+          ],
+          "l_elbow": [
+            0.3,
+            0.48
+          ],
+          "r_elbow": [
+            0.68,
+            0.48
+          ],
+          "l_wrist": [
+            0.38,
+            0.47
+          ],
+          "r_wrist": [
+            0.48,
+            0.54
+          ],
+          "l_hip": [
+            0.43,
+            0.58
+          ],
+          "r_hip": [
+            0.62,
+            0.58
+          ],
+          "l_knee": [
+            0.27,
+            0.54
+          ],
+          "r_knee": [
+            0.69,
+            0.55
+          ],
+          "l_ankle": [
+            0.33,
+            0.77
+          ],
+          "r_ankle": [
+            0.6,
+            0.81
+          ]
+        }
+      ],
+      "interaction_spec": {
+        "type": "SEAT_SIT",
+        "contact_uv": [
+          0.53,
+          0.61
+        ],
+        "foot_v": 0.963,
+        "head_v": 0.037,
+        "png_aspect": 0.559,
+        "native_prop_side": "CENTER"
+      }
+    },
+    {
+      "id": "her_sidewalk_stool_coffee",
+      "index": 64,
+      "category": "HER",
+      "shot_scale": "FULL_BODY",
+      "display_name_vi": "Nữ ghế cóc cafe",
+      "ideal_zoom_range": [
+        0.8,
+        1.3
+      ],
+      "ideal_pitch_range_deg": [
+        -7.0,
+        3.0
+      ],
+      "compatible_scenes": [
+        "cafe_table",
+        "ledge_bench",
+        "street_walkway",
+        "doorway_shopfront",
+        "night_city"
+      ],
+      "default_anchor": {
+        "cx": 0.52,
+        "cy": 0.58,
+        "h": 0.62
+      },
+      "skeleton_points": [
+        {
+          "head": [
+            0.56,
+            0.18
+          ],
+          "neck": [
+            0.58,
+            0.27
+          ],
+          "l_shoulder": [
+            0.5,
+            0.31
+          ],
+          "r_shoulder": [
+            0.71,
+            0.31
+          ],
+          "l_elbow": [
+            0.46,
+            0.46
+          ],
+          "r_elbow": [
+            0.68,
+            0.48
+          ],
+          "l_wrist": [
+            0.36,
+            0.49
+          ],
+          "r_wrist": [
+            0.45,
+            0.56
+          ],
+          "l_hip": [
+            0.62,
+            0.56
+          ],
+          "r_hip": [
+            0.78,
+            0.58
+          ],
+          "l_knee": [
+            0.36,
+            0.55
+          ],
+          "r_knee": [
+            0.47,
+            0.59
+          ],
+          "l_ankle": [
+            0.44,
+            0.78
+          ],
+          "r_ankle": [
+            0.32,
+            0.83
+          ]
+        }
+      ],
+      "interaction_spec": {
+        "type": "SEAT_SIT",
+        "contact_uv": [
+          0.74,
+          0.6
+        ],
+        "foot_v": 0.963,
+        "head_v": 0.037,
+        "png_aspect": 0.621,
+        "native_prop_side": "RIGHT"
+      }
+    },
+    {
+      "id": "her_railing_sea_breeze",
+      "index": 65,
+      "category": "HER",
+      "shot_scale": "FULL_BODY",
+      "display_name_vi": "Tựa lan can biển",
+      "ideal_zoom_range": [
+        0.75,
+        1.2
+      ],
+      "ideal_pitch_range_deg": [
+        -5.0,
+        4.0
+      ],
+      "compatible_scenes": [
+        "waterfront_beach",
+        "railing_balcony",
+        "rooftop_skyline",
+        "open_plaza"
+      ],
+      "default_anchor": {
+        "cx": 0.5,
+        "cy": 0.54,
+        "h": 0.71
+      },
+      "skeleton_points": [
+        {
+          "head": [
+            0.5,
+            0.15
+          ],
+          "neck": [
+            0.48,
+            0.22
+          ],
+          "l_shoulder": [
+            0.39,
+            0.25
+          ],
+          "r_shoulder": [
+            0.57,
+            0.26
+          ],
+          "l_elbow": [
+            0.24,
+            0.35
+          ],
+          "r_elbow": [
+            0.62,
+            0.39
+          ],
+          "l_wrist": [
+            0.38,
+            0.41
+          ],
+          "r_wrist": [
+            0.68,
+            0.53
+          ],
+          "l_hip": [
+            0.44,
+            0.44
+          ],
+          "r_hip": [
+            0.58,
+            0.44
+          ],
+          "l_knee": [
+            0.49,
+            0.68
+          ],
+          "r_knee": [
+            0.59,
+            0.68
+          ],
+          "l_ankle": [
+            0.5,
+            0.87
+          ],
+          "r_ankle": [
+            0.57,
+            0.89
+          ]
+        }
+      ],
+      "interaction_spec": {
+        "type": "NONE",
+        "contact_uv": [
+          0.24,
+          0.36
+        ],
+        "foot_v": 0.962,
+        "head_v": 0.037,
+        "png_aspect": 0.413,
+        "native_prop_side": "LEFT"
+      }
+    },
+    {
+      "id": "her_stairs_walk_up_back",
+      "index": 66,
+      "category": "HER",
+      "shot_scale": "FULL_BODY",
+      "display_name_vi": "Bước bậc ngoái lại",
+      "ideal_zoom_range": [
+        0.75,
+        1.2
+      ],
+      "ideal_pitch_range_deg": [
+        -4.0,
+        8.0
+      ],
+      "compatible_scenes": [
+        "stairs_steps",
+        "corridor_arch",
+        "street_walkway",
+        "wall_facade"
+      ],
+      "default_anchor": {
+        "cx": 0.5,
+        "cy": 0.54,
+        "h": 0.72
+      },
+      "skeleton_points": [
+        {
+          "head": [
+            0.51,
+            0.14
+          ],
+          "neck": [
+            0.48,
+            0.21
+          ],
+          "l_shoulder": [
+            0.39,
+            0.25
+          ],
+          "r_shoulder": [
+            0.53,
+            0.25
+          ],
+          "l_elbow": [
+            0.34,
+            0.39
+          ],
+          "r_elbow": [
+            0.52,
+            0.38
+          ],
+          "l_wrist": [
+            0.31,
+            0.5
+          ],
+          "r_wrist": [
+            0.58,
+            0.46
+          ],
+          "l_hip": [
+            0.41,
+            0.48
+          ],
+          "r_hip": [
+            0.52,
+            0.48
+          ],
+          "l_knee": [
+            0.39,
+            0.71
+          ],
+          "r_knee": [
+            0.68,
+            0.6
+          ],
+          "l_ankle": [
+            0.35,
+            0.89
+          ],
+          "r_ankle": [
+            0.62,
+            0.79
+          ]
+        }
+      ],
+      "interaction_spec": {
+        "type": "NONE",
+        "contact_uv": [
+          0.42,
+          0.963
+        ],
+        "foot_v": 0.963,
+        "head_v": 0.037,
+        "png_aspect": 0.37,
+        "native_prop_side": "NONE"
+      }
+    },
+    {
+      "id": "her_tree_trunk_peek",
+      "index": 67,
+      "category": "HER",
+      "shot_scale": "HALF_BODY",
+      "display_name_vi": "Nép gốc cây nắng",
+      "ideal_zoom_range": [
+        1.15,
+        1.8
+      ],
+      "ideal_pitch_range_deg": [
+        -4.0,
+        5.0
+      ],
+      "compatible_scenes": [
+        "tree_pole_pillar",
+        "park_foliage",
+        "garden_flowers",
+        "doorway_shopfront",
+        "street_walkway"
+      ],
+      "default_anchor": {
+        "cx": 0.52,
+        "cy": 0.62,
+        "h": 0.68
+      },
+      "skeleton_points": [
+        {
+          "head": [
+            0.43,
+            0.3
+          ],
+          "neck": [
+            0.5,
+            0.43
+          ],
+          "l_shoulder": [
+            0.33,
+            0.5
+          ],
+          "r_shoulder": [
+            0.74,
+            0.46
+          ],
+          "l_elbow": [
+            0.35,
+            0.76
+          ],
+          "r_elbow": [
+            0.78,
+            0.73
+          ],
+          "l_wrist": [
+            0.38,
+            0.97
+          ],
+          "r_wrist": [
+            0.64,
+            0.45
+          ],
+          "l_hip": [
+            0.46,
+            0.84
+          ],
+          "r_hip": [
+            0.76,
+            0.82
+          ],
+          "l_knee": [
+            0.46,
+            0.98
+          ],
+          "r_knee": [
+            0.84,
+            0.98
+          ],
+          "l_ankle": [
+            0.46,
+            0.99
+          ],
+          "r_ankle": [
+            0.84,
+            0.99
+          ]
+        }
+      ],
+      "interaction_spec": {
+        "type": "POLE_SHOULDER_LEAN",
+        "contact_uv": [
+          0.07,
+          0.48
+        ],
+        "foot_v": 0.999,
+        "head_v": 0.038,
+        "png_aspect": 0.572,
+        "native_prop_side": "LEFT"
+      }
+    },
+    {
+      "id": "duo_car_side_lean",
+      "index": 68,
+      "category": "DUO",
+      "shot_scale": "FULL_BODY",
+      "display_name_vi": "Đôi tựa bên ô tô",
+      "ideal_zoom_range": [
+        0.7,
+        1.2
+      ],
+      "ideal_pitch_range_deg": [
+        -5.0,
+        4.0
+      ],
+      "compatible_scenes": [
+        "vehicle_motorbike_side",
+        "street_walkway",
+        "wall_facade",
+        "open_plaza",
+        "night_city"
+      ],
+      "default_anchor": {
+        "cx": 0.5,
+        "cy": 0.54,
+        "h": 0.72
+      },
+      "skeleton_points": [
+        {
+          "head": [
+            0.43,
+            0.15
+          ],
+          "neck": [
+            0.41,
+            0.22
+          ],
+          "l_shoulder": [
+            0.27,
+            0.26
+          ],
+          "r_shoulder": [
+            0.51,
+            0.26
+          ],
+          "l_elbow": [
+            0.23,
+            0.39
+          ],
+          "r_elbow": [
+            0.52,
+            0.39
+          ],
+          "l_wrist": [
+            0.26,
+            0.49
+          ],
+          "r_wrist": [
+            0.49,
+            0.49
+          ],
+          "l_hip": [
+            0.31,
+            0.5
+          ],
+          "r_hip": [
+            0.46,
+            0.5
+          ],
+          "l_knee": [
+            0.3,
+            0.7
+          ],
+          "r_knee": [
+            0.45,
+            0.7
+          ],
+          "l_ankle": [
+            0.28,
+            0.89
+          ],
+          "r_ankle": [
+            0.42,
+            0.89
+          ]
+        },
+        {
+          "head": [
+            0.59,
+            0.22
+          ],
+          "neck": [
+            0.62,
+            0.28
+          ],
+          "l_shoulder": [
+            0.53,
+            0.31
+          ],
+          "r_shoulder": [
+            0.74,
+            0.31
+          ],
+          "l_elbow": [
+            0.54,
+            0.42
+          ],
+          "r_elbow": [
+            0.78,
+            0.43
+          ],
+          "l_wrist": [
+            0.68,
+            0.41
+          ],
+          "r_wrist": [
+            0.74,
+            0.51
+          ],
+          "l_hip": [
+            0.57,
+            0.53
+          ],
+          "r_hip": [
+            0.72,
+            0.53
+          ],
+          "l_knee": [
+            0.59,
+            0.71
+          ],
+          "r_knee": [
+            0.71,
+            0.7
+          ],
+          "l_ankle": [
+            0.64,
+            0.89
+          ],
+          "r_ankle": [
+            0.56,
+            0.85
+          ]
+        }
+      ],
+      "interaction_spec": {
+        "type": "CAR_BODY_LEAN",
+        "contact_uv": [
+          0.5,
+          0.5
+        ],
+        "foot_v": 0.963,
+        "head_v": 0.037,
+        "png_aspect": 0.532,
+        "native_prop_side": "CENTER"
+      }
+    },
+    {
+      "id": "duo_cafe_table_chat",
+      "index": 69,
+      "category": "DUO",
+      "shot_scale": "HALF_BODY",
+      "display_name_vi": "Đôi trò chuyện cafe",
+      "ideal_zoom_range": [
+        1.0,
+        1.65
+      ],
+      "ideal_pitch_range_deg": [
+        -6.0,
+        4.0
+      ],
+      "compatible_scenes": [
+        "cafe_table",
+        "bookstore_workspace",
+        "indoor_window",
+        "night_city"
+      ],
+      "default_anchor": {
+        "cx": 0.5,
+        "cy": 0.58,
+        "h": 0.54
+      },
+      "skeleton_points": [
+        {
+          "head": [
+            0.34,
+            0.38
+          ],
+          "neck": [
+            0.31,
+            0.49
+          ],
+          "l_shoulder": [
+            0.16,
+            0.53
+          ],
+          "r_shoulder": [
+            0.42,
+            0.54
+          ],
+          "l_elbow": [
+            0.11,
+            0.71
+          ],
+          "r_elbow": [
+            0.44,
+            0.69
+          ],
+          "l_wrist": [
+            0.29,
+            0.72
+          ],
+          "r_wrist": [
+            0.43,
+            0.72
+          ],
+          "l_hip": [
+            0.22,
+            0.75
+          ],
+          "r_hip": [
+            0.4,
+            0.75
+          ],
+          "l_knee": [
+            0.22,
+            0.94
+          ],
+          "r_knee": [
+            0.4,
+            0.94
+          ],
+          "l_ankle": [
+            0.22,
+            0.96
+          ],
+          "r_ankle": [
+            0.4,
+            0.96
+          ]
+        },
+        {
+          "head": [
+            0.64,
+            0.35
+          ],
+          "neck": [
+            0.68,
+            0.46
+          ],
+          "l_shoulder": [
+            0.54,
+            0.51
+          ],
+          "r_shoulder": [
+            0.85,
+            0.51
+          ],
+          "l_elbow": [
+            0.51,
+            0.69
+          ],
+          "r_elbow": [
+            0.9,
+            0.7
+          ],
+          "l_wrist": [
+            0.55,
+            0.72
+          ],
+          "r_wrist": [
+            0.68,
+            0.72
+          ],
+          "l_hip": [
+            0.58,
+            0.75
+          ],
+          "r_hip": [
+            0.8,
+            0.75
+          ],
+          "l_knee": [
+            0.58,
+            0.94
+          ],
+          "r_knee": [
+            0.8,
+            0.94
+          ],
+          "l_ankle": [
+            0.58,
+            0.96
+          ],
+          "r_ankle": [
+            0.8,
+            0.96
+          ]
+        }
+      ],
+      "interaction_spec": {
+        "type": "TABLE_ELBOW_REST",
+        "contact_uv": [
+          0.5,
+          0.94
+        ],
+        "foot_v": 0.963,
+        "head_v": 0.037,
+        "png_aspect": 1.335,
+        "native_prop_side": "BOTTOM"
+      }
+    },
+    {
+      "id": "duo_mirror_ootd_selfie",
+      "index": 70,
+      "category": "DUO",
+      "shot_scale": "HALF_BODY",
+      "display_name_vi": "Đôi chụp gương OOTD",
+      "ideal_zoom_range": [
+        1.0,
+        1.65
+      ],
+      "ideal_pitch_range_deg": [
+        -4.0,
+        4.0
+      ],
+      "compatible_scenes": [
+        "mirror_elevator_indoor",
+        "indoor_window",
+        "doorway_shopfront",
+        "corridor_arch"
+      ],
+      "default_anchor": {
+        "cx": 0.5,
+        "cy": 0.64,
+        "h": 0.68
+      },
+      "skeleton_points": [
+        {
+          "head": [
+            0.39,
+            0.39
+          ],
+          "neck": [
+            0.38,
+            0.48
+          ],
+          "l_shoulder": [
+            0.22,
+            0.53
+          ],
+          "r_shoulder": [
+            0.49,
+            0.53
+          ],
+          "l_elbow": [
+            0.16,
+            0.7
+          ],
+          "r_elbow": [
+            0.55,
+            0.67
+          ],
+          "l_wrist": [
+            0.22,
+            0.8
+          ],
+          "r_wrist": [
+            0.51,
+            0.53
+          ],
+          "l_hip": [
+            0.27,
+            0.85
+          ],
+          "r_hip": [
+            0.47,
+            0.85
+          ],
+          "l_knee": [
+            0.24,
+            0.98
+          ],
+          "r_knee": [
+            0.49,
+            0.98
+          ],
+          "l_ankle": [
+            0.24,
+            0.99
+          ],
+          "r_ankle": [
+            0.49,
+            0.99
+          ]
+        },
+        {
+          "head": [
+            0.58,
+            0.3
+          ],
+          "neck": [
+            0.6,
+            0.4
+          ],
+          "l_shoulder": [
+            0.49,
+            0.44
+          ],
+          "r_shoulder": [
+            0.78,
+            0.44
+          ],
+          "l_elbow": [
+            0.5,
+            0.63
+          ],
+          "r_elbow": [
+            0.85,
+            0.64
+          ],
+          "l_wrist": [
+            0.52,
+            0.77
+          ],
+          "r_wrist": [
+            0.78,
+            0.81
+          ],
+          "l_hip": [
+            0.55,
+            0.81
+          ],
+          "r_hip": [
+            0.75,
+            0.81
+          ],
+          "l_knee": [
+            0.54,
+            0.98
+          ],
+          "r_knee": [
+            0.79,
+            0.98
+          ],
+          "l_ankle": [
+            0.54,
+            0.99
+          ],
+          "r_ankle": [
+            0.79,
+            0.99
+          ]
+        }
+      ],
+      "interaction_spec": {
+        "type": "NONE",
+        "contact_uv": [
+          0.5,
+          0.999
+        ],
+        "foot_v": 0.999,
+        "head_v": 0.037,
+        "png_aspect": 0.795,
+        "native_prop_side": "NONE"
+      }
+    },
+    {
+      "id": "crew_stairs_sit_tier",
+      "index": 71,
+      "category": "CREW",
+      "shot_scale": "FULL_BODY",
+      "display_name_vi": "Nhóm ngồi bậc thang",
+      "ideal_zoom_range": [
+        0.65,
+        1.15
+      ],
+      "ideal_pitch_range_deg": [
+        -6.0,
+        6.0
+      ],
+      "compatible_scenes": [
+        "stairs_steps",
+        "ledge_bench",
+        "open_plaza",
+        "corridor_arch"
+      ],
+      "default_anchor": {
+        "cx": 0.5,
+        "cy": 0.56,
+        "h": 0.68
+      },
+      "skeleton_points": [
+        {
+          "head": [
+            0.31,
+            0.38
+          ],
+          "neck": [
+            0.3,
+            0.44
+          ],
+          "l_shoulder": [
+            0.19,
+            0.47
+          ],
+          "r_shoulder": [
+            0.37,
+            0.47
+          ],
+          "l_elbow": [
+            0.18,
+            0.58
+          ],
+          "r_elbow": [
+            0.39,
+            0.56
+          ],
+          "l_wrist": [
+            0.29,
+            0.64
+          ],
+          "r_wrist": [
+            0.35,
+            0.61
+          ],
+          "l_hip": [
+            0.22,
+            0.63
+          ],
+          "r_hip": [
+            0.34,
+            0.62
+          ],
+          "l_knee": [
+            0.18,
+            0.63
+          ],
+          "r_knee": [
+            0.43,
+            0.62
+          ],
+          "l_ankle": [
+            0.23,
+            0.83
+          ],
+          "r_ankle": [
+            0.44,
+            0.8
+          ]
+        },
+        {
+          "head": [
+            0.51,
+            0.24
+          ],
+          "neck": [
+            0.49,
+            0.3
+          ],
+          "l_shoulder": [
+            0.41,
+            0.32
+          ],
+          "r_shoulder": [
+            0.56,
+            0.33
+          ],
+          "l_elbow": [
+            0.4,
+            0.41
+          ],
+          "r_elbow": [
+            0.6,
+            0.37
+          ],
+          "l_wrist": [
+            0.51,
+            0.45
+          ],
+          "r_wrist": [
+            0.53,
+            0.4
+          ],
+          "l_hip": [
+            0.39,
+            0.44
+          ],
+          "r_hip": [
+            0.51,
+            0.44
+          ],
+          "l_knee": [
+            0.47,
+            0.48
+          ],
+          "r_knee": [
+            0.59,
+            0.4
+          ],
+          "l_ankle": [
+            0.51,
+            0.59
+          ],
+          "r_ankle": [
+            0.57,
+            0.51
+          ]
+        },
+        {
+          "head": [
+            0.72,
+            0.38
+          ],
+          "neck": [
+            0.73,
+            0.44
+          ],
+          "l_shoulder": [
+            0.66,
+            0.47
+          ],
+          "r_shoulder": [
+            0.83,
+            0.46
+          ],
+          "l_elbow": [
+            0.63,
+            0.54
+          ],
+          "r_elbow": [
+            0.84,
+            0.58
+          ],
+          "l_wrist": [
+            0.69,
+            0.56
+          ],
+          "r_wrist": [
+            0.74,
+            0.64
+          ],
+          "l_hip": [
+            0.69,
+            0.6
+          ],
+          "r_hip": [
+            0.84,
+            0.61
+          ],
+          "l_knee": [
+            0.62,
+            0.56
+          ],
+          "r_knee": [
+            0.81,
+            0.64
+          ],
+          "l_ankle": [
+            0.64,
+            0.7
+          ],
+          "r_ankle": [
+            0.74,
+            0.82
+          ]
+        }
+      ],
+      "interaction_spec": {
+        "type": "SEAT_SIT",
+        "contact_uv": [
+          0.5,
+          0.62
+        ],
+        "foot_v": 0.963,
+        "head_v": 0.037,
+        "png_aspect": 0.848,
+        "native_prop_side": "CENTER"
+      }
+    },
+    {
+      "id": "her_mirror_standing_ootd",
+      "index": 72,
+      "category": "HER",
+      "shot_scale": "FULL_BODY",
+      "display_name_vi": "Đứng trước gương",
+      "ideal_zoom_range": [
+        0.9,
+        1.5
+      ],
+      "ideal_pitch_range_deg": [
+        -3.0,
+        4.0
+      ],
+      "compatible_scenes": [
+        "mirror_elevator_indoor",
+        "indoor_window",
+        "corridor_arch",
+        "doorway_shopfront"
+      ],
+      "default_anchor": {
+        "cx": 0.5,
+        "cy": 0.6,
+        "h": 0.56
+      },
+      "skeleton_points": [
+        {
+          "head": [
+            0.5,
+            0.19
+          ],
+          "neck": [
+            0.5,
+            0.25
+          ],
+          "l_shoulder": [
+            0.43,
+            0.29
+          ],
+          "r_shoulder": [
+            0.57,
+            0.29
+          ],
+          "l_elbow": [
+            0.4,
+            0.4
+          ],
+          "r_elbow": [
+            0.6,
+            0.4
+          ],
+          "l_wrist": [
+            0.43,
+            0.49
+          ],
+          "r_wrist": [
+            0.57,
+            0.49
+          ],
+          "l_hip": [
+            0.45,
+            0.5
+          ],
+          "r_hip": [
+            0.55,
+            0.5
+          ],
+          "l_knee": [
+            0.45,
+            0.7
+          ],
+          "r_knee": [
+            0.55,
+            0.69
+          ],
+          "l_ankle": [
+            0.46,
+            0.88
+          ],
+          "r_ankle": [
+            0.54,
+            0.87
+          ]
+        }
+      ],
+      "interaction_spec": {
+        "type": "NONE",
+        "contact_uv": [
+          0.5,
+          0.96
+        ],
+        "foot_v": 0.962,
+        "head_v": 0.037,
+        "png_aspect": 0.398,
+        "native_prop_side": "CENTER"
+      }
+    },
+    {
+      "id": "him_mirror_standing_ootd",
+      "index": 73,
+      "category": "HIM",
+      "shot_scale": "FULL_BODY",
+      "display_name_vi": "Nam đứng trước gương",
+      "ideal_zoom_range": [
+        0.9,
+        1.5
+      ],
+      "ideal_pitch_range_deg": [
+        -3.0,
+        4.0
+      ],
+      "compatible_scenes": [
+        "mirror_elevator_indoor",
+        "indoor_window",
+        "corridor_arch",
+        "doorway_shopfront"
+      ],
+      "default_anchor": {
+        "cx": 0.5,
+        "cy": 0.59,
+        "h": 0.58
+      },
+      "skeleton_points": [
+        {
+          "head": [
+            0.5,
+            0.18
+          ],
+          "neck": [
+            0.49,
+            0.25
+          ],
+          "l_shoulder": [
+            0.41,
+            0.29
+          ],
+          "r_shoulder": [
+            0.58,
+            0.29
+          ],
+          "l_elbow": [
+            0.37,
+            0.41
+          ],
+          "r_elbow": [
+            0.61,
+            0.41
+          ],
+          "l_wrist": [
+            0.42,
+            0.5
+          ],
+          "r_wrist": [
+            0.63,
+            0.51
+          ],
+          "l_hip": [
+            0.44,
+            0.5
+          ],
+          "r_hip": [
+            0.56,
+            0.5
+          ],
+          "l_knee": [
+            0.47,
+            0.69
+          ],
+          "r_knee": [
+            0.61,
+            0.68
+          ],
+          "l_ankle": [
+            0.53,
+            0.89
+          ],
+          "r_ankle": [
+            0.46,
+            0.85
+          ]
+        }
+      ],
+      "interaction_spec": {
+        "type": "NONE",
+        "contact_uv": [
+          0.5,
+          0.96
+        ],
+        "foot_v": 0.962,
+        "head_v": 0.037,
+        "png_aspect": 0.317,
+        "native_prop_side": "CENTER"
+      }
+    },
+    {
+      "id": "duo_mirror_standing_ootd",
+      "index": 74,
+      "category": "DUO",
+      "shot_scale": "FULL_BODY",
+      "display_name_vi": "Đôi đứng trước gương",
+      "ideal_zoom_range": [
+        0.9,
+        1.5
+      ],
+      "ideal_pitch_range_deg": [
+        -3.0,
+        4.0
+      ],
+      "compatible_scenes": [
+        "mirror_elevator_indoor",
+        "indoor_window",
+        "corridor_arch",
+        "doorway_shopfront"
+      ],
+      "default_anchor": {
+        "cx": 0.5,
+        "cy": 0.59,
+        "h": 0.58
+      },
+      "skeleton_points": [
+        {
+          "head": [
+            0.41,
+            0.2
+          ],
+          "neck": [
+            0.41,
+            0.26
+          ],
+          "l_shoulder": [
+            0.34,
+            0.29
+          ],
+          "r_shoulder": [
+            0.48,
+            0.29
+          ],
+          "l_elbow": [
+            0.32,
+            0.4
+          ],
+          "r_elbow": [
+            0.5,
+            0.4
+          ],
+          "l_wrist": [
+            0.35,
+            0.5
+          ],
+          "r_wrist": [
+            0.52,
+            0.49
+          ],
+          "l_hip": [
+            0.37,
+            0.5
+          ],
+          "r_hip": [
+            0.45,
+            0.5
+          ],
+          "l_knee": [
+            0.37,
+            0.69
+          ],
+          "r_knee": [
+            0.45,
+            0.69
+          ],
+          "l_ankle": [
+            0.37,
+            0.87
+          ],
+          "r_ankle": [
+            0.45,
+            0.87
+          ]
+        },
+        {
+          "head": [
+            0.54,
+            0.24
+          ],
+          "neck": [
+            0.57,
+            0.29
+          ],
+          "l_shoulder": [
+            0.51,
+            0.32
+          ],
+          "r_shoulder": [
+            0.64,
+            0.32
+          ],
+          "l_elbow": [
+            0.49,
+            0.42
+          ],
+          "r_elbow": [
+            0.66,
+            0.42
+          ],
+          "l_wrist": [
+            0.47,
+            0.5
+          ],
+          "r_wrist": [
+            0.65,
+            0.51
+          ],
+          "l_hip": [
+            0.54,
+            0.51
+          ],
+          "r_hip": [
+            0.62,
+            0.51
+          ],
+          "l_knee": [
+            0.54,
+            0.69
+          ],
+          "r_knee": [
+            0.62,
+            0.69
+          ],
+          "l_ankle": [
+            0.54,
+            0.87
+          ],
+          "r_ankle": [
+            0.62,
+            0.87
+          ]
+        }
+      ],
+      "interaction_spec": {
+        "type": "NONE",
+        "contact_uv": [
+          0.5,
+          0.96
+        ],
+        "foot_v": 0.962,
+        "head_v": 0.037,
+        "png_aspect": 0.575,
+        "native_prop_side": "CENTER"
+      }
+    },
+    {
+      "id": "her_scooter_side_stand_far",
+      "index": 75,
+      "category": "HER",
+      "shot_scale": "FULL_BODY",
+      "display_name_vi": "Đứng cạnh xe máy",
+      "ideal_zoom_range": [
+        0.9,
+        1.4
+      ],
+      "ideal_pitch_range_deg": [
+        -2.0,
+        5.0
+      ],
+      "compatible_scenes": [
+        "vehicle_motorbike_side",
+        "street_walkway",
+        "wall_facade",
+        "doorway_shopfront"
+      ],
+      "default_anchor": {
+        "cx": 0.54,
+        "cy": 0.56,
+        "h": 0.44
+      },
+      "skeleton_points": [
+        {
+          "head": [
+            0.5,
+            0.19
+          ],
+          "neck": [
+            0.5,
+            0.26
+          ],
+          "l_shoulder": [
+            0.42,
+            0.3
+          ],
+          "r_shoulder": [
+            0.58,
+            0.3
+          ],
+          "l_elbow": [
+            0.39,
+            0.41
+          ],
+          "r_elbow": [
+            0.62,
+            0.4
+          ],
+          "l_wrist": [
+            0.42,
+            0.49
+          ],
+          "r_wrist": [
+            0.55,
+            0.33
+          ],
+          "l_hip": [
+            0.44,
+            0.5
+          ],
+          "r_hip": [
+            0.55,
+            0.5
+          ],
+          "l_knee": [
+            0.46,
+            0.7
+          ],
+          "r_knee": [
+            0.57,
+            0.68
+          ],
+          "l_ankle": [
+            0.5,
+            0.88
+          ],
+          "r_ankle": [
+            0.43,
+            0.86
+          ]
+        }
+      ],
+      "interaction_spec": {
+        "type": "VEHICLE_HIP_LEAN",
+        "contact_uv": [
+          0.2,
+          0.48
+        ],
+        "foot_v": 0.962,
+        "head_v": 0.037,
+        "png_aspect": 0.302,
+        "native_prop_side": "LEFT"
+      }
+    },
+    {
+      "id": "him_scooter_lean_casual",
+      "index": 76,
+      "category": "HIM",
+      "shot_scale": "FULL_BODY",
+      "display_name_vi": "Nam đứng bên xe",
+      "ideal_zoom_range": [
+        0.9,
+        1.4
+      ],
+      "ideal_pitch_range_deg": [
+        -2.0,
+        5.0
+      ],
+      "compatible_scenes": [
+        "vehicle_motorbike_side",
+        "street_walkway",
+        "wall_facade",
+        "doorway_shopfront"
+      ],
+      "default_anchor": {
+        "cx": 0.54,
+        "cy": 0.56,
+        "h": 0.48
+      },
+      "skeleton_points": [
+        {
+          "head": [
+            0.54,
+            0.2
+          ],
+          "neck": [
+            0.54,
+            0.26
+          ],
+          "l_shoulder": [
+            0.46,
+            0.3
+          ],
+          "r_shoulder": [
+            0.62,
+            0.29
+          ],
+          "l_elbow": [
+            0.43,
+            0.42
+          ],
+          "r_elbow": [
+            0.64,
+            0.41
+          ],
+          "l_wrist": [
+            0.46,
+            0.5
+          ],
+          "r_wrist": [
+            0.6,
+            0.5
+          ],
+          "l_hip": [
+            0.48,
+            0.51
+          ],
+          "r_hip": [
+            0.58,
+            0.51
+          ],
+          "l_knee": [
+            0.47,
+            0.7
+          ],
+          "r_knee": [
+            0.6,
+            0.67
+          ],
+          "l_ankle": [
+            0.48,
+            0.88
+          ],
+          "r_ankle": [
+            0.63,
+            0.83
+          ]
+        }
+      ],
+      "interaction_spec": {
+        "type": "VEHICLE_HIP_LEAN",
+        "contact_uv": [
+          0.18,
+          0.46
+        ],
+        "foot_v": 0.963,
+        "head_v": 0.037,
+        "png_aspect": 0.36,
+        "native_prop_side": "LEFT"
+      }
+    },
+    {
+      "id": "her_courtyard_plant_stand",
+      "index": 77,
+      "category": "HER",
+      "shot_scale": "FULL_BODY",
+      "display_name_vi": "Dáng đứng sân vườn",
+      "ideal_zoom_range": [
+        0.9,
+        1.35
+      ],
+      "ideal_pitch_range_deg": [
+        -2.0,
+        5.0
+      ],
+      "compatible_scenes": [
+        "garden_flowers",
+        "park_foliage",
+        "cafe_table",
+        "ledge_bench",
+        "open_plaza",
+        "corridor_arch"
+      ],
+      "default_anchor": {
+        "cx": 0.5,
+        "cy": 0.58,
+        "h": 0.58
+      },
+      "skeleton_points": [
+        {
+          "head": [
+            0.48,
+            0.19
+          ],
+          "neck": [
+            0.47,
+            0.26
+          ],
+          "l_shoulder": [
+            0.39,
+            0.3
+          ],
+          "r_shoulder": [
+            0.55,
+            0.3
+          ],
+          "l_elbow": [
+            0.37,
+            0.42
+          ],
+          "r_elbow": [
+            0.62,
+            0.41
+          ],
+          "l_wrist": [
+            0.38,
+            0.53
+          ],
+          "r_wrist": [
+            0.76,
+            0.44
+          ],
+          "l_hip": [
+            0.42,
+            0.49
+          ],
+          "r_hip": [
+            0.53,
+            0.49
+          ],
+          "l_knee": [
+            0.44,
+            0.69
+          ],
+          "r_knee": [
+            0.52,
+            0.7
+          ],
+          "l_ankle": [
+            0.45,
+            0.87
+          ],
+          "r_ankle": [
+            0.56,
+            0.89
+          ]
+        }
+      ],
+      "interaction_spec": {
+        "type": "NONE",
+        "contact_uv": [
+          0.5,
+          0.96
+        ],
+        "foot_v": 0.962,
+        "head_v": 0.037,
+        "png_aspect": 0.424,
+        "native_prop_side": "CENTER"
+      }
+    },
+    {
+      "id": "duo_sidewalk_stool_chat",
+      "index": 78,
+      "category": "DUO",
+      "shot_scale": "FULL_BODY",
+      "display_name_vi": "Đôi ngồi ghế cóc",
+      "ideal_zoom_range": [
+        0.95,
+        1.4
+      ],
+      "ideal_pitch_range_deg": [
+        -6.0,
+        3.0
+      ],
+      "compatible_scenes": [
+        "cafe_table",
+        "ledge_bench",
+        "street_walkway",
+        "doorway_shopfront"
+      ],
+      "default_anchor": {
+        "cx": 0.5,
+        "cy": 0.64,
+        "h": 0.52
+      },
+      "skeleton_points": [
+        {
+          "head": [
+            0.39,
+            0.21
+          ],
+          "neck": [
+            0.39,
+            0.27
+          ],
+          "l_shoulder": [
+            0.33,
+            0.31
+          ],
+          "r_shoulder": [
+            0.46,
+            0.31
+          ],
+          "l_elbow": [
+            0.31,
+            0.42
+          ],
+          "r_elbow": [
+            0.48,
+            0.42
+          ],
+          "l_wrist": [
+            0.33,
+            0.51
+          ],
+          "r_wrist": [
+            0.49,
+            0.5
+          ],
+          "l_hip": [
+            0.35,
+            0.52
+          ],
+          "r_hip": [
+            0.44,
+            0.52
+          ],
+          "l_knee": [
+            0.35,
+            0.7
+          ],
+          "r_knee": [
+            0.44,
+            0.7
+          ],
+          "l_ankle": [
+            0.35,
+            0.87
+          ],
+          "r_ankle": [
+            0.44,
+            0.87
+          ]
+        },
+        {
+          "head": [
+            0.61,
+            0.2
+          ],
+          "neck": [
+            0.61,
+            0.26
+          ],
+          "l_shoulder": [
+            0.54,
+            0.3
+          ],
+          "r_shoulder": [
+            0.67,
+            0.3
+          ],
+          "l_elbow": [
+            0.52,
+            0.41
+          ],
+          "r_elbow": [
+            0.69,
+            0.41
+          ],
+          "l_wrist": [
+            0.51,
+            0.5
+          ],
+          "r_wrist": [
+            0.67,
+            0.5
+          ],
+          "l_hip": [
+            0.56,
+            0.51
+          ],
+          "r_hip": [
+            0.65,
+            0.51
+          ],
+          "l_knee": [
+            0.56,
+            0.7
+          ],
+          "r_knee": [
+            0.65,
+            0.7
+          ],
+          "l_ankle": [
+            0.56,
+            0.87
+          ],
+          "r_ankle": [
+            0.65,
+            0.87
+          ]
+        }
+      ],
+      "interaction_spec": {
+        "type": "SEAT_SIT",
+        "contact_uv": [
+          0.5,
+          0.64
+        ],
+        "foot_v": 0.962,
+        "head_v": 0.037,
+        "png_aspect": 1.113,
+        "native_prop_side": "CENTER"
+      }
+    },
+    {
+      "id": "crew_cafe_patio_gather",
+      "index": 79,
+      "category": "CREW",
+      "shot_scale": "FULL_BODY",
+      "display_name_vi": "Nhóm sân vườn cafe",
+      "ideal_zoom_range": [
+        0.85,
+        1.3
+      ],
+      "ideal_pitch_range_deg": [
+        -4.0,
+        4.0
+      ],
+      "compatible_scenes": [
+        "cafe_table",
+        "garden_flowers",
+        "ledge_bench",
+        "park_foliage",
+        "open_plaza",
+        "rooftop_skyline"
+      ],
+      "default_anchor": {
+        "cx": 0.5,
+        "cy": 0.58,
+        "h": 0.62
+      },
+      "skeleton_points": [
+        {
+          "head": [
+            0.26,
+            0.23
+          ],
+          "neck": [
+            0.26,
+            0.28
+          ],
+          "l_shoulder": [
+            0.2,
+            0.31
+          ],
+          "r_shoulder": [
+            0.32,
+            0.31
+          ],
+          "l_elbow": [
+            0.18,
+            0.41
+          ],
+          "r_elbow": [
+            0.34,
+            0.41
+          ],
+          "l_wrist": [
+            0.2,
+            0.5
+          ],
+          "r_wrist": [
+            0.34,
+            0.49
+          ],
+          "l_hip": [
+            0.22,
+            0.51
+          ],
+          "r_hip": [
+            0.3,
+            0.51
+          ],
+          "l_knee": [
+            0.22,
+            0.69
+          ],
+          "r_knee": [
+            0.3,
+            0.69
+          ],
+          "l_ankle": [
+            0.22,
+            0.86
+          ],
+          "r_ankle": [
+            0.3,
+            0.86
+          ]
+        },
+        {
+          "head": [
+            0.5,
+            0.2
+          ],
+          "neck": [
+            0.5,
+            0.26
+          ],
+          "l_shoulder": [
+            0.43,
+            0.29
+          ],
+          "r_shoulder": [
+            0.57,
+            0.29
+          ],
+          "l_elbow": [
+            0.41,
+            0.4
+          ],
+          "r_elbow": [
+            0.59,
+            0.4
+          ],
+          "l_wrist": [
+            0.43,
+            0.5
+          ],
+          "r_wrist": [
+            0.57,
+            0.5
+          ],
+          "l_hip": [
+            0.46,
+            0.5
+          ],
+          "r_hip": [
+            0.54,
+            0.5
+          ],
+          "l_knee": [
+            0.46,
+            0.69
+          ],
+          "r_knee": [
+            0.54,
+            0.69
+          ],
+          "l_ankle": [
+            0.46,
+            0.87
+          ],
+          "r_ankle": [
+            0.54,
+            0.87
+          ]
+        },
+        {
+          "head": [
+            0.74,
+            0.23
+          ],
+          "neck": [
+            0.74,
+            0.28
+          ],
+          "l_shoulder": [
+            0.68,
+            0.31
+          ],
+          "r_shoulder": [
+            0.8,
+            0.31
+          ],
+          "l_elbow": [
+            0.66,
+            0.41
+          ],
+          "r_elbow": [
+            0.82,
+            0.41
+          ],
+          "l_wrist": [
+            0.66,
+            0.49
+          ],
+          "r_wrist": [
+            0.8,
+            0.5
+          ],
+          "l_hip": [
+            0.7,
+            0.51
+          ],
+          "r_hip": [
+            0.78,
+            0.51
+          ],
+          "l_knee": [
+            0.7,
+            0.69
+          ],
+          "r_knee": [
+            0.78,
+            0.69
+          ],
+          "l_ankle": [
+            0.7,
+            0.86
+          ],
+          "r_ankle": [
+            0.78,
+            0.86
+          ]
+        }
+      ],
+      "interaction_spec": {
+        "type": "SEAT_SIT",
+        "contact_uv": [
+          0.5,
+          0.62
+        ],
+        "foot_v": 0.962,
+        "head_v": 0.037,
+        "png_aspect": 0.859,
+        "native_prop_side": "CENTER"
+      }
     }
   ]
 }

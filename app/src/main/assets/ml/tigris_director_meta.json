@@ -1,13 +1,13 @@
 {
   "id": "tigris_director_fp16",
   "model_name": "TigrisDirectorNet",
-  "version": 12,
-  "sha256": "ca914bba41b1b6948d88b53100842de8576e7394c1d2137053fe1c84c907af1e",
+  "version": 15,
+  "sha256": "3e0319bbf5d285a796c83366db1b572e14be151bcaef28facd22527496b59a63",
   "model_file": "tigris_director_fp16.tflite",
   "backbone": "mobilenetv4_conv_small.e2400_r224_in1k",
   "taxonomy_version": "1.0",
   "checkpoint_epoch": 3,
-  "checkpoint_val_loss": 10.415097709242346,
+  "checkpoint_val_loss": 13.558348619683427,
   "inputs": {
     "image": {
       "shape": [
@@ -58,7 +58,7 @@
     "pose_logits": {
       "shape": [
         1,
-        60
+        80
       ],
       "dtype": "float32"
     },
@@ -111,6 +111,22 @@
       "fields": [
         "contact_x",
         "contact_y"
+      ]
+    },
+    "metric_ref_out": {
+      "shape": [
+        1,
+        22
+      ],
+      "dtype": "float32",
+      "fields": [
+        "ref_class_logits_0..15",
+        "ref_cx",
+        "ref_foot_y",
+        "ref_obs_size",
+        "ref_implied_h_norm",
+        "horizon_norm",
+        "distance_m_norm"
       ]
     }
   },
@@ -202,7 +218,27 @@
       "her_car_window_portrait",
       "her_car_hood_casual_lean",
       "her_bicycle_basket_stand",
-      "her_cafe_chair_table_sit"
+      "her_cafe_chair_table_sit",
+      "him_car_hood_casual_lean",
+      "him_car_window_portrait",
+      "him_cafe_chair_table_sit",
+      "him_sidewalk_stool_coffee",
+      "her_sidewalk_stool_coffee",
+      "her_railing_sea_breeze",
+      "her_stairs_walk_up_back",
+      "her_tree_trunk_peek",
+      "duo_car_side_lean",
+      "duo_cafe_table_chat",
+      "duo_mirror_ootd_selfie",
+      "crew_stairs_sit_tier",
+      "her_mirror_standing_ootd",
+      "him_mirror_standing_ootd",
+      "duo_mirror_standing_ootd",
+      "her_scooter_side_stand_far",
+      "him_scooter_lean_casual",
+      "her_courtyard_plant_stand",
+      "duo_sidewalk_stool_chat",
+      "crew_cafe_patio_gather"
     ],
     "filter_classes": [
       "original",
@@ -221,102 +257,120 @@
       "VEHICLE_SIDE",
       "BOOK_WORKSPACE",
       "FLORAL_GARDEN"
+    ],
+    "ref_anchor_classes": [
+      "concrete_utility_pole",
+      "street_lamp_post",
+      "doorway_entrance",
+      "ground_window_shutter",
+      "stair_riser_flight",
+      "balcony_railing_ledge",
+      "low_wall_curb_bench",
+      "scooter_motorbike",
+      "bicycle_frame",
+      "car_vehicle",
+      "standard_chair_bench",
+      "low_sidewalk_stool",
+      "cafe_work_table",
+      "crosswalk_stripe_band",
+      "full_length_mirror",
+      "potted_plant_planter"
     ]
   },
   "artifacts": {
     "tflite_fp16": {
       "path": "export/out/tigris_director_fp16.tflite",
-      "bytes": 7519840,
-      "size_mb": 7.5198,
-      "sha256": "ca914bba41b1b6948d88b53100842de8576e7394c1d2137053fe1c84c907af1e"
+      "bytes": 7593180,
+      "size_mb": 7.5932,
+      "sha256": "3e0319bbf5d285a796c83366db1b572e14be151bcaef28facd22527496b59a63"
     },
     "coreml_fp16": {
       "path": "export/out/TigrisDirector.mlpackage",
-      "bytes": 7555657,
-      "size_mb": 7.5557
+      "bytes": 7629290,
+      "size_mb": 7.6293
     }
   },
   "parity_vs_pytorch_fp32": {
     "threshold": 0.08,
     "smoke_input": {
       "tflite_fp16": {
-        "max_abs_diff": 0.04905128479003906,
+        "max_abs_diff": 0.03137683868408203,
         "per_output_max_abs_diff": {
-          "scene_logits": 0.02520585060119629,
-          "shot_scale_logits": 0.009619712829589844,
-          "pose_logits": 0.04905128479003906,
-          "filter_logits": 0.01798456907272339,
-          "camera_reg": 0.008669137954711914,
-          "anchor_heatmap": 0.005977153778076172,
-          "affordance_logits": 0.008550405502319336,
-          "contact_xy": 6.824731826782227e-05,
-          "metric_ref_out": 0.016321659088134766
+          "scene_logits": 0.010977089405059814,
+          "shot_scale_logits": 0.009228706359863281,
+          "pose_logits": 0.03137683868408203,
+          "filter_logits": 0.005070924758911133,
+          "camera_reg": 0.00026297569274902344,
+          "anchor_heatmap": 0.0049991607666015625,
+          "affordance_logits": 0.0029190778732299805,
+          "contact_xy": 6.16908073425293e-05,
+          "metric_ref_out": 0.016260415315628052
         },
         "passed": true
       },
       "coreml_fp16": {
-        "max_abs_diff": 0.030318260192871094,
+        "max_abs_diff": 0.041545867919921875,
         "per_output_max_abs_diff": {
-          "scene_logits": 0.017467975616455078,
-          "shot_scale_logits": 0.0030417442321777344,
-          "pose_logits": 0.030318260192871094,
-          "filter_logits": 0.011004924774169922,
-          "camera_reg": 0.0014548301696777344,
-          "anchor_heatmap": 0.012232303619384766,
-          "affordance_logits": 0.010627925395965576,
-          "contact_xy": 0.0034163594245910645,
-          "metric_ref_out": 0.027452468872070312
+          "scene_logits": 0.03349947929382324,
+          "shot_scale_logits": 0.006561279296875,
+          "pose_logits": 0.041545867919921875,
+          "filter_logits": 0.002954721450805664,
+          "camera_reg": 0.006353139877319336,
+          "anchor_heatmap": 0.016933441162109375,
+          "affordance_logits": 0.005339384078979492,
+          "contact_xy": 0.0017653703689575195,
+          "metric_ref_out": 0.023509979248046875
         },
         "passed": true
       },
       "onnx_fp32_pre_cleanup": {
-        "max_abs_diff": 1.9073486328125e-05,
+        "max_abs_diff": 3.4332275390625e-05,
         "per_output_max_abs_diff": {
-          "scene_logits": 7.271766662597656e-06,
-          "shot_scale_logits": 1.9073486328125e-06,
-          "pose_logits": 1.9073486328125e-05,
-          "filter_logits": 4.6193599700927734e-06,
-          "camera_reg": 1.430511474609375e-06,
-          "anchor_heatmap": 5.7220458984375e-06,
-          "affordance_logits": 1.6689300537109375e-06,
-          "contact_xy": 2.384185791015625e-07,
-          "metric_ref_out": 6.67572021484375e-06
+          "scene_logits": 1.0728836059570312e-05,
+          "shot_scale_logits": 8.58306884765625e-06,
+          "pose_logits": 3.4332275390625e-05,
+          "filter_logits": 2.6226043701171875e-06,
+          "camera_reg": 9.5367431640625e-07,
+          "anchor_heatmap": 6.67572021484375e-06,
+          "affordance_logits": 4.887580871582031e-06,
+          "contact_xy": 5.960464477539063e-08,
+          "metric_ref_out": 1.430511474609375e-05
         },
         "passed": true
       }
     },
     "heldout_test_10_samples": {
       "tflite_fp16": {
-        "max_abs_diff": 0.03674125671386719,
+        "max_abs_diff": 0.05919170379638672,
         "per_output_max_abs_diff": {
-          "scene_logits": 0.024913236498832703,
-          "shot_scale_logits": 0.01578235626220703,
-          "pose_logits": 0.03674125671386719,
-          "filter_logits": 0.006812632083892822,
-          "camera_reg": 0.0044422149658203125,
-          "anchor_heatmap": 0.013033866882324219,
-          "affordance_logits": 0.0221729576587677,
-          "contact_xy": 0.0012891888618469238,
-          "metric_ref_out": 0.03664398193359375
+          "scene_logits": 0.026007652282714844,
+          "shot_scale_logits": 0.024840354919433594,
+          "pose_logits": 0.05919170379638672,
+          "filter_logits": 0.009197831153869629,
+          "camera_reg": 0.004664063453674316,
+          "anchor_heatmap": 0.012910842895507812,
+          "affordance_logits": 0.013319432735443115,
+          "contact_xy": 0.0005918145179748535,
+          "metric_ref_out": 0.03533935546875
         },
-        "pose_sigmoid_max_abs_diff": 0.0027919411659240723,
+        "pose_sigmoid_max_abs_diff": 0.006786525249481201,
         "pose_top3_agreement": 1.0,
         "passed": true
       },
       "coreml_fp16": {
-        "max_abs_diff": 0.050337791442871094,
+        "max_abs_diff": 0.09411430358886719,
         "per_output_max_abs_diff": {
-          "scene_logits": 0.028496980667114258,
-          "shot_scale_logits": 0.023656845092773438,
-          "pose_logits": 0.050337791442871094,
-          "filter_logits": 0.012784242630004883,
-          "camera_reg": 0.01669454574584961,
-          "anchor_heatmap": 0.02839374542236328,
-          "affordance_logits": 0.019989818334579468,
-          "contact_xy": 0.0022293925285339355,
-          "metric_ref_out": 0.03668403625488281
+          "scene_logits": 0.03986334800720215,
+          "shot_scale_logits": 0.03590989112854004,
+          "pose_logits": 0.09411430358886719,
+          "filter_logits": 0.012335538864135742,
+          "camera_reg": 0.028053641319274902,
+          "anchor_heatmap": 0.02142953872680664,
+          "affordance_logits": 0.03076958656311035,
+          "contact_xy": 0.002180039882659912,
+          "metric_ref_out": 0.053026437759399414
         },
-        "pose_sigmoid_max_abs_diff": 0.0059816837310791016,
+        "pose_sigmoid_max_abs_diff": 0.014195412397384644,
         "pose_top3_agreement": 1.0
       }
     }
@@ -327,29 +381,29 @@
     "tflite_fp16_cpu_litert": {
       "runs": 30,
       "warmup": 5,
-      "p50_ms": 1.2032705017190892,
-      "p95_ms": 2.3911830005090424,
-      "mean_ms": 1.402815199980978,
-      "min_ms": 1.1220000014873222,
-      "max_ms": 3.4374169990769587
+      "p50_ms": 1.1277915018581552,
+      "p95_ms": 1.2187373496999498,
+      "mean_ms": 1.1424221665947698,
+      "min_ms": 1.1053329981223214,
+      "max_ms": 1.268084000912495
     },
     "coreml_fp16_coremltools": {
       "runs": 30,
       "warmup": 5,
-      "p50_ms": 0.48647949734004214,
-      "p95_ms": 1.4014728001711763,
-      "mean_ms": 0.6148014334030449,
-      "min_ms": 0.4117919997952413,
-      "max_ms": 1.5906670014373958
+      "p50_ms": 0.3781460018217331,
+      "p95_ms": 0.4192234007859952,
+      "mean_ms": 0.3839375334791839,
+      "min_ms": 0.3635829998529516,
+      "max_ms": 0.4350420022092294
     },
     "pytorch_mps": {
       "runs": 30,
       "warmup": 5,
-      "p50_ms": 7.907332999820937,
-      "p95_ms": 13.96795609944092,
-      "mean_ms": 8.982473432964374,
-      "min_ms": 5.248500001471257,
-      "max_ms": 16.81987499978277
+      "p50_ms": 5.8344374992884696,
+      "p95_ms": 6.990462650173867,
+      "mean_ms": 5.820719433177146,
+      "min_ms": 4.73783399866079,
+      "max_ms": 7.289000001037493
     }
   }
 }
