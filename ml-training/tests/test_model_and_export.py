@@ -48,6 +48,7 @@ from models.tigris_director_net import (
     METRIC_REF_OUT_DIM,
     OUTPUT_NAMES,
     POSE_CLASSES,
+    POSE_SHOT_SCALE_INDICES,
     REF_ANCHOR_CLASSES,
     SCENE_CLASSES,
     SHOT_SCALE_CLASSES,
@@ -76,10 +77,12 @@ def test_taxonomy_v1_matches_spec_and_poses_json() -> None:
     assert taxonomy["shot_scales"]["PORTRAIT_CLOSEUP"]["zoom_range"] == [1.6, 3.0]
 
     poses = taxonomy["poses"]
-    assert len(poses) == 80
+    assert len(poses) == 88
+    assert len(SCENE_CLASSES) == 21
     assert len(REF_ANCHOR_CLASSES) == 16
     assert tuple(p["id"] for p in poses) == POSE_CLASSES
-    assert [p["index"] for p in poses] == list(range(80))
+    assert [p["index"] for p in poses] == list(range(88))
+    assert tuple(SHOT_SCALE_CLASSES.index(p["shot_scale"]) for p in poses) == POSE_SHOT_SCALE_INDICES
 
     for idx, base in enumerate(base_poses):
         assert poses[idx]["id"] == base["id"]

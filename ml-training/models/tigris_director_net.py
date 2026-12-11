@@ -1,4 +1,4 @@
-"""TigrisDirectorNet v11: Multi-scale FPN + CoordConv + 14-Class Canonical Reference-Object Metric Ruler."""
+"""TigrisDirectorNet v18: 21-Scene Mountain/Floral/Cafe Mastery + 88-Pose Scale-Locked Router + Aesthetic Thirds Head."""
 
 from __future__ import annotations
 
@@ -28,12 +28,22 @@ SCENE_CLASSES: tuple[str, ...] = (
     "rooftop_skyline",
     "mirror_elevator_indoor",
     "bookstore_workspace",
+    "mountain_scenic_view",
 )
 
 SHOT_SCALE_CLASSES: tuple[str, ...] = (
     "FULL_BODY",
     "HALF_BODY",
     "PORTRAIT_CLOSEUP",
+)
+
+# Deterministic `shot_scale` index (`0=FULL_BODY, 1=HALF_BODY, 2=PORTRAIT_CLOSEUP`) for each of the 88 POSE_CLASSES
+POSE_SHOT_SCALE_INDICES: tuple[int, ...] = (
+    0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2, 2, 1, 1, 2, 1, 2, 1, 0, 0,
+    0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0,
+    1, 0, 2, 0, 0, 1, 0, 1, 0, 0, 1, 1, 1, 0, 0, 0, 1, 0, 0, 0,
+    0, 1, 0, 0, 0, 0, 0, 1, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    1, 0, 0, 1, 0, 1, 0, 0,
 )
 
 POSE_CLASSES: tuple[str, ...] = (
@@ -117,6 +127,14 @@ POSE_CLASSES: tuple[str, ...] = (
     "her_courtyard_plant_stand",
     "duo_sidewalk_stool_chat",
     "crew_cafe_patio_gather",
+    "her_cafe_terrace_mountain_gaze",
+    "her_mountain_railing_back_look",
+    "her_cafe_garden_chair_chill",
+    "her_cafe_window_cup_daydream",
+    "her_floral_branch_gentle_touch",
+    "her_bouquet_sun_shield_smile",
+    "her_hillside_meadow_dress_breeze",
+    "duo_mountain_cafe_balcony_chill",
 )
 
 FILTER_CLASSES: tuple[str, ...] = (
@@ -252,6 +270,17 @@ class TigrisDirectorNet(nn.Module):
             torch.tensor([[1.0, 1.0, 1.0, 1.0, 0.0, 1.0, 0.0]], dtype=torch.float32),
             persistent=False,
         )
+        # [h_offset, h_span, h_temp, ref_conf_floor] -> persisted for bit-exact v14/v15 eval vs v16/v17 tail range
+        self.register_buffer(
+            "body_h_act_params",
+            torch.tensor([0.11, 0.86, 1.20, 0.38], dtype=torch.float32),
+            persistent=True,
+        )
+        scale_compat = torch.zeros((len(SHOT_SCALE_CLASSES), len(POSE_CLASSES)), dtype=torch.float32)
+        for p_idx, s_idx in enumerate(POSE_SHOT_SCALE_INDICES):
+            scale_compat[s_idx, p_idx] = 1.0
+        self.register_buffer("pose_scale_compat_3x80", scale_compat, persistent=False)
+        self.pose_scale_gate = nn.Parameter(torch.tensor([1.15], dtype=torch.float32))
 
         self.backbone = timm.create_model(
             backbone_name,
@@ -303,6 +332,62 @@ class TigrisDirectorNet(nn.Module):
         # 2-channel 2D soft-argmax spatial attention: [0] Reference Object ROI, [1] Standing Foot ROI
         self.fpn_spatial_attn = nn.Conv2d(fpn_dim, 2, kernel_size=1)
         self.fpn_heatmap_conv = nn.Conv2d(fpn_dim, 1, kernel_size=1)
+        # v16 2x2 Quadrant Multi-Object FPN Pool (sees co-occurring chairs, tables, plants, mirrors in all 4 quadrants)
+        self.fpn_quad_pool = nn.MaxPool2d(kernel_size=7, stride=7)
+        self.fpn_quad_proj = nn.Sequential(
+            nn.Linear(fpn_dim * 4, fpn_dim),
+            nn.SiLU(),
+            nn.Linear(fpn_dim, fpn_dim),
+        )
+        nn.init.zeros_(self.fpn_quad_proj[2].weight)
+        nn.init.zeros_(self.fpn_quad_proj[2].bias)
+        # v16 14-Band Vertical Horizon-to-Floor Strip Head (captures FAR vs NEAR ground-plane depth gradient)
+        self.fpn_vert_band_proj = nn.Sequential(
+            nn.Linear(fpn_dim, 16),
+            nn.SiLU(),
+        )
+        self.fpn_vert_strip_head = nn.Sequential(
+            nn.Linear(FPN_GRID * 16 + telemetry_dim, 96),
+            nn.SiLU(),
+            nn.Linear(96, 3),
+        )
+        nn.init.zeros_(self.fpn_vert_strip_head[2].weight)
+        nn.init.zeros_(self.fpn_vert_strip_head[2].bias)
+        # v17 14-Column Horizontal Strip Projection (sharpens thin vertical poles, lamp posts, mirrors & bicycles)
+        self.fpn_horiz_band_proj = nn.Sequential(
+            nn.Linear(fpn_dim, 12),
+            nn.SiLU(),
+        )
+        strip_2d_dim = FPN_GRID * (16 + 12)
+        self.strip_2d_proj = nn.Sequential(
+            nn.Linear(strip_2d_dim, 48),
+            nn.SiLU(),
+        )
+        self.metric_ref_strip_head = nn.Linear(48, REF_CLASS_DIM)
+        nn.init.zeros_(self.metric_ref_strip_head.weight)
+        nn.init.zeros_(self.metric_ref_strip_head.bias)
+        self.scene_context_head = nn.Sequential(
+            nn.Linear(48 + len(AFFORDANCE_CLASSES) + REF_CLASS_DIM, 36),
+            nn.SiLU(),
+            nn.Linear(36, len(SCENE_CLASSES)),
+        )
+        nn.init.zeros_(self.scene_context_head[2].weight)
+        nn.init.zeros_(self.scene_context_head[2].bias)
+        self.zoom_scale_head = nn.Sequential(
+            nn.Linear(telemetry_dim + len(SHOT_SCALE_CLASSES) + fpn_dim, 24),
+            nn.SiLU(),
+            nn.Linear(24, 1),
+        )
+        nn.init.zeros_(self.zoom_scale_head[2].weight)
+        nn.init.zeros_(self.zoom_scale_head[2].bias)
+        # v18 Pinterest Rule-of-Thirds & Head-Clutter Harmony Head (`strip_2d` 14-col profile + `scene_probs` -> dx, dy)
+        self.aesthetic_thirds_head = nn.Sequential(
+            nn.Linear(48 + len(SCENE_CLASSES), 24),
+            nn.SiLU(),
+            nn.Linear(24, 2),
+        )
+        nn.init.zeros_(self.aesthetic_thirds_head[2].weight)
+        nn.init.zeros_(self.aesthetic_thirds_head[2].bias)
 
         head_in_dim = fusion_dim + telemetry_dim
         fpn_spatial_dim = fpn_dim * 2 + 4 + telemetry_dim  # ref_roi(128) + foot_roi(128) + coords(4) + tel(7)
@@ -330,6 +415,14 @@ class TigrisDirectorNet(nn.Module):
         )
         nn.init.zeros_(self.pose_fpn_ref_head[3].weight)
         nn.init.zeros_(self.pose_fpn_ref_head[3].bias)
+        pose_sym_in_dim = len(SCENE_CLASSES) + REF_CLASS_DIM + len(SHOT_SCALE_CLASSES) + telemetry_dim
+        self.pose_scene_ruler_head = nn.Sequential(
+            nn.Linear(pose_sym_in_dim, 96),
+            nn.SiLU(),
+            nn.Linear(96, len(POSE_CLASSES)),
+        )
+        nn.init.zeros_(self.pose_scene_ruler_head[2].weight)
+        nn.init.zeros_(self.pose_scene_ruler_head[2].bias)
         self.filter_head = nn.Linear(head_in_dim, len(FILTER_CLASSES))
         self.camera_reg_head = nn.Sequential(
             nn.Linear(head_in_dim, 128),
@@ -445,8 +538,19 @@ class TigrisDirectorNet(nn.Module):
         roi_feats = torch.bmm(attn_weights, fpn_flat.transpose(1, 2))  # [B, 2, C]
         ref_roi_feat = roi_feats[:, 0, :]
         foot_roi_feat = roi_feats[:, 1, :]
+        quad_flat = self.fpn_quad_pool(fpn_map).reshape(bsz, self.fpn_dim * 4)
+        multi_ref_feat = ref_roi_feat + self.fpn_quad_proj(quad_flat)
         coord_mat_196x2 = self.coord_flat_14[0].transpose(0, 1)  # [196, 2]
         roi_coords = torch.matmul(attn_weights, coord_mat_196x2).reshape(bsz, 4)
+
+        # 14-band vertical horizon-to-floor strip ([B, 224]) + 14-column horizontal profile ([B, 168])
+        vert_bands = self.fpn_vert_band_proj(fpn_map.mean(dim=3).transpose(1, 2)).reshape(
+            bsz, FPN_GRID * 16
+        )
+        horiz_bands = self.fpn_horiz_band_proj(fpn_map.mean(dim=2).transpose(1, 2)).reshape(
+            bsz, FPN_GRID * 12
+        )
+        strip_2d = self.strip_2d_proj(torch.cat((vert_bands, horiz_bands), dim=1))
 
         dropped_telemetry = self._apply_telemetry_dropout(telemetry)
         pose_telemetry = self._apply_pose_hint_masking(dropped_telemetry)
@@ -464,28 +568,64 @@ class TigrisDirectorNet(nn.Module):
         pose_head_in = torch.cat((director_fused, pose_telemetry), dim=1)
         spatial_head_in = torch.cat((spatial_fused, spatial_telemetry), dim=1)
 
-        # Canonical 14-class Reference-Object Metric Ruler & Horizon prediction
-        metric_in = torch.cat((ref_roi_feat, foot_roi_feat, roi_coords, spatial_head_in), dim=1)
-        ref_class_logits = self.metric_ref_class_head(metric_in)
+        shot_scale_logits = self.shot_scale_head(pose_head_in)
+        shot_scale_probs = torch.softmax(shot_scale_logits, dim=-1)
+
+        affordance_in = torch.cat((spatial_head_in, multi_ref_feat), dim=1)
+        affordance_logits = self.affordance_head(affordance_in)
+        affordance_probs = torch.softmax(affordance_logits, dim=-1)
+        contact_xy = 0.05 + 0.93 * torch.sigmoid(self.contact_head(affordance_in))
+
+        # Canonical 16-class Reference-Object Metric Ruler & Horizon prediction
+        metric_in = torch.cat((multi_ref_feat, foot_roi_feat, roi_coords, spatial_head_in), dim=1)
+        ref_class_logits = self.metric_ref_class_head(metric_in) + self.metric_ref_strip_head(strip_2d)
         ref_class_probs = torch.sigmoid(ref_class_logits)
         ref_geom = torch.sigmoid(
             self.metric_ref_geom_head(torch.cat((metric_in, ref_class_probs), dim=1))
         )
-        metric_ref_out = torch.cat((ref_class_logits, ref_geom), dim=1)  # [B, 20]
+        metric_ref_out = torch.cat((ref_class_logits, ref_geom), dim=1)  # [B, 22]
 
-        # Camera deltas + Spatial FPN + Reference-Object Horizon-Projected Human Height
+        # Multi-quadrant + 2D Strip + Affordance conditioned Scene & Shot-Scale-Locked 88-Pose Heads
+        scene_ctx_in = torch.cat((strip_2d, affordance_probs, ref_class_probs), dim=1)
+        scene_logits = (
+            self.scene_head(head_in)
+            + self.scene_fpn_ref_head(torch.cat((multi_ref_feat, foot_roi_feat, ref_class_probs), dim=1))
+            + self.scene_context_head(scene_ctx_in)
+        )
+        scene_probs = torch.softmax(scene_logits, dim=-1)
+
+        # Camera deltas + Spatial FPN + 14-Band Vertical Strip + Aesthetic Thirds Harmony + Lens-Zoom Residual
         raw_delta_reg = self.camera_reg_head(head_in)
         raw_spatial_base = self.camera_reg_head(spatial_head_in)[:, 3:]
-        fpn_spatial_in = torch.cat((foot_roi_feat, ref_roi_feat, roi_coords, spatial_telemetry), dim=1)
-        raw_spatial_anchor = raw_spatial_base + self.fpn_spatial_reg_head(fpn_spatial_in)
+        fpn_spatial_in = torch.cat((foot_roi_feat, multi_ref_feat, roi_coords, spatial_telemetry), dim=1)
+        vert_strip_in = torch.cat((vert_bands, spatial_telemetry), dim=1)
+        thirds_xy_delta = self.aesthetic_thirds_head(torch.cat((strip_2d, scene_probs), dim=1))
+        raw_spatial_anchor = (
+            raw_spatial_base
+            + self.fpn_spatial_reg_head(fpn_spatial_in)
+            + self.fpn_vert_strip_head(vert_strip_in)
+        )
+        raw_spatial_xy = raw_spatial_anchor[:, :2] + thirds_xy_delta
+        zoom_h_delta = self.zoom_scale_head(
+            torch.cat((pose_telemetry, shot_scale_probs, foot_roi_feat), dim=1)
+        )
         deltas = (
             raw_delta_reg[:, :3] + self.telemetry_delta_skip(dropped_telemetry)
         ) * self.delta_output_scale
 
-        sig_anchor = torch.sigmoid(raw_spatial_anchor)
-        foot_cx = 0.12 + 0.76 * sig_anchor[:, 0:1]
-        foot_y = 0.54 + 0.445 * sig_anchor[:, 1:2]
-        fpn_body_h = 0.15 + 0.80 * sig_anchor[:, 2:3]
+        sig_anchor_xy = torch.sigmoid(raw_spatial_xy)
+        foot_cx = 0.12 + 0.76 * sig_anchor_xy[:, 0:1]
+        foot_y = 0.54 + 0.445 * sig_anchor_xy[:, 1:2]
+        h_off = self.body_h_act_params[0]
+        h_span = self.body_h_act_params[1]
+        h_temp = self.body_h_act_params[2]
+        ref_conf_floor = self.body_h_act_params[3]
+        raw_h_logit = raw_spatial_anchor[:, 2:3] + zoom_h_delta
+        fpn_body_h = torch.clamp(
+            h_off + h_span * torch.sigmoid(h_temp * raw_h_logit),
+            min=0.14,
+            max=0.95,
+        )
 
         # Project reference-object implied height onto subject `foot_y` via ground-plane horizon
         ref_foot_y = ref_geom[:, 1:2]
@@ -498,10 +638,15 @@ class TigrisDirectorNet(nn.Module):
         )
         ref_projected_h = torch.clamp(ref_implied_h * persp_ratio, min=0.15, max=0.95)
         max_ref_conf = torch.max(ref_class_probs, dim=1, keepdim=True).values
-        blend_gate = 0.58 * max_ref_conf * torch.sigmoid(
-            self.ref_scale_gate(torch.cat((ref_roi_feat, foot_roi_feat, ref_geom), dim=1))
+        eff_ref_conf = torch.clamp(
+            (max_ref_conf - ref_conf_floor) / torch.clamp(1.0 - ref_conf_floor, min=0.10),
+            min=0.0,
+            max=1.0,
         )
-        body_h = torch.clamp((1.0 - blend_gate) * fpn_body_h + blend_gate * ref_projected_h, min=0.15, max=0.95)
+        blend_gate = 0.58 * eff_ref_conf * torch.sigmoid(
+            self.ref_scale_gate(torch.cat((multi_ref_feat, foot_roi_feat, ref_geom), dim=1))
+        )
+        body_h = torch.clamp((1.0 - blend_gate) * fpn_body_h + blend_gate * ref_projected_h, min=0.14, max=0.95)
         cy = torch.clamp(foot_y - 0.5 * body_h, min=0.06, max=0.92)
         anchors = torch.cat((foot_cx, cy, body_h), dim=1)
         camera_reg = torch.cat((deltas, anchors), dim=1)
@@ -511,28 +656,31 @@ class TigrisDirectorNet(nn.Module):
         fpn_hm = self.fpn_heatmap_conv(fpn_7x7).reshape(bsz, ANCHOR_HEATMAP_DIM)
         anchor_heatmap = self.anchor_heatmap_head(spatial_head_in) + fpn_hm
 
-        # Reference-evidence conditioned Scene & Pose Heads
-        scene_logits = self.scene_head(head_in) + self.scene_fpn_ref_head(
-            torch.cat((ref_roi_feat, foot_roi_feat, ref_class_probs), dim=1)
-        )
-        scene_probs = torch.softmax(scene_logits, dim=-1)
         pose_ref_in = torch.cat(
-            (ref_roi_feat, ref_class_probs, scene_probs, pose_telemetry),
+            (multi_ref_feat, ref_class_probs, scene_probs, pose_telemetry),
             dim=1,
         )
-        pose_logits = self.pose_head(pose_head_in) + self.pose_fpn_ref_head(pose_ref_in)
-
-        affordance_in = torch.cat((spatial_head_in, ref_roi_feat), dim=1)
-        contact_xy = 0.05 + 0.93 * torch.sigmoid(self.contact_head(affordance_in))
+        pose_sym_in = torch.cat(
+            (scene_probs, ref_class_probs, shot_scale_probs, pose_telemetry),
+            dim=1,
+        )
+        scale_compat_prob = torch.matmul(shot_scale_probs, self.pose_scale_compat_3x80)
+        scale_log_prior = torch.log(torch.clamp(scale_compat_prob, min=0.05, max=1.0))
+        pose_logits = (
+            self.pose_head(pose_head_in)
+            + self.pose_fpn_ref_head(pose_ref_in)
+            + self.pose_scene_ruler_head(pose_sym_in)
+            + torch.relu(self.pose_scale_gate) * scale_log_prior
+        )
 
         return {
             "scene_logits": scene_logits,
-            "shot_scale_logits": self.shot_scale_head(pose_head_in),
+            "shot_scale_logits": shot_scale_logits,
             "pose_logits": pose_logits,
             "filter_logits": self.filter_head(head_in),
             "camera_reg": camera_reg,
             "anchor_heatmap": anchor_heatmap,
-            "affordance_logits": self.affordance_head(affordance_in),
+            "affordance_logits": affordance_logits,
             "contact_xy": contact_xy,
             "metric_ref_out": metric_ref_out,
         }

@@ -33,6 +33,9 @@ DEFAULT_RAW_V4_DIR = Path(
 DEFAULT_RAW_V5_DIR = Path(
     "/Users/loc.nguyen2/.gemini/antigravity/brain/504a2e4d-c09f-4a38-85f6-f190f3fa139d/scratch/pose_raw_v5"
 )
+DEFAULT_RAW_V6_DIR = Path(
+    "/Users/loc.nguyen2/.gemini/antigravity/brain/504a2e4d-c09f-4a38-85f6-f190f3fa139d/scratch/pose_raw_v6"
+)
 ALPHA_NOISE_THRESHOLD = 40
 BBOX_PADDING_RATIO = 0.04
 TARGET_POSE_HEIGHT = 1280
@@ -138,6 +141,14 @@ POSE_SPECS: tuple[PoseSpec, ...] = (
     PoseSpec("her_courtyard_plant_stand", "HER", "FULL_BODY", "Dáng đứng sân vườn"),
     PoseSpec("duo_sidewalk_stool_chat", "DUO", "FULL_BODY", "Đôi ngồi ghế cóc"),
     PoseSpec("crew_cafe_patio_gather", "CREW", "FULL_BODY", "Nhóm sân vườn cafe"),
+    PoseSpec("her_cafe_terrace_mountain_gaze", "HER", "HALF_BODY", "Ngắm núi ban công"),
+    PoseSpec("her_mountain_railing_back_look", "HER", "FULL_BODY", "Quay lưng ngắm núi"),
+    PoseSpec("her_cafe_garden_chair_chill", "HER", "FULL_BODY", "Ghế vườn cafe chill"),
+    PoseSpec("her_cafe_window_cup_daydream", "HER", "HALF_BODY", "Bên ô cửa quán đẹp"),
+    PoseSpec("her_floral_branch_gentle_touch", "HER", "FULL_BODY", "Chạm cành hoa lá"),
+    PoseSpec("her_bouquet_sun_shield_smile", "HER", "HALF_BODY", "Hoa lá che nắng"),
+    PoseSpec("her_hillside_meadow_dress_breeze", "HER", "FULL_BODY", "Dạo đồi gió núi"),
+    PoseSpec("duo_mountain_cafe_balcony_chill", "DUO", "FULL_BODY", "Đôi ngắm view núi"),
 )
 
 
@@ -255,6 +266,7 @@ def run(
     raw_v3_dir: Path = DEFAULT_RAW_V3_DIR,
     raw_v4_dir: Path = DEFAULT_RAW_V4_DIR,
     raw_v5_dir: Path = DEFAULT_RAW_V5_DIR,
+    raw_v6_dir: Path = DEFAULT_RAW_V6_DIR,
 ) -> None:
     shared_poses_dir = repo_root / "shared-spec" / "poses"
     assets_poses_dir = repo_root / "app" / "src" / "main" / "assets" / "poses"
@@ -265,7 +277,7 @@ def run(
     shared_poses_dir.mkdir(parents=True, exist_ok=True)
     assets_poses_dir.mkdir(parents=True, exist_ok=True)
 
-    raw_dirs = (raw_v5_dir, raw_v4_dir, raw_v3_dir, raw_v2_dir, raw_dir)
+    raw_dirs = (raw_v6_dir, raw_v5_dir, raw_v4_dir, raw_v3_dir, raw_v2_dir, raw_dir)
     manifest_entries: list[dict[str, str]] = []
     for spec in POSE_SPECS:
         shared_png = shared_poses_dir / spec.asset_filename
@@ -318,6 +330,7 @@ def main() -> None:
     parser.add_argument("--raw-v3-dir", type=Path, default=DEFAULT_RAW_V3_DIR)
     parser.add_argument("--raw-v4-dir", type=Path, default=DEFAULT_RAW_V4_DIR)
     parser.add_argument("--raw-v5-dir", type=Path, default=DEFAULT_RAW_V5_DIR)
+    parser.add_argument("--raw-v6-dir", type=Path, default=DEFAULT_RAW_V6_DIR)
     parser.add_argument("--repo-root", type=Path, default=repo_root)
     args = parser.parse_args()
     run(
@@ -327,6 +340,7 @@ def main() -> None:
         raw_v3_dir=args.raw_v3_dir,
         raw_v4_dir=args.raw_v4_dir,
         raw_v5_dir=args.raw_v5_dir,
+        raw_v6_dir=args.raw_v6_dir,
     )
 
 

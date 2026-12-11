@@ -446,16 +446,50 @@ class OnDeviceDirectorEngine internal constructor(
                 neuralContactXy = smoothed.contactPointXy,
                 seatFacesLeft = seatFacesLeft,
                 primaryReferenceKind = metricCalibration.primaryRuler?.kind,
-                hasStrongRecedingAlley = perspectiveGeometry.hasStrongPerspective
+                hasStrongRecedingAlley = perspectiveGeometry.hasStrongPerspective,
+                argbPixels = propScratchPixels,
+                frameWidth = bitmap224.width,
+                frameHeight = bitmap224.height
             )
+        val hasLockedPropForHarmony =
+            hasRealPersonInFrame ||
+                spatialSolution.effectivePropCx != null ||
+                effectiveProp.hasFullLengthMirrorFrame ||
+                effectiveProp.hasForegroundDoorwayPortal ||
+                spatialSolution.affordanceKind !in setOf(
+                    AffordanceKind.FREE_STANDING,
+                    AffordanceKind.FLORAL_GARDEN
+                )
+        val aestheticHarmony =
+            runCatching {
+                AestheticHarmonyAnalyzer.analyzePixels(
+                    argbPixels = propScratchPixels,
+                    width = bitmap224.width,
+                    height = bitmap224.height,
+                    topSceneId = topSceneId,
+                    affordanceKind = spatialSolution.affordanceKind,
+                    baseAnchor = spatialSolution.anchor,
+                    hasLockedPhysicalProp = hasLockedPropForHarmony
+                )
+            }.getOrDefault(AestheticHarmonyReport())
+        val harmonyAdjustedAnchor = if (
+            !hasLockedPropForHarmony &&
+            aestheticHarmony.recommendedThirdCx != null
+        ) {
+            spatialSolution.anchor.copy(
+                cx = aestheticHarmony.recommendedThirdCx.coerceIn(0.22f, 0.78f)
+            )
+        } else {
+            spatialSolution.anchor
+        }
         val tracked =
             anchorTracker.update(
                 argbPixels = propScratchPixels,
                 width = bitmap224.width,
                 height = bitmap224.height,
-                targetAnchor = spatialSolution.anchor,
+                targetAnchor = harmonyAdjustedAnchor,
                 affordanceKind = spatialSolution.affordanceKind,
-                referenceCx = spatialSolution.effectivePropCx ?: spatialSolution.anchor.cx
+                referenceCx = spatialSolution.effectivePropCx ?: harmonyAdjustedAnchor.cx
             )
         val resolvedTopPoseIds = spatialSolution.rankedPoseIds
         val resolvedAnchor = tracked.anchor
@@ -548,7 +582,8 @@ class OnDeviceDirectorEngine internal constructor(
                 mirrorLeftX = effectiveProp.portalLeftJambX,
                 mirrorRightX = effectiveProp.portalRightJambX,
                 mirrorBottomY = effectiveProp.mirrorBottomY,
-                seatFacesLeft = seatFacesLeft
+                seatFacesLeft = seatFacesLeft,
+                aestheticHarmony = aestheticHarmony
             )
     }
 

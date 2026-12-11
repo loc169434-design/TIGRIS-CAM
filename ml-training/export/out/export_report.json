@@ -1,11 +1,11 @@
 {
   "id": "tigris_director_fp16",
-  "version": 15,
-  "sha256": "3e0319bbf5d285a796c83366db1b572e14be151bcaef28facd22527496b59a63",
+  "version": 18,
+  "sha256": "4e17aeccf11fb577af297e55ffe7154e9ba060da0d7a162cda3baf6140a669ae",
   "backbone": "mobilenetv4_conv_small.e2400_r224_in1k",
   "output_dir": "export/out",
   "tflite_path": "export/out/tigris_director_fp16.tflite",
   "coreml_path": "export/out/TigrisDirector.mlpackage",
-  "tflite_bytes": 7593180,
-  "coreml_bytes": 7629290
+  "tflite_bytes": 7919312,
+  "coreml_bytes": 7958176
 }

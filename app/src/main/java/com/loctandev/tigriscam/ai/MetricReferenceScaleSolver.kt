@@ -123,6 +123,30 @@ object MetricReferenceScaleSolver {
     private const val REFLECTED_INDOOR_PLANT_HEIGHT_M = 1.24f
     private const val SUBJECT_STEP_IN_FRONT_OF_MIRROR_M = 0.38f
 
+    // Per-ruler sigmoid thresholds calibrated strictly on held-out `val.jsonl` (`TigrisDirectorNet v18`)
+    private val VAL_CALIBRATED_RULER_THRESHOLDS =
+        floatArrayOf(
+            0.55f, // CONCRETE_UTILITY_POLE
+            0.49f, // STREET_LAMP_POST
+            0.58f, // DOORWAY_ENTRANCE
+            0.58f, // GROUND_WINDOW_SHUTTER
+            0.55f, // STAIR_RISER_FLIGHT
+            0.46f, // BALCONY_RAILING_LEDGE
+            0.55f, // LOW_WALL_CURB_BENCH
+            0.58f, // SCOOTER_MOTORBIKE
+            0.55f, // BICYCLE_FRAME
+            0.58f, // CAR_VEHICLE
+            0.40f, // STANDARD_CHAIR_BENCH
+            0.52f, // LOW_SIDEWALK_STOOL
+            0.55f, // CAFE_WORK_TABLE
+            0.58f, // CROSSWALK_STRIPE_BAND
+            0.52f, // FULL_LENGTH_MIRROR
+            0.55f // POTTED_PLANT_PLANTER
+        )
+
+    private fun calibratedThresholdForRuler(index: Int): Float =
+        VAL_CALIBRATED_RULER_THRESHOLDS.getOrElse(index) { 0.48f }
+
     /**
      * Deduces true physical mirror height `H_kính (m)` from objects reflected inside the glass
      * (`cây / chậu bông / ghế`) projected forward to `mép dưới gương`, then places the subject
@@ -516,13 +540,18 @@ object MetricReferenceScaleSolver {
             if (verticalProp.hasFullLengthMirrorFrame) verticalProp.portalLeftJambX else null
         val activeMirrorRight =
             if (verticalProp.hasFullLengthMirrorFrame) verticalProp.portalRightJambX else null
+        val activeVerticalPropCx =
+            verticalProp.propCx?.takeIf {
+                verticalProp.propScore >= VerticalPropDetection.DETECTION_THRESHOLD
+            }
         val objectRulers = extractObjectBoxRulers(
             detectedObjects = detectedObjects,
             humanHeightM = humanM,
             targetFootY = safeFootY,
             hasNeuralScooterContext = hasNeuralScooterContext,
             mirrorLeftX = activeMirrorLeft,
-            mirrorRightX = activeMirrorRight
+            mirrorRightX = activeMirrorRight,
+            verticalPropCx = activeVerticalPropCx
         )
         val archRulers = if (argbPixels != null &&
             width >= 32 &&
@@ -549,6 +578,28 @@ object MetricReferenceScaleSolver {
             addAll(neuralRulers)
         }.sortedByDescending { it.confidence }
 
+        val hasVehicleBox = detectedObjects.any {
+            it.category in setOf("car", "motorcycle", "bicycle", "bus", "truck") &&
+                it.score >= 0.28f
+        }
+        val mountainVistaStrength = if (
+            !verticalProp.isDetected &&
+            !verticalProp.hasFullLengthMirrorFrame &&
+            !verticalProp.hasForegroundDoorwayPortal &&
+            !verticalProp.hasCrosswalkStripes &&
+            !hasVehicleBox
+        ) {
+            AestheticHarmonyAnalyzer.analyzePixels(
+                argbPixels = argbPixels,
+                width = width,
+                height = height,
+                topSceneId = "mountain_scenic_view",
+                affordanceKind = AffordanceKind.FREE_STANDING,
+                baseAnchor = NormalizedAnchor(cx = 0.50f, cy = 0.60f, h = safeNeuralH)
+            ).mountainVistaStrength
+        } else {
+            0f
+        }
         val refinedScenes = refineSceneProbabilities(
             baseProbabilities = rawSceneProbabilities,
             rulers = allRulers,
@@ -556,7 +607,8 @@ object MetricReferenceScaleSolver {
             hasForegroundDoorwayPortal = verticalProp.hasForegroundDoorwayPortal,
             hasFullLengthMirrorFrame = verticalProp.hasFullLengthMirrorFrame,
             hasCrosswalkStripes = verticalProp.hasCrosswalkStripes,
-            hasFloralCluster = verticalProp.hasFloralCluster
+            hasFloralCluster = verticalProp.hasFloralCluster,
+            mountainVistaStrength = mountainVistaStrength
         )
         val topSceneIdx = refinedScenes.indices.maxByOrNull { refinedScenes[it] } ?: 0
         val topSceneName = DirectorTaxonomy.SCENE_CLASSES.getOrElse(topSceneIdx) { "" }
@@ -660,7 +712,7 @@ object MetricReferenceScaleSolver {
                 it.kind in setOf(
                     ReferenceAnchorKind.CONCRETE_UTILITY_POLE,
                     ReferenceAnchorKind.STREET_LAMP_POST
-                )
+                ) && it.observedSizeNorm <= 0.105f
             } && strongPhysical.any {
                 it.kind in setOf(
                     ReferenceAnchorKind.DOORWAY_ENTRANCE,
@@ -919,7 +971,8 @@ object MetricReferenceScaleSolver {
         targetFootY: Float = 0.88f,
         hasNeuralScooterContext: Boolean = false,
         mirrorLeftX: Float? = null,
-        mirrorRightX: Float? = null
+        mirrorRightX: Float? = null,
+        verticalPropCx: Float? = null
     ): List<MetricReferenceRuler> {
         val rulers = mutableListOf<MetricReferenceRuler>()
         for (obj in detectedObjects) {
@@ -1100,7 +1153,13 @@ object MetricReferenceScaleSolver {
                 "fire hydrant", "suitcase" -> if (obj.score >= 0.34f &&
                     obj.bottom >= 0.50f &&
                     topUnclipped &&
-                    botUnclipped
+                    botUnclipped &&
+                    !(
+                        obj.category == "fire hydrant" &&
+                            obj.score < 0.65f &&
+                            verticalPropCx != null &&
+                            abs(obj.centerX - verticalPropCx) <= 0.16f
+                        )
                 ) {
                     val propM = if (obj.category == "fire hydrant") 0.68f else 0.58f
                     rulers += MetricReferenceRuler(
@@ -1177,7 +1236,7 @@ object MetricReferenceScaleSolver {
         if (!hasRealPersonInFrame &&
             propCx != null &&
             verticalProp.propScore >= VerticalPropDetection.DETECTION_THRESHOLD &&
-            verticalProp.propWidthFraction in 0.020f..0.24f
+            verticalProp.propWidthFraction in 0.020f..0.34f
         ) {
             val cxPx = (propCx * width).toInt().coerceIn(3, width - 4)
             val halfSpan = max(2, (verticalProp.propWidthFraction * width * 0.5f).toInt())
@@ -1214,7 +1273,7 @@ object MetricReferenceScaleSolver {
                     bilateralLumaDiff <= 0.18f ||
                         (
                             propCx in 0.22f..0.78f &&
-                                verticalProp.propWidthFraction in 0.022f..0.075f &&
+                                verticalProp.propWidthFraction in 0.022f..0.30f &&
                                 meanTrunkChroma <= 0.27f &&
                                 bilateralLumaDiff <= 0.35f
                             )
@@ -1238,8 +1297,12 @@ object MetricReferenceScaleSolver {
                     PORTRAIT_VIEWPORT_ASPECT *
                     (humanHeightM / effCanonicalWidthM)
                 // Cross-check pole width against multi-story facade doorway/shutter behind it so
-                // cable boxes on the pole never stretch a person above the 1st-floor awning!
-                if (frameRuler != null && frameRuler.observedSizeNorm <= 0.48f) {
+                // cable boxes on a narrow street pole never stretch a person above the 1st-floor
+                // awning (skip for wide close-up columns `> 0.115f` at ~2m distance)!
+                if (!isCloseWidePillar &&
+                    frameRuler != null &&
+                    frameRuler.observedSizeNorm <= 0.48f
+                ) {
                     val facadeProjAtPole = projectHeightViaGroundHorizon(
                         refImpliedH = frameRuler.impliedHumanHeightAtRef,
                         refFootY = frameRuler.footY,
@@ -1308,19 +1371,21 @@ object MetricReferenceScaleSolver {
     ): List<MetricReferenceRuler> {
         val propCx = verticalProp.propCx ?: return emptyList()
         if (verticalProp.propScore < 0.42f ||
-            verticalProp.propWidthFraction !in 0.020f..0.095f
+            verticalProp.propWidthFraction !in 0.020f..0.34f
         ) {
             return emptyList()
         }
+        val isCloseWidePillar = verticalProp.propWidthFraction > 0.105f
         val isThinLamp = verticalProp.propWidthFraction <= 0.036f
         val kind = if (isThinLamp) {
             ReferenceAnchorKind.STREET_LAMP_POST
         } else {
             ReferenceAnchorKind.CONCRETE_UTILITY_POLE
         }
+        val effMeters = if (isCloseWidePillar) 0.30f else kind.canonicalMeters
         val impliedH = verticalProp.propWidthFraction *
             PORTRAIT_VIEWPORT_ASPECT *
-            (humanHeightM / kind.canonicalMeters)
+            (humanHeightM / effMeters)
         return listOf(
             MetricReferenceRuler(
                 kind = kind,
@@ -1476,15 +1541,34 @@ object MetricReferenceScaleSolver {
                 }
                 // Multi-story facade guard: if an intermediate 1st-floor awning / balcony slab
                 // divides [bestLintelY..bestSillY], snap lintel down to that ground-floor awning
-                // so a 2-story building is never mistaken for a single 2.10m doorway!
+                // ONLY when the horizontal slab extends outside [jx1..jx2] across the wider facade
+                // (never snap onto decorative glass mullion bars inside a single close-up doorway!).
                 val midSplitStart = bestLintelY + max(6, (height * 0.14f).toInt())
                 val midSplitEnd = bestSillY - max(6, (height * 0.14f).toInt())
                 if (midSplitEnd > midSplitStart) {
+                    val spanW = (jx2 - jx1).coerceAtLeast(8)
+                    val leftOut0 = max(2, jx1 - spanW)
+                    val leftOut1 = max(leftOut0, jx1 - 5)
+                    val rightOut0 = min(width - 3, jx2 + 5)
+                    val rightOut1 = min(width - 3, max(rightOut0, jx2 + spanW))
                     var lowerLintelY = -1
                     var lowerLintelVal = 0f
                     for (y in midSplitStart..midSplitEnd) {
                         if (rowHoriz[y] >= bestLintelVal * 0.68f && rowHoriz[y] >= 0.064f) {
-                            if (rowHoriz[y] >= lowerLintelVal) {
+                            var outerSum = 0f
+                            var outerCnt = 0
+                            for (x in leftOut0 until leftOut1 step 2) {
+                                val idx = y * width + x
+                                outerSum += abs(luma[idx + width] - luma[idx - width])
+                                outerCnt++
+                            }
+                            for (x in rightOut0 until rightOut1 step 2) {
+                                val idx = y * width + x
+                                outerSum += abs(luma[idx + width] - luma[idx - width])
+                                outerCnt++
+                            }
+                            val outerAvg = if (outerCnt >= 4) outerSum / outerCnt else 0f
+                            if (outerAvg >= 0.048f && rowHoriz[y] >= lowerLintelVal) {
                                 lowerLintelVal = rowHoriz[y]
                                 lowerLintelY = y
                             }
@@ -1543,34 +1627,30 @@ object MetricReferenceScaleSolver {
         } else {
             LEGACY_REF_CLASS_COUNT
         }
-        var bestIdx = -1
-        var bestProb = 0f
-        for (i in 0 until effClassCount) {
-            val prob = sigmoidScalar(metricRefOut20[i])
-            if (prob > bestProb) {
-                bestProb = prob
-                bestIdx = i
-            }
-        }
-        val kind = ReferenceAnchorKind.fromIndex(bestIdx) ?: return emptyList()
-        if (bestProb < 0.48f) return emptyList()
-
         val refCx = metricRefOut20[effClassCount].coerceIn(0.05f, 0.95f)
         val refFootY = metricRefOut20[effClassCount + 1].coerceIn(0.48f, 0.98f)
         val refObsSize = metricRefOut20[effClassCount + 2].coerceIn(0.01f, 0.96f)
         val refImpliedH = (0.15f + 0.80f * metricRefOut20[effClassCount + 3])
             .coerceIn(MIN_BODY_H, MAX_BODY_H)
 
-        return listOf(
-            MetricReferenceRuler(
-                kind = kind,
-                confidence = bestProb,
-                cx = refCx,
-                footY = refFootY,
-                observedSizeNorm = refObsSize,
-                impliedHumanHeightAtRef = refImpliedH
-            )
-        )
+        val candidates = ArrayList<MetricReferenceRuler>(3)
+        for (i in 0 until effClassCount) {
+            val prob = sigmoidScalar(metricRefOut20[i])
+            val thr = max(0.46f, calibratedThresholdForRuler(i))
+            if (prob >= thr) {
+                val kind = ReferenceAnchorKind.fromIndex(i) ?: continue
+                candidates +=
+                    MetricReferenceRuler(
+                        kind = kind,
+                        confidence = prob,
+                        cx = refCx,
+                        footY = refFootY,
+                        observedSizeNorm = refObsSize,
+                        impliedHumanHeightAtRef = refImpliedH
+                    )
+            }
+        }
+        return candidates.sortedByDescending { it.confidence }.take(3)
     }
 
     internal fun resolveHorizonY(
@@ -1623,7 +1703,8 @@ object MetricReferenceScaleSolver {
         hasForegroundDoorwayPortal: Boolean = false,
         hasFullLengthMirrorFrame: Boolean = false,
         hasCrosswalkStripes: Boolean = false,
-        hasFloralCluster: Boolean = false
+        hasFloralCluster: Boolean = false,
+        mountainVistaStrength: Float = 0f
     ): List<Float> {
         if (baseProbabilities.size != DirectorTaxonomy.SCENE_CLASSES.size) {
             return baseProbabilities
@@ -1645,7 +1726,7 @@ object MetricReferenceScaleSolver {
             }
             for (i in 0 until effClasses) {
                 val p = sigmoidScalar(neuralMetricRef20[i])
-                if (p >= 0.50f) {
+                if (p >= calibratedThresholdForRuler(i)) {
                     kindStrength[i] = max(kindStrength[i], p * 0.85f)
                 }
             }
@@ -1669,6 +1750,20 @@ object MetricReferenceScaleSolver {
         }
         if (hasFloralCluster) {
             addEvidence("garden_flowers", 0.42f)
+        }
+        val mtnSceneIdx = DirectorTaxonomy.SCENE_CLASSES.indexOf("mountain_scenic_view")
+        val baseMtnProb = if (mtnSceneIdx in baseProbabilities.indices) {
+            baseProbabilities[mtnSceneIdx]
+        } else {
+            0f
+        }
+        if (mountainVistaStrength >= 0.56f &&
+            (baseMtnProb >= 0.08f || mountainVistaStrength >= 0.64f) &&
+            !hasFullLengthMirrorFrame &&
+            !hasForegroundDoorwayPortal &&
+            !hasCrosswalkStripes
+        ) {
+            addEvidence("mountain_scenic_view", 0.40f * mountainVistaStrength)
         }
         val poleW = max(
             kindStrength[ReferenceAnchorKind.CONCRETE_UTILITY_POLE.index],

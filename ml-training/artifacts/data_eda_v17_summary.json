@@ -1,0 +1,131 @@
+{
+  "version": "v17_core_mastery_far_near_scale_80poses_16rulers",
+  "num_scenes": 20,
+  "num_poses": 80,
+  "num_ref_rulers": 16,
+  "zero_group_leakage_verified": true,
+  "quality_audit": {
+    "train": {
+      "rows": 46547,
+      "null_or_nan": 0,
+      "invalid_bounds": 0
+    },
+    "val": {
+      "rows": 3045,
+      "null_or_nan": 0,
+      "invalid_bounds": 0
+    },
+    "test": {
+      "rows": 3033,
+      "null_or_nan": 0,
+      "invalid_bounds": 0
+    }
+  },
+  "counts": {
+    "train_base": 18762,
+    "train_synthesized_v17": 27785,
+    "train_total": 46547,
+    "train_depth_buckets": {
+      "FAR_lt_035": 10987,
+      "MID_035_055": 13877,
+      "NEAR_gt_055": 21683
+    },
+    "val_total": 3045,
+    "test_total": 3033,
+    "test_real_human_gt_untouched": 1482,
+    "avg_pose_positives_train": 2.024,
+    "avg_pose_positives_test": 2.074
+  },
+  "scene_distribution_train": {
+    "cafe_table": 3234,
+    "stairs_steps": 2501,
+    "ledge_bench": 1478,
+    "railing_balcony": 1388,
+    "street_walkway": 1913,
+    "wall_facade": 1864,
+    "park_foliage": 1948,
+    "waterfront_beach": 1908,
+    "indoor_window": 1529,
+    "corridor_arch": 1450,
+    "night_city": 2059,
+    "open_plaza": 2748,
+    "tree_pole_pillar": 1951,
+    "doorway_shopfront": 2044,
+    "vehicle_motorbike_side": 6047,
+    "crosswalk_intersection": 2061,
+    "garden_flowers": 1873,
+    "rooftop_skyline": 2076,
+    "mirror_elevator_indoor": 3951,
+    "bookstore_workspace": 2524
+  },
+  "ref_ruler_distribution_train": {
+    "concrete_utility_pole": 3638,
+    "street_lamp_post": 2236,
+    "doorway_entrance": 6206,
+    "ground_window_shutter": 4441,
+    "stair_riser_flight": 2549,
+    "balcony_railing_ledge": 6317,
+    "low_wall_curb_bench": 1759,
+    "scooter_motorbike": 4006,
+    "bicycle_frame": 1967,
+    "car_vehicle": 4376,
+    "standard_chair_bench": 11811,
+    "low_sidewalk_stool": 2389,
+    "cafe_work_table": 7600,
+    "crosswalk_stripe_band": 2422,
+    "full_length_mirror": 3983,
+    "potted_plant_planter": 5212
+  },
+  "pose_coverage_train": {
+    "min_pose": [
+      "her_sitting_ledge",
+      860
+    ],
+    "max_pose": [
+      "him_low_angle_stride",
+      2762
+    ],
+    "bottom_10": [
+      [
+        "her_sitting_ledge",
+        860
+      ],
+      [
+        "duo_portrait_cheek",
+        860
+      ],
+      [
+        "her_pov_hand_reach",
+        860
+      ],
+      [
+        "him_bookstore_browse",
+        860
+      ],
+      [
+        "her_window_daydream",
+        860
+      ],
+      [
+        "him_arms_crossed_wall",
+        860
+      ],
+      [
+        "her_rooftop_breeze_arms",
+        860
+      ],
+      [
+        "her_bench_side_stretch",
+        860
+      ],
+      [
+        "him_street_crouch_cool",
+        860
+      ],
+      [
+        "duo_back_to_back_cool",
+        860
+      ]
+    ]
+  }
+}

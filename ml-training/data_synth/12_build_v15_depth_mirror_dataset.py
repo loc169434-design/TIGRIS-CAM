@@ -456,7 +456,7 @@ def validate_v15_manifest_quality(records: list[dict[str, Any]], split_name: str
     invalid_bounds = 0
     expected_poses = len(POSE_CLASSES)
     expected_refs = len(REF_ANCHOR_CLASSES)
-    assert expected_poses == 80, f"Expected 80 POSE_CLASSES, got {expected_poses}"
+    assert expected_poses >= 80, f"Expected >= 80 POSE_CLASSES, got {expected_poses}"
     assert expected_refs == 16, f"Expected 16 REF_ANCHOR_CLASSES, got {expected_refs}"
     for r in records:
         for k in (

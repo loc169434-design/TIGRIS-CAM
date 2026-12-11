@@ -1,0 +1,173 @@
+{
+  "version": "v16_hard_mined_specialist_80poses_16rulers",
+  "num_scenes": 20,
+  "num_poses": 80,
+  "num_ref_rulers": 16,
+  "zero_group_leakage_verified": true,
+  "quality_audit": {
+    "train": {
+      "rows": 32483,
+      "null_or_nan": 0,
+      "invalid_bounds": 0
+    },
+    "val": {
+      "rows": 3045,
+      "null_or_nan": 0,
+      "invalid_bounds": 0
+    },
+    "test": {
+      "rows": 3033,
+      "null_or_nan": 0,
+      "invalid_bounds": 0
+    }
+  },
+  "counts": {
+    "train_base": 18762,
+    "train_synthesized_hard_mined": 13721,
+    "train_total": 32483,
+    "val_total": 3045,
+    "test_total": 3033,
+    "test_real_human_gt_untouched": 1482,
+    "avg_pose_positives_train": 3.055,
+    "avg_pose_positives_test": 3.062,
+    "real_mirror_train_sources": 154
+  },
+  "scene_distribution_train": {
+    "cafe_table": 2912,
+    "stairs_steps": 1301,
+    "ledge_bench": 1504,
+    "railing_balcony": 1395,
+    "street_walkway": 1317,
+    "wall_facade": 1268,
+    "park_foliage": 1896,
+    "waterfront_beach": 2318,
+    "indoor_window": 1837,
+    "corridor_arch": 1138,
+    "night_city": 1609,
+    "open_plaza": 2225,
+    "tree_pole_pillar": 1262,
+    "doorway_shopfront": 1326,
+    "vehicle_motorbike_side": 1841,
+    "crosswalk_intersection": 1167,
+    "garden_flowers": 1405,
+    "rooftop_skyline": 1340,
+    "mirror_elevator_indoor": 1937,
+    "bookstore_workspace": 1485
+  },
+  "ref_ruler_distribution": {
+    "train": {
+      "concrete_utility_pole": 2307,
+      "street_lamp_post": 1368,
+      "doorway_entrance": 3875,
+      "ground_window_shutter": 3475,
+      "stair_riser_flight": 1304,
+      "balcony_railing_ledge": 4598,
+      "low_wall_curb_bench": 1675,
+      "scooter_motorbike": 1271,
+      "bicycle_frame": 873,
+      "car_vehicle": 1681,
+      "standard_chair_bench": 8857,
+      "low_sidewalk_stool": 1787,
+      "cafe_work_table": 5716,
+      "crosswalk_stripe_band": 1262,
+      "full_length_mirror": 1939,
+      "potted_plant_planter": 3746
+    },
+    "val": {
+      "concrete_utility_pole": 146,
+      "street_lamp_post": 96,
+      "doorway_entrance": 275,
+      "ground_window_shutter": 294,
+      "stair_riser_flight": 135,
+      "balcony_railing_ledge": 384,
+      "low_wall_curb_bench": 223,
+      "scooter_motorbike": 94,
+      "bicycle_frame": 52,
+      "car_vehicle": 148,
+      "standard_chair_bench": 785,
+      "low_sidewalk_stool": 148,
+      "cafe_work_table": 429,
+      "crosswalk_stripe_band": 83,
+      "full_length_mirror": 32,
+      "potted_plant_planter": 408
+    },
+    "test": {
+      "concrete_utility_pole": 181,
+      "street_lamp_post": 125,
+      "doorway_entrance": 249,
+      "ground_window_shutter": 322,
+      "stair_riser_flight": 167,
+      "balcony_railing_ledge": 351,
+      "low_wall_curb_bench": 190,
+      "scooter_motorbike": 96,
+      "bicycle_frame": 57,
+      "car_vehicle": 153,
+      "standard_chair_bench": 738,
+      "low_sidewalk_stool": 132,
+      "cafe_work_table": 399,
+      "crosswalk_stripe_band": 76,
+      "full_length_mirror": 23,
+      "potted_plant_planter": 326
+    }
+  },
+  "pose_coverage_train": {
+    "min_pose": [
+      "her_sitting_ledge",
+      800
+    ],
+    "max_pose": [
+      "crew_three_standing",
+      2248
+    ],
+    "bottom_10": [
+      [
+        "her_sitting_ledge",
+        800
+      ],
+      [
+        "her_look_back",
+        800
+      ],
+      [
+        "her_portrait_hand_hair",
+        800
+      ],
+      [
+        "him_portrait_three_quarter",
+        800
+      ],
+      [
+        "her_pov_hand_reach",
+        800
+      ],
+      [
+        "him_bookstore_browse",
+        800
+      ],
+      [
+        "her_window_daydream",
+        800
+      ],
+      [
+        "him_arms_crossed_wall",
+        800
+      ],
+      [
+        "her_flower_crouch_touch",
+        800
+      ],
+      [
+        "her_flower_smell_closeup",
+        800
+      ]
+    ]
+  },
+  "pose_coverage_val_min": [
+    "her_window_daydream",
+    25
+  ],
+  "pose_coverage_test_min": [
+    "her_sitting_ledge",
+    36
+  ]
+}

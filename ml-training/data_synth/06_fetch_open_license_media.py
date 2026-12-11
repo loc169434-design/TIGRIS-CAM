@@ -305,6 +305,18 @@ PEOPLE_SCENE_QUERIES: dict[str, tuple[str, ...]] = {
         "cozy study desk coffee laptop",
         "woman holding open book library",
     ),
+    "mountain_scenic_view": (
+        "woman mountain view terrace portrait",
+        "couple mountain overlook balcony",
+        "asian woman hillside meadow dress",
+        "portrait mountain valley da lat vietnam",
+        "woman wooden railing mountain mist",
+        "portrait sapa mountain terrace vietnam",
+        "couple coffee terrace mountain view",
+        "woman looking mountain landscape back",
+        "hillside wildflower portrait woman",
+        "mountain cafe balcony portrait asia",
+    ),
 }
 
 YOUTUBE_CC_QUERIES: tuple[str, ...] = (

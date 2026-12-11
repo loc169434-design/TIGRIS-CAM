@@ -293,7 +293,7 @@ class TigrisDirectorInterpreter(
         const val INPUT_HEIGHT = 224
         const val INPUT_CHANNELS = 3
         const val TELEMETRY_DIM = 7
-        const val SCENE_CLASS_COUNT = 20
+        val SCENE_CLASS_COUNT: Int = DirectorTaxonomy.SCENE_CLASSES.size
         const val SHOT_SCALE_CLASS_COUNT = 3
         val POSE_CLASS_COUNT: Int = DirectorTaxonomy.POSE_CLASSES.size
         const val FILTER_CLASS_COUNT = 6

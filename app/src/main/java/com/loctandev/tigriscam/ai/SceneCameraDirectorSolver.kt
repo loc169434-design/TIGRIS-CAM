@@ -182,7 +182,10 @@ object SceneCameraDirectorSolver {
                     anchorCx = groundedAnchor.cx
                 )
             } else {
-                SceneLightingAnalyzer.shouldMirrorPoseForKeyLight(
+                AestheticHarmonyAnalyzer.shouldMirrorForGazeLeadRoom(
+                    poseId = guidingPoseId,
+                    preferGazeRight = output.aestheticHarmony.preferGazeRight
+                ) ?: SceneLightingAnalyzer.shouldMirrorPoseForKeyLight(
                     poseId = guidingPoseId,
                     lightDirection = output.lightingReport.lightDirection
                 ) ?: false
@@ -287,33 +290,53 @@ object SceneCameraDirectorSolver {
                 else -> "her_reading_book_cafe"
             }
 
-            AffordanceKind.TABLE_INTERACT -> when {
-                isCrew -> if (isBistroChairTable && currentZoomRatio < 1.38f) {
-                    "crew_cafe_patio_gather"
-                } else {
-                    "crew_table_toast"
+            AffordanceKind.TABLE_INTERACT -> {
+                val isMountainCafeTerrace =
+                    output.topSceneId in setOf("mountain_scenic_view", "railing_balcony") ||
+                        output.aestheticHarmony.mountainVistaStrength >= 0.28f
+                val isFloralGardenPatio =
+                    output.topSceneId in setOf("garden_flowers", "park_foliage") ||
+                        output.aestheticHarmony.floralFramingRatio >= 0.15f
+                val isWindowCafe =
+                    output.topSceneId == "indoor_window" ||
+                        output.primaryReferenceKind == ReferenceAnchorKind.GROUND_WINDOW_SHUTTER
+                when {
+                    isCrew -> if (isBistroChairTable && currentZoomRatio < 1.38f) {
+                        "crew_cafe_patio_gather"
+                    } else {
+                        "crew_table_toast"
+                    }
+
+                    isDuo -> when {
+                        isMountainCafeTerrace -> "duo_mountain_cafe_balcony_chill"
+                        isBistroChairTable && currentZoomRatio < 1.38f -> "duo_bench_sit_chat"
+                        else -> "duo_cafe_table_chat"
+                    }
+
+                    isMale -> when {
+                        isBistroChairTable -> "him_cafe_chair_table_sit"
+                        hasDrinkware -> "him_cafe_hold_cup"
+                        else -> "him_cafe_lean_forward"
+                    }
+
+                    isBistroChairTable && isFloralGardenPatio -> "her_cafe_garden_chair_chill"
+
+                    isBistroChairTable && isWindowCafe && currentZoomRatio >= 1.24f ->
+                        "her_cafe_window_cup_daydream"
+
+                    isBistroChairTable -> "her_cafe_chair_table_sit"
+
+                    isMountainCafeTerrace -> "her_cafe_terrace_mountain_gaze"
+
+                    isWindowCafe -> "her_cafe_window_cup_daydream"
+
+                    isHandheld && currentPitchDeg <= HIGH_ANGLE_POSTURE_TRIGGER_DEG ->
+                        "her_high_angle_look_up"
+
+                    hasDrinkware -> "her_cafe_hold_cup"
+
+                    else -> "her_cafe_chin_rest"
                 }
-
-                isDuo -> if (isBistroChairTable && currentZoomRatio < 1.38f) {
-                    "duo_bench_sit_chat"
-                } else {
-                    "duo_cafe_table_chat"
-                }
-
-                isMale -> when {
-                    isBistroChairTable -> "him_cafe_chair_table_sit"
-                    hasDrinkware -> "him_cafe_hold_cup"
-                    else -> "him_cafe_lean_forward"
-                }
-
-                isBistroChairTable -> "her_cafe_chair_table_sit"
-
-                isHandheld && currentPitchDeg <= HIGH_ANGLE_POSTURE_TRIGGER_DEG ->
-                    "her_high_angle_look_up"
-
-                hasDrinkware -> "her_cafe_hold_cup"
-
-                else -> "her_cafe_chin_rest"
             }
 
             AffordanceKind.SIT_PROP -> when {
@@ -338,6 +361,14 @@ object SceneCameraDirectorSolver {
                 isLowSidewalkStool -> "her_sidewalk_stool_coffee"
 
                 isPorchSteps || output.topSceneId == "stairs_steps" -> "her_stairs_sit_knees"
+
+                output.topSceneId in setOf(
+                    "garden_flowers",
+                    "park_foliage",
+                    "cafe_table",
+                    "mountain_scenic_view"
+                ) || output.aestheticHarmony.floralFramingRatio >= 0.14f ->
+                    "her_cafe_garden_chair_chill"
 
                 else -> "her_sitting_ledge"
             }
@@ -368,11 +399,18 @@ object SceneCameraDirectorSolver {
 
                 isMale -> "him_street_crouch_cool"
 
-                currentZoomRatio >= 1.45f ||
+                currentZoomRatio >= 1.50f ||
                     output.shotScale == DirectorShotScale.PORTRAIT_CLOSEUP ->
                     "her_flower_smell_closeup"
 
-                else -> "her_flower_crouch_touch"
+                currentZoomRatio >= 1.22f ||
+                    output.shotScale == DirectorShotScale.HALF_BODY ->
+                    "her_bouquet_sun_shield_smile"
+
+                output.topPoseIds.firstOrNull() == "her_flower_crouch_touch" ->
+                    "her_flower_crouch_touch"
+
+                else -> "her_floral_branch_gentle_touch"
             }
 
             AffordanceKind.VEHICLE_SIDE -> when {
@@ -511,9 +549,17 @@ object SceneCameraDirectorSolver {
             }
         }
 
-        // Scene vanishing-point / leading-lines geometry trigger
+        // Scene vanishing-point / leading-lines geometry trigger (urban alleys/corridors only!)
         val perspective = output.perspectiveGeometry
-        if (perspective.hasStrongPerspective && !isCrew) {
+        val isNaturalOrCafeScene = output.topSceneId in setOf(
+            "mountain_scenic_view",
+            "garden_flowers",
+            "park_foliage",
+            "railing_balcony",
+            "cafe_table",
+            "indoor_window"
+        )
+        if (perspective.hasStrongPerspective && !isCrew && !isNaturalOrCafeScene) {
             when (perspective.dominantSide) {
                 PerspectiveSide.LEFT_WALL, PerspectiveSide.RIGHT_WALL -> {
                     if (isMale && currentZoomRatio <= 1.35f) {
@@ -626,6 +672,7 @@ object SceneCameraDirectorSolver {
         poseId.contains("bench") ||
         poseId.contains("stool") ||
         poseId.contains("chair_table_sit") ||
+        poseId.contains("garden_chair_chill") ||
         poseId.contains("stairs_sit") ||
         poseId.contains("stairs_elbow") ||
         poseId.contains("crouch")
@@ -710,7 +757,14 @@ object SceneCameraDirectorSolver {
             isCrew -> "crew_four_v_formation"
             isDuo -> "duo_bench_sit_chat"
             isMale -> "him_street_crouch_cool"
-            else -> "her_flower_crouch_touch"
+            else -> "her_floral_branch_gentle_touch"
+        }
+
+        "mountain_scenic_view" -> when {
+            isCrew -> "crew_four_v_formation"
+            isDuo -> "duo_mountain_cafe_balcony_chill"
+            isMale -> "him_rooftop_railing_lean"
+            else -> "her_mountain_railing_back_look"
         }
 
         "rooftop_skyline" -> when {
@@ -752,7 +806,7 @@ object SceneCameraDirectorSolver {
             isCrew -> "crew_table_toast"
             isDuo -> "duo_halfbody_embrace"
             isMale -> "him_cafe_lean_forward"
-            else -> "her_window_daydream"
+            else -> "her_cafe_window_cup_daydream"
         }
 
         "stairs_steps" -> when {
@@ -847,7 +901,10 @@ object SceneCameraDirectorSolver {
 
             "her_car_window_portrait",
             "him_car_window_portrait",
-            "her_tree_trunk_peek" -> return 1.35f.coerceIn(effectiveMin, effectiveMax)
+            "her_tree_trunk_peek",
+            "her_cafe_terrace_mountain_gaze",
+            "her_cafe_window_cup_daydream",
+            "her_bouquet_sun_shield_smile" -> return 1.30f.coerceIn(effectiveMin, effectiveMax)
 
             "duo_cafe_table_chat" -> return 1.25f.coerceIn(effectiveMin, effectiveMax)
 
@@ -856,10 +913,15 @@ object SceneCameraDirectorSolver {
             "duo_car_side_lean",
             "her_bicycle_basket_stand",
             "her_cafe_chair_table_sit",
+            "her_cafe_garden_chair_chill",
             "him_cafe_chair_table_sit",
             "him_sidewalk_stool_coffee",
             "her_sidewalk_stool_coffee",
             "her_railing_sea_breeze",
+            "her_mountain_railing_back_look",
+            "her_floral_branch_gentle_touch",
+            "her_hillside_meadow_dress_breeze",
+            "duo_mountain_cafe_balcony_chill",
             "her_stairs_walk_up_back",
             "crew_stairs_sit_tier",
             "her_stairs_sit_knees",
@@ -1025,7 +1087,12 @@ object SceneCameraDirectorSolver {
                 output.topSceneId == "night_city" ||
                     output.recommendedFilterId == "cinestill_800t" -> "cinestill_800t"
 
+                output.aestheticHarmony.recommendedHarmonyFilterId != null &&
+                    output.recommendedFilterScore < 0.55f ->
+                    output.aestheticHarmony.recommendedHarmonyFilterId
+
                 output.topSceneId in setOf(
+                    "mountain_scenic_view",
                     "park_foliage",
                     "garden_flowers",
                     "crosswalk_intersection"
@@ -1138,6 +1205,25 @@ object SceneCameraDirectorSolver {
 
             poseId in setOf("her_car_window_portrait", "him_car_window_portrait") ->
                 "Chân dung bên ô tô"
+
+            poseId in setOf(
+                "her_cafe_terrace_mountain_gaze",
+                "duo_mountain_cafe_balcony_chill"
+            ) -> "Cafe sân núi"
+
+            poseId in setOf(
+                "her_mountain_railing_back_look",
+                "her_hillside_meadow_dress_breeze"
+            ) || output.topSceneId == "mountain_scenic_view" -> "Góc view núi"
+
+            poseId == "her_cafe_window_cup_daydream" -> "Ô cửa quán đẹp"
+
+            poseId == "her_cafe_garden_chair_chill" -> "Ghế vườn cafe"
+
+            poseId in setOf(
+                "her_floral_branch_gentle_touch",
+                "her_bouquet_sun_shield_smile"
+            ) -> "Góc hoa lá"
 
             output.primaryPropLabel == "low_sidewalk_stool" ||
                 poseId in setOf("him_sidewalk_stool_coffee", "her_sidewalk_stool_coffee") ->

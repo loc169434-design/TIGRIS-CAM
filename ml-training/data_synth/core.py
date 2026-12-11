@@ -214,6 +214,17 @@ SUN397_LABEL_TO_SCENE: dict[str, str] = {
     "water tower": "tree_pole_pillar",
     "wind_mill": "tree_pole_pillar",
     "obelisk": "tree_pole_pillar",
+    # 20: mountain_scenic_view (mountain ridges, pine hills, valley overlooks, cloud viewpoints)
+    "mountain": "mountain_scenic_view",
+    "mountain snowy": "mountain_scenic_view",
+    "mountain path": "mountain_scenic_view",
+    "valley": "mountain_scenic_view",
+    "cliff": "mountain_scenic_view",
+    "canyon": "mountain_scenic_view",
+    "butte": "mountain_scenic_view",
+    "hill": "mountain_scenic_view",
+    "pasture": "mountain_scenic_view",
+    "field wild": "mountain_scenic_view",
 }
 
 DARK_URBAN_SCENES = {

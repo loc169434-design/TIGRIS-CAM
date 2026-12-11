@@ -228,7 +228,8 @@ data class DirectorFrameOutput(
     val mirrorLeftX: Float? = null,
     val mirrorRightX: Float? = null,
     val mirrorBottomY: Float? = null,
-    val seatFacesLeft: Boolean? = null
+    val seatFacesLeft: Boolean? = null,
+    val aestheticHarmony: AestheticHarmonyReport = AestheticHarmonyReport()
 )
 
 /**
@@ -275,7 +276,8 @@ object DirectorTaxonomy {
             "garden_flowers",
             "rooftop_skyline",
             "mirror_elevator_indoor",
-            "bookstore_workspace"
+            "bookstore_workspace",
+            "mountain_scenic_view"
         )
 
     val SHOT_SCALE_CLASSES: List<String> =
@@ -366,7 +368,15 @@ object DirectorTaxonomy {
             "him_scooter_lean_casual",
             "her_courtyard_plant_stand",
             "duo_sidewalk_stool_chat",
-            "crew_cafe_patio_gather"
+            "crew_cafe_patio_gather",
+            "her_cafe_terrace_mountain_gaze",
+            "her_mountain_railing_back_look",
+            "her_cafe_garden_chair_chill",
+            "her_cafe_window_cup_daydream",
+            "her_floral_branch_gentle_touch",
+            "her_bouquet_sun_shield_smile",
+            "her_hillside_meadow_dress_breeze",
+            "duo_mountain_cafe_balcony_chill"
         )
 
     val FILTER_CLASSES: List<String> =

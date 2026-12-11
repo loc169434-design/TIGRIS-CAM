@@ -85,7 +85,16 @@ class DirectorTemporalSmoother(
         rawContactXy: FloatArray? = null,
         rawMetricRefOut: FloatArray? = null
     ): SmoothedDirectorHeads {
-        require(rawSceneLogits.size == emaScene.size) { "Expected ${emaScene.size} scene logits" }
+        require(rawSceneLogits.size in 20..emaScene.size) {
+            "Expected 20..${emaScene.size} scene logits, got ${rawSceneLogits.size}"
+        }
+        val adaptedSceneLogits = if (rawSceneLogits.size == emaScene.size) {
+            rawSceneLogits
+        } else {
+            FloatArray(emaScene.size) { idx ->
+                if (idx < rawSceneLogits.size) rawSceneLogits[idx] else -6.0f
+            }
+        }
         require(rawShotScaleLogits.size == emaShotScale.size) {
             "Expected ${emaShotScale.size} shot-scale logits"
         }
@@ -113,7 +122,7 @@ class DirectorTemporalSmoother(
         }
         sceneCutBoostPending = false
 
-        applyEma(rawSceneLogits, emaScene, isInitialized, effectiveAlpha)
+        applyEma(adaptedSceneLogits, emaScene, isInitialized, effectiveAlpha)
         applyEma(rawShotScaleLogits, emaShotScale, isInitialized, effectiveAlpha)
         applyEma(adaptedPoseLogits, emaPose, isInitialized, effectiveAlpha)
         applyEma(rawFilterLogits, emaFilter, isInitialized, effectiveAlpha)

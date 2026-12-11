@@ -92,7 +92,9 @@ object SpatialAffordanceSolver {
         "her_sidewalk_stool_coffee",
         "her_tree_trunk_peek",
         "duo_car_side_lean",
-        "duo_cafe_table_chat"
+        "duo_cafe_table_chat",
+        "her_scooter_side_stand_far",
+        "him_scooter_lean_casual"
     )
 
     private fun isLowSidewalkStoolBox(seat: DetectedSceneObject?): Boolean = seat != null &&
@@ -116,13 +118,19 @@ object SpatialAffordanceSolver {
         neuralContactXy: Pair<Float, Float>? = null,
         seatFacesLeft: Boolean? = null,
         primaryReferenceKind: ReferenceAnchorKind? = null,
-        hasStrongRecedingAlley: Boolean = false
+        hasStrongRecedingAlley: Boolean = false,
+        argbPixels: IntArray? = null,
+        frameWidth: Int = 0,
+        frameHeight: Int = 0
     ): SpatialAffordanceSolution {
         val observedPerson = measureObservedPersonScale(detectedObjects, poseLandmarks)
         val neuralBodyH = neuralAnchor.h.coerceIn(0.19f, 0.93f)
         val neuralFootY = (neuralAnchor.cy + 0.5f * neuralBodyH).coerceIn(0.60f, 0.985f)
         val obstacles = detectedObjects.filter {
-            it.category in OBSTACLE_CATEGORIES && it.score >= 0.26f && it.area >= 0.014f
+            it.category in OBSTACLE_CATEGORIES &&
+                !(topSceneId == "mountain_scenic_view" && it.score < 0.75f) &&
+                it.score >= 0.26f &&
+                it.area >= 0.014f
         }
         val obstacleCoverage = computeHorizontalCoverage(obstacles)
 
@@ -148,13 +156,14 @@ object SpatialAffordanceSolver {
         val heroVehicles = detectedObjects
             .filter {
                 it.category in VEHICLE_CATEGORIES &&
+                    !(topSceneId == "mountain_scenic_view" && it.score < 0.75f) &&
                     it.score >= minVehScore &&
                     (
                         it.area in 0.045f..1.00f ||
                             (
                                 it.category in setOf("motorcycle", "bicycle") &&
-                                    it.score >= 0.40f &&
-                                    it.area >= 0.024f
+                                    it.score >= 0.28f &&
+                                    it.area >= 0.014f
                                 )
                         )
             }
@@ -165,8 +174,8 @@ object SpatialAffordanceSolver {
                 (it.score >= dominantMinScore && it.area >= 0.055f) ||
                     (
                         it.category in setOf("motorcycle", "bicycle") &&
-                            it.score >= 0.42f &&
-                            it.area >= 0.024f
+                            it.score >= 0.30f &&
+                            it.area >= 0.014f
                         )
             }
         val distinctLargeVehicleCount = countDistinctHorizontalClusters(
@@ -209,7 +218,13 @@ object SpatialAffordanceSolver {
             .filter {
                 it.category in VERTICAL_OBJECT_CATEGORIES &&
                     it.score >= 0.26f &&
-                    it.height >= 0.24f
+                    it.height >= 0.24f &&
+                    !(
+                        it.category == "fire hydrant" &&
+                            it.score < 0.65f &&
+                            verticalProp.isDetected &&
+                            abs(it.centerX - (verticalProp.propCx ?: 0.5f)) <= 0.16f
+                        )
             }
             .sortedByDescending { it.height * it.score }
         val floralObjects = detectedObjects
@@ -219,7 +234,46 @@ object SpatialAffordanceSolver {
                     it.height < 0.42f
             }
             .sortedByDescending { it.area * it.score }
-        val hasFloralBush = floralObjects.isNotEmpty() || verticalProp.hasFloralCluster
+        val hasPixelFloralCanopy = run {
+            if (argbPixels == null ||
+                frameWidth < 32 ||
+                frameHeight < 32 ||
+                argbPixels.size < frameWidth * frameHeight
+            ) {
+                false
+            } else {
+                var petalHits = 0
+                var foliageHits = 0
+                var sampled = 0
+                val inv255 = 1f / 255f
+                val maxY = (frameHeight * 0.75f).toInt().coerceAtLeast(8)
+                for (y in 2 until maxY step 3) {
+                    val row = y * frameWidth
+                    for (x in 2 until frameWidth - 2 step 3) {
+                        val px = argbPixels[row + x]
+                        val r = ((px ushr 16) and 0xFF) * inv255
+                        val g = ((px ushr 8) and 0xFF) * inv255
+                        val b = (px and 0xFF) * inv255
+                        val mx = max(r, max(g, b))
+                        val mn = min(r, min(g, b))
+                        val s = if (mx > 1e-4f) (mx - mn) / mx else 0f
+                        if ((r >= 0.40f && s >= 0.30f && (r - g) >= 0.11f) ||
+                            (b >= 0.40f && s >= 0.28f && b > g * 1.06f && r >= 0.22f)
+                        ) {
+                            petalHits++
+                        } else if (g >= 0.20f && s >= 0.20f && g > r * 1.05f && g > b * 1.08f) {
+                            foliageHits++
+                        }
+                        sampled++
+                    }
+                }
+                sampled > 0 &&
+                    (petalHits.toFloat() / sampled) >= 0.045f &&
+                    (foliageHits.toFloat() / sampled) >= 0.14f
+            }
+        }
+        val hasFloralBush =
+            floralObjects.isNotEmpty() || verticalProp.hasFloralCluster || hasPixelFloralCanopy
 
         val isSideWallInRecedingAlley =
             hasStrongRecedingAlley &&
@@ -231,11 +285,24 @@ object SpatialAffordanceSolver {
                     (verticalProp.propCx ?: 0.5f) !in 0.28f..0.72f ||
                         verticalProp.propScore < 0.62f
                     )
+        val isFloralGardenPrimary =
+            (
+                topSceneId == "garden_flowers" ||
+                    hasPixelFloralCanopy ||
+                    (verticalProp.hasFloralCluster && topSceneId == "park_foliage")
+                ) &&
+                verticalObjects.isEmpty() &&
+                !verticalProp.hasForegroundDoorwayPortal
         val hasVerticalStructure =
             !isSideWallInRecedingAlley &&
+                !isFloralGardenPrimary &&
                 !verticalProp.hasFullLengthMirrorFrame &&
                 (!verticalProp.hasCrosswalkStripes || verticalProp.propScore >= 0.44f) &&
-                topSceneId !in setOf("night_city", "mirror_elevator_indoor") &&
+                topSceneId !in setOf(
+                    "night_city",
+                    "mirror_elevator_indoor",
+                    "mountain_scenic_view"
+                ) &&
                 (
                     verticalObjects.isNotEmpty() ||
                         verticalProp.isDetected ||
@@ -319,6 +386,9 @@ object SpatialAffordanceSolver {
             val mirrorOptics = MetricReferenceScaleSolver.analyzeMirrorReflectionOptics(
                 verticalProp = verticalProp,
                 detectedObjects = detectedObjects,
+                argbPixels = argbPixels,
+                width = frameWidth,
+                height = frameHeight,
                 subjectGroupCode = subjectGroupCode,
                 zoomRatio = zoomRatio
             )
@@ -408,6 +478,9 @@ object SpatialAffordanceSolver {
         // 2. Explicit Book / Laptop workspace (requires real book/laptop object or high-conf scene)
         val topBookProp = workspaceProps.firstOrNull()
         val hasLaptop = workspaceProps.any { it.category == "laptop" && it.score >= 0.38f }
+        val hasOpenBook = workspaceProps.any { it.category == "book" && it.score >= 0.36f }
+        val isForegroundOccludingDesk =
+            topTable != null && topTable.bottom >= 0.91f && topTable.area >= 0.32f
         val adjacentWorkspaceChair = seats.firstOrNull {
             it.area >= 0.040f &&
                 it.bottom >= 0.66f &&
@@ -415,7 +488,13 @@ object SpatialAffordanceSolver {
                 abs(it.centerX - (topTable?.centerX ?: topBookProp?.centerX ?: 0.5f)) >= 0.05f
         }
         val preferBistroChairOverLaptopDesk =
-            hasLaptop && adjacentWorkspaceChair != null && topTable != null && zoomRatio < 1.55f
+            hasLaptop &&
+                !hasOpenBook &&
+                !isForegroundOccludingDesk &&
+                adjacentWorkspaceChair != null &&
+                !isLowSidewalkStoolBox(adjacentWorkspaceChair) &&
+                topTable != null &&
+                zoomRatio < 1.55f
         val hasStrongBookOrLaptop =
             !preferBistroChairOverLaptopDesk &&
                 (
@@ -505,8 +584,22 @@ object SpatialAffordanceSolver {
                     it.top >= 0.14f &&
                     abs(it.centerX - (topTable?.centerX ?: topDrink?.centerX ?: 0.5f)) >= 0.05f
             }
-            if (bistroChair != null && observedPerson == null && zoomRatio < 1.55f) {
-                if (isLowSidewalkStoolBox(bistroChair)) {
+            if (bistroChair != null &&
+                !isForegroundOccludingDesk &&
+                observedPerson == null &&
+                zoomRatio < 1.55f
+            ) {
+                val isIndoorHighDeskChairBackrest =
+                    hasLaptop ||
+                        hasOpenBook ||
+                        topSceneId == "bookstore_workspace" ||
+                        (
+                            topTable != null &&
+                                topTable.bottom >= 0.88f &&
+                                topTable.area >= 0.24f &&
+                                bistroChair.bottom < topTable.bottom - 0.04f
+                            )
+                if (isLowSidewalkStoolBox(bistroChair) && !isIndoorHighDeskChairBackrest) {
                     val stoolPoses = when (subjectGroupCode) {
                         1 -> listOf(
                             "him_sidewalk_stool_coffee",
@@ -566,11 +659,23 @@ object SpatialAffordanceSolver {
 
                     3 -> listOf("crew_table_toast", "crew_four_v_formation")
 
-                    else -> listOf(
-                        "her_cafe_chair_table_sit",
-                        "her_cafe_hold_cup",
-                        "her_cafe_chin_rest"
-                    )
+                    else -> if (
+                        hasFloralBush ||
+                        topSceneId in
+                        setOf("garden_flowers", "park_foliage", "mountain_scenic_view")
+                    ) {
+                        listOf(
+                            "her_cafe_garden_chair_chill",
+                            "her_cafe_chair_table_sit",
+                            "her_cafe_hold_cup"
+                        )
+                    } else {
+                        listOf(
+                            "her_cafe_chair_table_sit",
+                            "her_cafe_hold_cup",
+                            "her_cafe_chin_rest"
+                        )
+                    }
                 }
                 val ranked = mergePoses(priority = bistroPriority, fallback = neuralTopPoseIds)
                 val inferredSideTableX = if (bistroChair.centerX >= 0.50f) {
@@ -669,14 +774,14 @@ object SpatialAffordanceSolver {
                 topSeat != null &&
                 (dominantHeroVehicle.area > topSeat.area * 1.15f || topSeat.area < 0.075f)
         val seatIsFalseScooterSaddle =
-            !isLowSidewalkStoolBox(topSeat) &&
+            topSeat != null &&
+                !isLowSidewalkStoolBox(topSeat) &&
                 topDrink == null &&
                 topTable == null &&
                 (
                     topSceneId == "vehicle_motorbike_side" ||
                         neuralAffordanceKind == AffordanceKind.VEHICLE_SIDE
                     ) &&
-                topSeat != null &&
                 topSeat.area < 0.62f
         if (topSeat != null &&
             !seatDominatedByHeroVehicle &&
@@ -755,12 +860,25 @@ object SpatialAffordanceSolver {
 
         // 5. Single parked hero scooter / motorbike / bicycle / car -> subtype-matched pose & dock!
         val heroVehicle = heroVehicles.firstOrNull()
+        val isFarParkedScooter =
+            heroVehicle != null &&
+                heroVehicle.category in setOf("motorcycle", "bicycle") &&
+                heroVehicle.height < 0.34f
         val hasDominantStandalonePole =
             resolvedPropCx != null &&
-                verticalProp.propScore >= 0.58f &&
+                verticalProp.propScore >= (if (isFarParkedScooter) 0.70f else 0.58f) &&
                 verticalProp.propBaseY >= 0.78f &&
                 topSceneId !in setOf("vehicle_motorbike_side", "wall_facade") &&
-                (heroVehicle == null || heroVehicle.area < 0.22f)
+                (
+                    heroVehicle == null ||
+                        (
+                            heroVehicle.area < 0.22f &&
+                                (
+                                    !isFarParkedScooter ||
+                                        verticalProp.propBaseY > heroVehicle.bottom + 0.12f
+                                    )
+                            )
+                    )
         if (zoomRatio <= 2.25f &&
             !hasForegroundCloseupPerson &&
             !hasDominantStandalonePole &&
@@ -895,7 +1013,18 @@ object SpatialAffordanceSolver {
         // the porch steps into a sideways flower-bed crouch!
         val isStaircase =
             obstacles.isEmpty() &&
-                (topSceneId == "stairs_steps" || verticalProp.stairRiserCount >= 4)
+                (
+                    topSceneId == "stairs_steps" ||
+                        (
+                            topSceneId !in setOf(
+                                "mountain_scenic_view",
+                                "garden_flowers",
+                                "park_foliage"
+                            ) &&
+                                !hasFloralBush &&
+                                verticalProp.stairRiserCount >= 4
+                            )
+                    )
         val isShortEntranceSteps =
             isStaircase &&
                 observedPerson == null &&
@@ -946,35 +1075,50 @@ object SpatialAffordanceSolver {
         val topFloral = floralObjects.firstOrNull()
         if (!hasForegroundCloseupPerson && (hasFloralBush || topSceneId == "garden_flowers")) {
             val rawFloralCx = topFloral?.centerX ?: verticalProp.floralCx
-            val rawFloralCy = topFloral?.centerY ?: verticalProp.floralCy ?: 0.62f
-            val isOverheadBlossoms = rawFloralCy < 0.54f
+            val rawFloralCy = topFloral?.centerY ?: verticalProp.floralCy ?: 0.52f
+            val isOverheadBlossoms = rawFloralCy < 0.56f || topFloral == null
             val floralCx = if (rawFloralCx != null) {
-                if (isOverheadBlossoms) {
-                    rawFloralCx.coerceIn(0.28f, 0.72f)
-                } else {
-                    chooseCleanSideOfVerticalProp(rawFloralCx, obstacles)
+                // Place subject on the adjacent stone pathway / open pocket next to the flowers!
+                when {
+                    rawFloralCx < 0.44f -> (rawFloralCx + 0.18f).coerceIn(0.36f, 0.66f)
+                    rawFloralCx > 0.56f -> (rawFloralCx - 0.18f).coerceIn(0.34f, 0.64f)
+                    else -> 0.36f
                 }
             } else {
                 neuralAnchor.cx.coerceIn(SAFE_MIN_CX, SAFE_MAX_CX)
             }
             val groundFootY = if (isOverheadBlossoms) {
-                (0.65f * neuralFootY + 0.35f * verticalProp.groundLineY).coerceIn(0.74f, 0.95f)
+                max(0.84f, 0.65f * neuralFootY + 0.35f * verticalProp.groundLineY)
+                    .coerceIn(0.78f, 0.95f)
             } else {
-                (topFloral?.bottom ?: neuralFootY).coerceIn(0.74f, 0.95f)
+                (topFloral?.bottom ?: neuralFootY).coerceIn(0.76f, 0.95f)
             }
             val floralBodyH = if (isOverheadBlossoms) {
-                // Overhead wall blossoms ( ~2.3m wall top ): human head stays below canopy!
-                val canopyClearSpan = (groundFootY - (rawFloralCy + 0.12f)).coerceIn(0.32f, 0.54f)
-                min(neuralBodyH, canopyClearSpan).coerceIn(0.24f, 0.54f)
+                neuralBodyH.coerceIn(0.36f, 0.58f)
             } else {
-                (neuralBodyH * 0.80f).coerceIn(0.22f, 0.64f)
+                (neuralBodyH * 0.85f).coerceIn(0.28f, 0.64f)
             }
             val floralPriority = if (isOverheadBlossoms) {
                 when (subjectGroupCode) {
                     1 -> listOf("him_hands_pocket", "him_jacket_over_shoulder")
+
                     2 -> listOf("duo_walking_look_each", "duo_holding_hands")
+
                     3 -> listOf("crew_cafe_patio_gather", "crew_four_v_formation")
-                    else -> listOf("her_look_back", "her_courtyard_plant_stand", "her_standing_hip")
+
+                    else -> if (zoomRatio >= 1.28f) {
+                        listOf(
+                            "her_bouquet_sun_shield_smile",
+                            "her_floral_branch_gentle_touch",
+                            "her_look_back"
+                        )
+                    } else {
+                        listOf(
+                            "her_floral_branch_gentle_touch",
+                            "her_look_back",
+                            "her_courtyard_plant_stand"
+                        )
+                    }
                 }
             } else {
                 posesForAffordance(
@@ -1076,6 +1220,59 @@ object SpatialAffordanceSolver {
                 else -> listOf("her_crosswalk_stride", "her_low_angle_stride")
             }
             mergePoses(crossPriority, cleanFreeFallback)
+        } else if (topSceneId == "mountain_scenic_view") {
+            val mountainPriority = when (subjectGroupCode) {
+                1 -> listOf("him_rooftop_railing_lean", "him_railing_look_away")
+
+                2 -> listOf("duo_mountain_cafe_balcony_chill", "duo_pov_follow_me")
+
+                3 -> listOf("crew_four_v_formation", "crew_three_standing")
+
+                else -> if (zoomRatio >= 1.25f) {
+                    listOf(
+                        "her_cafe_terrace_mountain_gaze",
+                        "her_bouquet_sun_shield_smile",
+                        "her_mountain_railing_back_look"
+                    )
+                } else {
+                    listOf(
+                        "her_mountain_railing_back_look",
+                        "her_hillside_meadow_dress_breeze",
+                        "her_cafe_terrace_mountain_gaze"
+                    )
+                }
+            }
+            mergePoses(mountainPriority, cleanFreeFallback)
+        } else if (topSceneId == "railing_balcony" && zoomRatio < 1.28f) {
+            val balconyPriority = when (subjectGroupCode) {
+                1 -> listOf("him_rooftop_railing_lean", "him_railing_look_away")
+
+                2 -> listOf("duo_mountain_cafe_balcony_chill", "duo_walking_look_each")
+
+                3 -> listOf("crew_four_v_formation", "crew_three_standing")
+
+                else -> listOf(
+                    "her_mountain_railing_back_look",
+                    "her_railing_sea_breeze",
+                    "her_cafe_terrace_mountain_gaze"
+                )
+            }
+            mergePoses(balconyPriority, cleanFreeFallback)
+        } else if (topSceneId == "indoor_window") {
+            val windowPriority = when (subjectGroupCode) {
+                1 -> listOf("him_cafe_lean_forward", "him_cafe_hold_cup")
+
+                2 -> listOf("duo_halfbody_embrace", "duo_cafe_table_chat")
+
+                3 -> listOf("crew_table_toast")
+
+                else -> listOf(
+                    "her_cafe_window_cup_daydream",
+                    "her_window_daydream",
+                    "her_cafe_hold_cup"
+                )
+            }
+            mergePoses(windowPriority, cleanFreeFallback)
         } else if (topSceneId in setOf("waterfront_beach", "railing_balcony") &&
             zoomRatio < 1.28f
         ) {
@@ -1531,14 +1728,23 @@ object SpatialAffordanceSolver {
 
             3 -> listOf("crew_four_v_formation")
 
-            else -> if (zoomRatio >= 1.45f) {
-                listOf("her_flower_smell_closeup", "her_beach_hat_breeze")
-            } else {
-                listOf(
-                    "her_flower_crouch_touch",
-                    "her_beach_hat_breeze",
-                    "her_flower_smell_closeup"
-                )
+            else -> when {
+                zoomRatio >= 1.50f ->
+                    listOf("her_flower_smell_closeup", "her_bouquet_sun_shield_smile")
+
+                zoomRatio >= 1.22f ->
+                    listOf(
+                        "her_bouquet_sun_shield_smile",
+                        "her_floral_branch_gentle_touch",
+                        "her_flower_smell_closeup"
+                    )
+
+                else ->
+                    listOf(
+                        "her_floral_branch_gentle_touch",
+                        "her_flower_crouch_touch",
+                        "her_bouquet_sun_shield_smile"
+                    )
             }
         }
 

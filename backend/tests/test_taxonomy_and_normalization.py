@@ -16,8 +16,8 @@ from tests.conftest import SPEC_DIR, encode_b64, make_settings, make_synthetic_j
 
 def test_taxonomy_ranking_prefers_matching_group_and_shot_scale() -> None:
     reg = TaxonomyRegistry(SPEC_DIR / "poses" / "taxonomy_v1.json")
-    assert len(reg.scene_classes) == 20
-    assert len(reg.poses) == 80
+    assert len(reg.scene_classes) == 21
+    assert len(reg.poses) == 88
 
     duo_half = reg.rank_poses(
         scene_id="railing_balcony",

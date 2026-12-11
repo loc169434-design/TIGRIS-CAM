@@ -157,6 +157,18 @@ def adapt_state_dict_for_model(
             if key in ("coord_grid_14", "coord_flat_14"):
                 adapted[key] = target_tensor.detach().cpu().clone()
                 continue
+            if key == "body_h_act_params":
+                if pad_new_classes_for_eval:
+                    adapted[key] = torch.tensor([0.15, 0.80, 1.00, 0.00], dtype=torch.float32)
+                else:
+                    adapted[key] = target_tensor.detach().cpu().clone()
+                continue
+            if key == "pose_scale_gate":
+                if pad_new_classes_for_eval:
+                    adapted[key] = torch.zeros_like(target_tensor.detach().cpu())
+                else:
+                    adapted[key] = target_tensor.detach().cpu().clone()
+                continue
             if key.startswith(
                 (
                     "anchor_heatmap_head.",
@@ -167,8 +179,18 @@ def adapt_state_dict_for_model(
                     "fpn_neck.",
                     "fpn_spatial_attn.",
                     "fpn_heatmap_conv.",
+                    "fpn_quad_proj.",
+                    "fpn_vert_band_proj.",
+                    "fpn_vert_strip_head.",
+                    "fpn_horiz_band_proj.",
+                    "strip_2d_proj.",
+                    "metric_ref_strip_head.",
+                    "scene_context_head.",
+                    "zoom_scale_head.",
+                    "aesthetic_thirds_head.",
                     "scene_fpn_ref_head.",
                     "pose_fpn_ref_head.",
+                    "pose_scene_ruler_head.",
                     "fpn_spatial_reg_head.",
                     "metric_ref_class_head.",
                     "metric_ref_geom_head.",
@@ -180,8 +202,15 @@ def adapt_state_dict_for_model(
                     if key.startswith(
                         (
                             "fpn_heatmap_conv.",
+                            "fpn_quad_proj.2.",
+                            "fpn_vert_strip_head.2.",
+                            "metric_ref_strip_head.",
+                            "scene_context_head.2.",
+                            "zoom_scale_head.2.",
+                            "aesthetic_thirds_head.2.",
                             "scene_fpn_ref_head.3.",
                             "pose_fpn_ref_head.3.",
+                            "pose_scene_ruler_head.2.",
                             "fpn_spatial_reg_head.2.",
                             "ref_scale_gate.2.",
                         )
@@ -202,9 +231,34 @@ def adapt_state_dict_for_model(
             adapted[key] = src
             continue
 
-        # Handle widened input dimension (e.g. affordance_head.0.weight / contact_head.0.weight gaining FPN ROI channels)
+        # Handle widened input dimension (including mid-tensor `scene_probs` expansion 20 -> 21 in pose heads)
         if src.ndim == 2 and src.shape[0] == target_tensor.shape[0] and src.shape[1] < target_tensor.shape[1]:
             out = target_tensor.detach().cpu().clone()
+            diff_cols = target_tensor.shape[1] - src.shape[1]
+            if key == "pose_fpn_ref_head.0.weight" and src.shape[1] >= 151:
+                # Layout: [multi_ref_feat(128), ref_class_probs(16), scene_probs(N_old -> N_new), pose_telemetry(7)]
+                tail_cols = 7
+                split_col = src.shape[1] - tail_cols
+                if pad_new_classes_for_eval:
+                    out.zero_()
+                else:
+                    out[:, split_col : split_col + diff_cols] *= 0.15
+                out[:, :split_col] = src[:, :split_col]
+                out[:, split_col + diff_cols :] = src[:, split_col:]
+                adapted[key] = out
+                continue
+            if key == "pose_scene_ruler_head.0.weight" and src.shape[1] >= 38:
+                # Layout: [scene_probs(N_old -> N_new), ref_class_probs(16), shot_scale_probs(3), pose_telemetry(7)]
+                tail_cols = 16 + 3 + 7
+                split_col = src.shape[1] - tail_cols
+                if pad_new_classes_for_eval:
+                    out.zero_()
+                else:
+                    out[:, split_col : split_col + diff_cols] *= 0.15
+                out[:, :split_col] = src[:, :split_col]
+                out[:, split_col + diff_cols :] = src[:, split_col:]
+                adapted[key] = out
+                continue
             if pad_new_classes_for_eval:
                 out.zero_()
             else:
@@ -224,10 +278,15 @@ def adapt_state_dict_for_model(
                 else:
                     out[n_old:] = -20.0
             elif key.startswith("scene_head.") and n_old >= 7:
-                # Row 12 (`tree_pole_pillar`) <- 0.5 * `street_walkway` (4) + 0.5 * `park_foliage` (6)
-                proto = 0.5 * (src[4] + src[6])
-                for r_idx in range(n_old, out.shape[0]):
-                    out[r_idx] = proto
+                # Row 20 (`mountain_scenic_view`) <- 0.5 * `park_foliage` (6) + 0.5 * `rooftop_skyline` (17)
+                if n_old >= 20 and out.shape[0] >= 21:
+                    out[20] = 0.5 * (src[6] + src[17])
+                else:
+                    proto = 0.5 * (src[4] + src[6])
+                    for r_idx in range(n_old, out.shape[0]):
+                        out[r_idx] = proto
+            elif key.startswith(("scene_fpn_ref_head.3.", "scene_context_head.2.")) and n_old >= 20 and out.shape[0] >= 21:
+                out[20] = 0.5 * (src[6] + src[17])
             elif key.startswith("pose_head.2.") and n_old >= 14:
                 # Row 18 (`her_tree_pole_lean`) <- 0.5 * `her_standing_hip` (0) + 0.5 * `her_balcony_lean` (9)
                 if out.shape[0] > 18 and 18 >= n_old:
@@ -289,6 +348,25 @@ def adapt_state_dict_for_model(
                     out[77] = 0.5 * (out[58] + src[41])
                     out[78] = 0.5 * (src[53] + 0.5 * (src_63 + src_64))
                     out[79] = 0.5 * (src[7] + src[55])
+                if n_old >= 80 and out.shape[0] >= 88:
+                    # Warm-start v18 Pinterest Cafe-View, Floral & Mountain poses (80..87):
+                    out[80] = 0.5 * (out[26] + out[9])   # her_cafe_terrace_mountain_gaze
+                    out[81] = 0.5 * (out[2] + out[45])   # her_mountain_railing_back_look
+                    out[82] = 0.5 * (out[59] + out[48])  # her_cafe_garden_chair_chill
+                    out[83] = 0.5 * (out[32] + out[8])   # her_cafe_window_cup_daydream
+                    out[84] = 0.5 * (out[77] + out[41])  # her_floral_branch_gentle_touch
+                    out[85] = 0.5 * (out[42] + out[26])  # her_bouquet_sun_shield_smile
+                    out[86] = 0.5 * (out[47] + out[20])  # her_hillside_meadow_dress_breeze
+                    out[87] = 0.5 * (out[6] + out[69])   # duo_mountain_cafe_balcony_chill
+            elif key.startswith(("pose_fpn_ref_head.3.", "pose_scene_ruler_head.2.")) and n_old >= 80 and out.shape[0] >= 88:
+                out[80] = 0.5 * (src[26] + src[9])
+                out[81] = 0.5 * (src[2] + src[45])
+                out[82] = 0.5 * (src[59] + src[48])
+                out[83] = 0.5 * (src[32] + src[8])
+                out[84] = 0.5 * (src[77] + src[41])
+                out[85] = 0.5 * (src[42] + src[26])
+                out[86] = 0.5 * (src[47] + src[20])
+                out[87] = 0.5 * (src[6] + src[69])
             elif key.startswith("metric_ref_class_head.3.") and n_old >= 14 and out.shape[0] >= 16:
                 out[14] = src[2]
                 out[15] = src[6]

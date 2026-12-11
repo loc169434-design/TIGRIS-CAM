@@ -187,10 +187,18 @@ class PoseManifestParserTest {
                 Triple("him_scooter_lean_casual", PoseCategory.HIM, "FULL_BODY"),
                 Triple("her_courtyard_plant_stand", PoseCategory.HER, "FULL_BODY"),
                 Triple("duo_sidewalk_stool_chat", PoseCategory.DUO, "FULL_BODY"),
-                Triple("crew_cafe_patio_gather", PoseCategory.CREW, "FULL_BODY")
+                Triple("crew_cafe_patio_gather", PoseCategory.CREW, "FULL_BODY"),
+                Triple("her_cafe_terrace_mountain_gaze", PoseCategory.HER, "HALF_BODY"),
+                Triple("her_mountain_railing_back_look", PoseCategory.HER, "FULL_BODY"),
+                Triple("her_cafe_garden_chair_chill", PoseCategory.HER, "FULL_BODY"),
+                Triple("her_cafe_window_cup_daydream", PoseCategory.HER, "HALF_BODY"),
+                Triple("her_floral_branch_gentle_touch", PoseCategory.HER, "FULL_BODY"),
+                Triple("her_bouquet_sun_shield_smile", PoseCategory.HER, "HALF_BODY"),
+                Triple("her_hillside_meadow_dress_breeze", PoseCategory.HER, "FULL_BODY"),
+                Triple("duo_mountain_cafe_balcony_chill", PoseCategory.DUO, "FULL_BODY")
             )
 
-        assertEquals(80, templates.size)
+        assertEquals(88, templates.size)
         assertEquals(
             expectedPoses,
             templates.map { Triple(it.id, it.category, it.shotScale) }

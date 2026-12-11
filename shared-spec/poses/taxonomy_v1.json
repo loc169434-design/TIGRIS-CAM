@@ -20,7 +20,8 @@
     "garden_flowers",
     "rooftop_skyline",
     "mirror_elevator_indoor",
-    "bookstore_workspace"
+    "bookstore_workspace",
+    "mountain_scenic_view"
   ],
   "shot_scales": {
     "FULL_BODY": {
@@ -349,7 +350,8 @@
         "night_city",
         "tree_pole_pillar",
         "crosswalk_intersection",
-        "garden_flowers"
+        "garden_flowers",
+        "mountain_scenic_view"
       ],
       "default_anchor": {
         "cx": 0.5,
@@ -451,7 +453,8 @@
         "tree_pole_pillar",
         "doorway_shopfront",
         "vehicle_motorbike_side",
-        "rooftop_skyline"
+        "rooftop_skyline",
+        "mountain_scenic_view"
       ],
       "default_anchor": {
         "cx": 0.5,
@@ -548,7 +551,8 @@
         "stairs_steps",
         "ledge_bench",
         "wall_facade",
-        "open_plaza"
+        "open_plaza",
+        "mountain_scenic_view"
       ],
       "default_anchor": {
         "cx": 0.5,
@@ -648,7 +652,8 @@
         "open_plaza",
         "night_city",
         "crosswalk_intersection",
-        "garden_flowers"
+        "garden_flowers",
+        "mountain_scenic_view"
       ],
       "default_anchor": {
         "cx": 0.5,
@@ -807,7 +812,8 @@
         "corridor_arch",
         "tree_pole_pillar",
         "rooftop_skyline",
-        "doorway_shopfront"
+        "doorway_shopfront",
+        "mountain_scenic_view"
       ],
       "default_anchor": {
         "cx": 0.5,
@@ -966,7 +972,8 @@
         "waterfront_beach",
         "rooftop_skyline",
         "doorway_shopfront",
-        "crosswalk_intersection"
+        "crosswalk_intersection",
+        "mountain_scenic_view"
       ],
       "default_anchor": {
         "cx": 0.5,
@@ -1261,7 +1268,8 @@
         "waterfront_beach",
         "indoor_window",
         "night_city",
-        "rooftop_skyline"
+        "rooftop_skyline",
+        "mountain_scenic_view"
       ],
       "default_anchor": {
         "cx": 0.5,
@@ -1345,7 +1353,8 @@
         "park_foliage",
         "night_city",
         "garden_flowers",
-        "bookstore_workspace"
+        "bookstore_workspace",
+        "mountain_scenic_view"
       ],
       "default_anchor": {
         "cx": 0.5,
@@ -1405,7 +1414,8 @@
         "park_foliage",
         "railing_balcony",
         "rooftop_skyline",
-        "garden_flowers"
+        "garden_flowers",
+        "mountain_scenic_view"
       ],
       "default_anchor": {
         "cx": 0.5,
@@ -1552,7 +1562,8 @@
         "waterfront_beach",
         "street_walkway",
         "night_city",
-        "rooftop_skyline"
+        "rooftop_skyline",
+        "mountain_scenic_view"
       ],
       "default_anchor": {
         "cx": 0.5,
@@ -1636,7 +1647,8 @@
         "night_city",
         "corridor_arch",
         "bookstore_workspace",
-        "doorway_shopfront"
+        "doorway_shopfront",
+        "mountain_scenic_view"
       ],
       "default_anchor": {
         "cx": 0.5,
@@ -1697,7 +1709,8 @@
         "night_city",
         "rooftop_skyline",
         "garden_flowers",
-        "mirror_elevator_indoor"
+        "mirror_elevator_indoor",
+        "mountain_scenic_view"
       ],
       "default_anchor": {
         "cx": 0.5,
@@ -1822,7 +1835,8 @@
         "park_foliage",
         "waterfront_beach",
         "garden_flowers",
-        "rooftop_skyline"
+        "rooftop_skyline",
+        "mountain_scenic_view"
       ],
       "default_anchor": {
         "cx": 0.5,
@@ -1899,7 +1913,8 @@
         "night_city",
         "open_plaza",
         "rooftop_skyline",
-        "bookstore_workspace"
+        "bookstore_workspace",
+        "mountain_scenic_view"
       ],
       "default_anchor": {
         "cx": 0.5,
@@ -2427,7 +2442,8 @@
         "cafe_table",
         "railing_balcony",
         "garden_flowers",
-        "rooftop_skyline"
+        "rooftop_skyline",
+        "mountain_scenic_view"
       ],
       "default_anchor": {
         "cx": 0.5,
@@ -2692,7 +2708,8 @@
         "park_foliage",
         "stairs_steps",
         "crosswalk_intersection",
-        "garden_flowers"
+        "garden_flowers",
+        "mountain_scenic_view"
       ],
       "default_anchor": {
         "cx": 0.5,
@@ -2870,7 +2887,8 @@
         "cafe_table",
         "doorway_shopfront",
         "rooftop_skyline",
-        "bookstore_workspace"
+        "bookstore_workspace",
+        "mountain_scenic_view"
       ],
       "default_anchor": {
         "cx": 0.5,
@@ -4492,7 +4510,8 @@
         "rooftop_skyline",
         "waterfront_beach",
         "railing_balcony",
-        "open_plaza"
+        "open_plaza",
+        "mountain_scenic_view"
       ],
       "default_anchor": {
         "cx": 0.5,
@@ -4573,7 +4592,8 @@
         "rooftop_skyline",
         "railing_balcony",
         "waterfront_beach",
-        "night_city"
+        "night_city",
+        "mountain_scenic_view"
       ],
       "default_anchor": {
         "cx": 0.52,
@@ -4671,7 +4691,8 @@
         "park_foliage",
         "open_plaza",
         "rooftop_skyline",
-        "garden_flowers"
+        "garden_flowers",
+        "mountain_scenic_view"
       ],
       "default_anchor": {
         "cx": 0.5,
@@ -5528,7 +5549,8 @@
         "waterfront_beach",
         "stairs_steps",
         "street_walkway",
-        "doorway_shopfront"
+        "doorway_shopfront",
+        "mountain_scenic_view"
       ],
       "default_anchor": {
         "cx": 0.5,
@@ -6617,7 +6639,8 @@
         "waterfront_beach",
         "railing_balcony",
         "rooftop_skyline",
-        "open_plaza"
+        "open_plaza",
+        "mountain_scenic_view"
       ],
       "default_anchor": {
         "cx": 0.5,
@@ -8387,7 +8410,8 @@
         "ledge_bench",
         "park_foliage",
         "open_plaza",
-        "rooftop_skyline"
+        "rooftop_skyline",
+        "mountain_scenic_view"
       ],
       "default_anchor": {
         "cx": 0.5,
@@ -8580,6 +8604,796 @@
         "head_v": 0.037,
         "png_aspect": 0.859,
         "native_prop_side": "CENTER"
+      }
+    },
+    {
+      "id": "her_cafe_terrace_mountain_gaze",
+      "index": 80,
+      "category": "HER",
+      "shot_scale": "HALF_BODY",
+      "display_name_vi": "Ngắm núi ban công",
+      "ideal_zoom_range": [
+        1.15,
+        1.75
+      ],
+      "ideal_pitch_range_deg": [
+        -3.0,
+        4.0
+      ],
+      "compatible_scenes": [
+        "cafe_table",
+        "railing_balcony",
+        "mountain_scenic_view",
+        "rooftop_skyline",
+        "indoor_window"
+      ],
+      "default_anchor": {
+        "cx": 0.36,
+        "cy": 0.58,
+        "h": 0.66
+      },
+      "skeleton_points": [
+        {
+          "head": [
+            0.5,
+            0.18
+          ],
+          "neck": [
+            0.5,
+            0.3
+          ],
+          "l_shoulder": [
+            0.34,
+            0.38
+          ],
+          "r_shoulder": [
+            0.66,
+            0.38
+          ],
+          "l_elbow": [
+            0.28,
+            0.62
+          ],
+          "r_elbow": [
+            0.7,
+            0.62
+          ],
+          "l_wrist": [
+            0.44,
+            0.56
+          ],
+          "r_wrist": [
+            0.58,
+            0.56
+          ],
+          "l_hip": [
+            0.38,
+            0.88
+          ],
+          "r_hip": [
+            0.62,
+            0.88
+          ]
+        }
+      ],
+      "interaction_spec": {
+        "type": "TABLE_ELBOW_REST",
+        "contact_uv": [
+          0.5,
+          0.93
+        ],
+        "foot_v": 0.963,
+        "head_v": 0.037,
+        "png_aspect": 0.666,
+        "native_prop_side": "RIGHT"
+      }
+    },
+    {
+      "id": "her_mountain_railing_back_look",
+      "index": 81,
+      "category": "HER",
+      "shot_scale": "FULL_BODY",
+      "display_name_vi": "Quay lưng ngắm núi",
+      "ideal_zoom_range": [
+        0.8,
+        1.25
+      ],
+      "ideal_pitch_range_deg": [
+        -2.0,
+        5.0
+      ],
+      "compatible_scenes": [
+        "mountain_scenic_view",
+        "railing_balcony",
+        "rooftop_skyline",
+        "park_foliage",
+        "waterfront_beach"
+      ],
+      "default_anchor": {
+        "cx": 0.35,
+        "cy": 0.56,
+        "h": 0.62
+      },
+      "skeleton_points": [
+        {
+          "head": [
+            0.5,
+            0.11
+          ],
+          "neck": [
+            0.49,
+            0.19
+          ],
+          "l_shoulder": [
+            0.38,
+            0.24
+          ],
+          "r_shoulder": [
+            0.6,
+            0.24
+          ],
+          "l_elbow": [
+            0.35,
+            0.39
+          ],
+          "r_elbow": [
+            0.64,
+            0.38
+          ],
+          "l_wrist": [
+            0.35,
+            0.51
+          ],
+          "r_wrist": [
+            0.68,
+            0.34
+          ],
+          "l_hip": [
+            0.42,
+            0.5
+          ],
+          "r_hip": [
+            0.57,
+            0.5
+          ],
+          "l_knee": [
+            0.44,
+            0.71
+          ],
+          "r_knee": [
+            0.54,
+            0.71
+          ],
+          "l_ankle": [
+            0.46,
+            0.91
+          ],
+          "r_ankle": [
+            0.53,
+            0.92
+          ]
+        }
+      ],
+      "interaction_spec": {
+        "type": "RAILING_LEAN",
+        "contact_uv": [
+          0.5,
+          0.48
+        ],
+        "foot_v": 0.963,
+        "head_v": 0.037,
+        "png_aspect": 0.327,
+        "native_prop_side": "RIGHT"
+      }
+    },
+    {
+      "id": "her_cafe_garden_chair_chill",
+      "index": 82,
+      "category": "HER",
+      "shot_scale": "FULL_BODY",
+      "display_name_vi": "Ghế vườn cafe chill",
+      "ideal_zoom_range": [
+        0.9,
+        1.35
+      ],
+      "ideal_pitch_range_deg": [
+        -4.0,
+        4.0
+      ],
+      "compatible_scenes": [
+        "cafe_table",
+        "garden_flowers",
+        "park_foliage",
+        "ledge_bench"
+      ],
+      "default_anchor": {
+        "cx": 0.52,
+        "cy": 0.58,
+        "h": 0.64
+      },
+      "skeleton_points": [
+        {
+          "head": [
+            0.58,
+            0.13
+          ],
+          "neck": [
+            0.58,
+            0.22
+          ],
+          "l_shoulder": [
+            0.49,
+            0.27
+          ],
+          "r_shoulder": [
+            0.68,
+            0.28
+          ],
+          "l_elbow": [
+            0.48,
+            0.42
+          ],
+          "r_elbow": [
+            0.71,
+            0.43
+          ],
+          "l_wrist": [
+            0.52,
+            0.52
+          ],
+          "r_wrist": [
+            0.75,
+            0.54
+          ],
+          "l_hip": [
+            0.52,
+            0.53
+          ],
+          "r_hip": [
+            0.64,
+            0.54
+          ],
+          "l_knee": [
+            0.36,
+            0.62
+          ],
+          "r_knee": [
+            0.48,
+            0.68
+          ],
+          "l_ankle": [
+            0.24,
+            0.87
+          ],
+          "r_ankle": [
+            0.44,
+            0.81
+          ]
+        }
+      ],
+      "interaction_spec": {
+        "type": "SEAT_SIT",
+        "contact_uv": [
+          0.58,
+          0.55
+        ],
+        "foot_v": 0.963,
+        "head_v": 0.037,
+        "png_aspect": 0.606,
+        "native_prop_side": "LEFT"
+      }
+    },
+    {
+      "id": "her_cafe_window_cup_daydream",
+      "index": 83,
+      "category": "HER",
+      "shot_scale": "HALF_BODY",
+      "display_name_vi": "Bên ô cửa quán đẹp",
+      "ideal_zoom_range": [
+        1.15,
+        1.75
+      ],
+      "ideal_pitch_range_deg": [
+        -3.0,
+        4.0
+      ],
+      "compatible_scenes": [
+        "indoor_window",
+        "cafe_table",
+        "bookstore_workspace",
+        "garden_flowers"
+      ],
+      "default_anchor": {
+        "cx": 0.56,
+        "cy": 0.58,
+        "h": 0.68
+      },
+      "skeleton_points": [
+        {
+          "head": [
+            0.46,
+            0.22
+          ],
+          "neck": [
+            0.5,
+            0.36
+          ],
+          "l_shoulder": [
+            0.32,
+            0.44
+          ],
+          "r_shoulder": [
+            0.7,
+            0.44
+          ],
+          "l_elbow": [
+            0.24,
+            0.72
+          ],
+          "r_elbow": [
+            0.78,
+            0.76
+          ],
+          "l_wrist": [
+            0.36,
+            0.42
+          ],
+          "r_wrist": [
+            0.48,
+            0.84
+          ],
+          "l_hip": [
+            0.38,
+            0.9
+          ],
+          "r_hip": [
+            0.66,
+            0.9
+          ]
+        }
+      ],
+      "interaction_spec": {
+        "type": "TABLE_ELBOW_REST",
+        "contact_uv": [
+          0.5,
+          0.92
+        ],
+        "foot_v": 0.962,
+        "head_v": 0.037,
+        "png_aspect": 0.757,
+        "native_prop_side": "LEFT"
+      }
+    },
+    {
+      "id": "her_floral_branch_gentle_touch",
+      "index": 84,
+      "category": "HER",
+      "shot_scale": "FULL_BODY",
+      "display_name_vi": "Chạm cành hoa lá",
+      "ideal_zoom_range": [
+        0.85,
+        1.3
+      ],
+      "ideal_pitch_range_deg": [
+        -2.0,
+        5.0
+      ],
+      "compatible_scenes": [
+        "garden_flowers",
+        "park_foliage",
+        "cafe_table",
+        "street_walkway"
+      ],
+      "default_anchor": {
+        "cx": 0.42,
+        "cy": 0.56,
+        "h": 0.66
+      },
+      "skeleton_points": [
+        {
+          "head": [
+            0.48,
+            0.12
+          ],
+          "neck": [
+            0.45,
+            0.2
+          ],
+          "l_shoulder": [
+            0.38,
+            0.25
+          ],
+          "r_shoulder": [
+            0.52,
+            0.26
+          ],
+          "l_elbow": [
+            0.36,
+            0.4
+          ],
+          "r_elbow": [
+            0.62,
+            0.36
+          ],
+          "l_wrist": [
+            0.42,
+            0.52
+          ],
+          "r_wrist": [
+            0.78,
+            0.28
+          ],
+          "l_hip": [
+            0.4,
+            0.5
+          ],
+          "r_hip": [
+            0.52,
+            0.5
+          ],
+          "l_knee": [
+            0.42,
+            0.71
+          ],
+          "r_knee": [
+            0.51,
+            0.71
+          ],
+          "l_ankle": [
+            0.43,
+            0.91
+          ],
+          "r_ankle": [
+            0.5,
+            0.91
+          ]
+        }
+      ],
+      "interaction_spec": {
+        "type": "FLORAL_TOUCH",
+        "contact_uv": [
+          0.82,
+          0.28
+        ],
+        "foot_v": 0.962,
+        "head_v": 0.037,
+        "png_aspect": 0.418,
+        "native_prop_side": "RIGHT"
+      }
+    },
+    {
+      "id": "her_bouquet_sun_shield_smile",
+      "index": 85,
+      "category": "HER",
+      "shot_scale": "HALF_BODY",
+      "display_name_vi": "Hoa lá che nắng",
+      "ideal_zoom_range": [
+        1.15,
+        1.75
+      ],
+      "ideal_pitch_range_deg": [
+        -2.0,
+        5.0
+      ],
+      "compatible_scenes": [
+        "garden_flowers",
+        "park_foliage",
+        "mountain_scenic_view",
+        "cafe_table",
+        "railing_balcony"
+      ],
+      "default_anchor": {
+        "cx": 0.5,
+        "cy": 0.58,
+        "h": 0.68
+      },
+      "skeleton_points": [
+        {
+          "head": [
+            0.5,
+            0.22
+          ],
+          "neck": [
+            0.52,
+            0.36
+          ],
+          "l_shoulder": [
+            0.35,
+            0.45
+          ],
+          "r_shoulder": [
+            0.7,
+            0.46
+          ],
+          "l_elbow": [
+            0.18,
+            0.54
+          ],
+          "r_elbow": [
+            0.76,
+            0.76
+          ],
+          "l_wrist": [
+            0.38,
+            0.2
+          ],
+          "r_wrist": [
+            0.48,
+            0.72
+          ],
+          "l_hip": [
+            0.4,
+            0.92
+          ],
+          "r_hip": [
+            0.66,
+            0.92
+          ]
+        }
+      ],
+      "interaction_spec": {
+        "type": "NONE",
+        "contact_uv": [
+          0.5,
+          0.96
+        ],
+        "foot_v": 0.963,
+        "head_v": 0.037,
+        "png_aspect": 0.766,
+        "native_prop_side": "LEFT"
+      }
+    },
+    {
+      "id": "her_hillside_meadow_dress_breeze",
+      "index": 86,
+      "category": "HER",
+      "shot_scale": "FULL_BODY",
+      "display_name_vi": "Dạo đồi gió núi",
+      "ideal_zoom_range": [
+        0.8,
+        1.25
+      ],
+      "ideal_pitch_range_deg": [
+        -2.0,
+        5.0
+      ],
+      "compatible_scenes": [
+        "mountain_scenic_view",
+        "garden_flowers",
+        "park_foliage",
+        "open_plaza"
+      ],
+      "default_anchor": {
+        "cx": 0.38,
+        "cy": 0.56,
+        "h": 0.64
+      },
+      "skeleton_points": [
+        {
+          "head": [
+            0.54,
+            0.12
+          ],
+          "neck": [
+            0.54,
+            0.21
+          ],
+          "l_shoulder": [
+            0.44,
+            0.26
+          ],
+          "r_shoulder": [
+            0.64,
+            0.26
+          ],
+          "l_elbow": [
+            0.38,
+            0.42
+          ],
+          "r_elbow": [
+            0.78,
+            0.28
+          ],
+          "l_wrist": [
+            0.28,
+            0.58
+          ],
+          "r_wrist": [
+            0.72,
+            0.14
+          ],
+          "l_hip": [
+            0.48,
+            0.5
+          ],
+          "r_hip": [
+            0.6,
+            0.5
+          ],
+          "l_knee": [
+            0.46,
+            0.72
+          ],
+          "r_knee": [
+            0.6,
+            0.72
+          ],
+          "l_ankle": [
+            0.42,
+            0.89
+          ],
+          "r_ankle": [
+            0.68,
+            0.93
+          ]
+        }
+      ],
+      "interaction_spec": {
+        "type": "NONE",
+        "contact_uv": [
+          0.54,
+          0.96
+        ],
+        "foot_v": 0.962,
+        "head_v": 0.037,
+        "png_aspect": 0.488,
+        "native_prop_side": "RIGHT"
+      }
+    },
+    {
+      "id": "duo_mountain_cafe_balcony_chill",
+      "index": 87,
+      "category": "DUO",
+      "shot_scale": "FULL_BODY",
+      "display_name_vi": "Đôi ngắm view núi",
+      "ideal_zoom_range": [
+        0.8,
+        1.25
+      ],
+      "ideal_pitch_range_deg": [
+        -2.0,
+        5.0
+      ],
+      "compatible_scenes": [
+        "mountain_scenic_view",
+        "railing_balcony",
+        "cafe_table",
+        "rooftop_skyline",
+        "park_foliage"
+      ],
+      "default_anchor": {
+        "cx": 0.62,
+        "cy": 0.56,
+        "h": 0.64
+      },
+      "skeleton_points": [
+        {
+          "head": [
+            0.38,
+            0.11
+          ],
+          "neck": [
+            0.38,
+            0.19
+          ],
+          "l_shoulder": [
+            0.25,
+            0.24
+          ],
+          "r_shoulder": [
+            0.51,
+            0.24
+          ],
+          "l_elbow": [
+            0.2,
+            0.39
+          ],
+          "r_elbow": [
+            0.54,
+            0.39
+          ],
+          "l_wrist": [
+            0.24,
+            0.51
+          ],
+          "r_wrist": [
+            0.54,
+            0.52
+          ],
+          "l_hip": [
+            0.29,
+            0.52
+          ],
+          "r_hip": [
+            0.47,
+            0.52
+          ],
+          "l_knee": [
+            0.29,
+            0.72
+          ],
+          "r_knee": [
+            0.45,
+            0.72
+          ],
+          "l_ankle": [
+            0.28,
+            0.91
+          ],
+          "r_ankle": [
+            0.45,
+            0.91
+          ]
+        },
+        {
+          "head": [
+            0.69,
+            0.16
+          ],
+          "neck": [
+            0.69,
+            0.24
+          ],
+          "l_shoulder": [
+            0.58,
+            0.29
+          ],
+          "r_shoulder": [
+            0.81,
+            0.3
+          ],
+          "l_elbow": [
+            0.56,
+            0.42
+          ],
+          "r_elbow": [
+            0.84,
+            0.43
+          ],
+          "l_wrist": [
+            0.55,
+            0.44
+          ],
+          "r_wrist": [
+            0.76,
+            0.44
+          ],
+          "l_hip": [
+            0.62,
+            0.53
+          ],
+          "r_hip": [
+            0.78,
+            0.53
+          ],
+          "l_knee": [
+            0.63,
+            0.73
+          ],
+          "r_knee": [
+            0.78,
+            0.73
+          ],
+          "l_ankle": [
+            0.64,
+            0.91
+          ],
+          "r_ankle": [
+            0.8,
+            0.92
+          ]
+        }
+      ],
+      "interaction_spec": {
+        "type": "RAILING_LEAN",
+        "contact_uv": [
+          0.5,
+          0.5
+        ],
+        "foot_v": 0.962,
+        "head_v": 0.037,
+        "png_aspect": 0.511,
+        "native_prop_side": "LEFT"
       }
     }
   ]

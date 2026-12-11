@@ -42,6 +42,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.loctandev.tigriscam.R
+import com.loctandev.tigriscam.ai.AestheticHarmonyReport
+import com.loctandev.tigriscam.ai.AestheticHarmonyRule
 import com.loctandev.tigriscam.ai.AffordanceKind
 import com.loctandev.tigriscam.ai.AutoShutterStatus
 import com.loctandev.tigriscam.ai.DirectorFrameOutput
@@ -192,6 +194,70 @@ fun LightingCoachPill(lighting: SceneLightingReport?, modifier: Modifier = Modif
                 color = Color(0xBA090A0E),
                 borderColor = accentColor.copy(alpha = 0.55f),
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 5.dp)
+            ) {
+                Text(
+                    text = prefix + badge.orEmpty(),
+                    style = textStyles.vietnameseDirection.copy(
+                        fontSize = 11.5.sp,
+                        lineHeight = 15.sp,
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    color = accentColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Live Pinterest "Thuận Mắt" (`Pleasing Composition`) viewfinder pill surfacing Rule-of-Thirds
+ * scenic breathing room (`1/3` subject · `2/3` mountain/cafe view), head-clutter branch rescue,
+ * and botanical framing score above the zoom dial when scanning empty scenes.
+ */
+@Composable
+fun AestheticHarmonyPill(harmony: AestheticHarmonyReport?, modifier: Modifier = Modifier) {
+    val palette = AtelierTheme.palette
+    val textStyles = AtelierTheme.textStyles
+    val badge = harmony?.coachingBadgeVi
+
+    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+        AnimatedVisibility(
+            visible = !badge.isNullOrBlank(),
+            enter = fadeIn(),
+            exit = fadeOut()
+        ) {
+            val rule = harmony?.activeRule ?: AestheticHarmonyRule.BALANCED_COMPOSITION
+            val accentColor = when (rule) {
+                AestheticHarmonyRule.HEAD_CLUTTER_WARNING -> Color(0xFFFF8A65)
+
+                AestheticHarmonyRule.HEAD_CLUTTER_RESCUED -> Color(0xFF64FFDA)
+
+                AestheticHarmonyRule.SCENIC_THIRDS_VIEW -> palette.accentPrimary
+
+                AestheticHarmonyRule.FLORAL_CLEAN_POCKET -> Color(0xFFF48FB1)
+
+                AestheticHarmonyRule.WINDOW_CAFE_BALANCE,
+                AestheticHarmonyRule.BALANCED_COMPOSITION -> palette.accentPrimary
+            }
+            val prefix = when (rule) {
+                AestheticHarmonyRule.HEAD_CLUTTER_WARNING -> "⚠ "
+
+                AestheticHarmonyRule.HEAD_CLUTTER_RESCUED -> "✦ "
+
+                AestheticHarmonyRule.SCENIC_THIRDS_VIEW -> "◈ "
+
+                AestheticHarmonyRule.FLORAL_CLEAN_POCKET -> "❀ "
+
+                AestheticHarmonyRule.WINDOW_CAFE_BALANCE,
+                AestheticHarmonyRule.BALANCED_COMPOSITION -> "✦ "
+            }
+            ChamferedSurface(
+                shape = PILL_SHAPE,
+                color = Color(0xCC08090D),
+                borderColor = accentColor.copy(alpha = 0.62f),
+                contentPadding = PaddingValues(horizontal = 13.dp, vertical = 5.5.dp)
             ) {
                 Text(
                     text = prefix + badge.orEmpty(),
@@ -874,6 +940,10 @@ internal fun buildTelemetryRows(
     val anchorValue = output?.anchor?.let {
         String.format(Locale.US, "(%.2f, %.2f, %.2f)", it.cx, it.cy, it.h)
     } ?: "--"
+    val harmonyValue = output?.aestheticHarmony?.let { h ->
+        val state = if (h.isPleasing) "THUAN_MAT" else "CLUTTER"
+        "${h.harmonyScorePercent}% ($state · ${h.activeRule.name})"
+    } ?: "--"
     val propValue = output?.let {
         val cxPart =
             it.verticalPropCx?.let { cx -> String.format(Locale.US, "x=%.2f", cx) } ?: "NONE"
@@ -935,6 +1005,15 @@ internal fun buildTelemetryRows(
         ),
         TelemetryRowSpec("ΔPITCH / ΔROLL / ΔZOOM", deltasValue),
         TelemetryRowSpec("ANCHOR (cx, cy, h)", anchorValue),
+        TelemetryRowSpec(
+            "HARMONY (1/3)",
+            harmonyValue,
+            if (output?.aestheticHarmony?.isPleasing == false) {
+                TelemetryTone.ALERT
+            } else {
+                TelemetryTone.HIGHLIGHT
+            }
+        ),
         TelemetryRowSpec(
             "PROP / CLUTTER",
             propValue,

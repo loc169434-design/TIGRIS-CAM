@@ -110,7 +110,10 @@ object ObjectContactDocker {
         "him_bookstore_browse",
         "her_tree_trunk_peek",
         "duo_mirror_ootd_selfie",
-        "him_car_window_portrait"
+        "him_car_window_portrait",
+        "her_cafe_terrace_mountain_gaze",
+        "her_cafe_window_cup_daydream",
+        "her_bouquet_sun_shield_smile"
     )
 
     private val SPECS: Map<String, PoseContactSpec> = mapOf(
@@ -428,6 +431,15 @@ object ObjectContactDocker {
             footV = 0.963f,
             pngAspect = 1.112f,
             nativeSide = NativePropSide.CENTER
+        ),
+        "her_cafe_garden_chair_chill" to PoseContactSpec(
+            type = PoseInteractionType.SEAT_SIT,
+            contactU = 0.60f,
+            contactV = 0.58f,
+            headV = 0.037f,
+            footV = 0.963f,
+            pngAspect = 0.606f,
+            nativeSide = NativePropSide.RIGHT
         )
     )
 
@@ -457,6 +469,20 @@ object ObjectContactDocker {
         if (alreadyHasFullGroundVehicle) return detectedObjects
 
         val inv255 = 1f / 255f
+        var globalLeafPixels = 0
+        var globalSamples = 0
+        for (idx in 0 until (width * height) step 9) {
+            val px = argbPixels[idx]
+            val r = ((px ushr 16) and 0xFF) * inv255
+            val g = ((px ushr 8) and 0xFF) * inv255
+            val b = (px and 0xFF) * inv255
+            if (g > r + 0.020f && g > b + 0.055f) {
+                globalLeafPixels++
+            }
+            globalSamples++
+        }
+        val isNaturalFoliageScene =
+            globalSamples > 0 && (globalLeafPixels.toFloat() / globalSamples) >= 0.16f
         var upgradedAny = false
         val mapped = detectedObjects.map { obj ->
             // 0. Upgrade squat vivid red/blue Vietnamese plastic sidewalk stools mislabeled as
@@ -501,7 +527,9 @@ object ObjectContactDocker {
             val isPartialUpperMotorcycle =
                 obj.category == "motorcycle" && obj.bottom < 0.78f
             val isWeakSeatCandidate =
-                obj.category in setOf("bench", "chair") && obj.score < 0.46f
+                !isNaturalFoliageScene &&
+                    obj.category in setOf("bench", "chair") &&
+                    obj.score < 0.46f
             if ((!isPartialUpperMotorcycle && !isWeakSeatCandidate) ||
                 obj.centerX !in 0.14f..0.86f
             ) {
@@ -689,19 +717,30 @@ object ObjectContactDocker {
         height: Int
     ): DetectedSceneObject? {
         val inv255 = 1f / 255f
-        // Never hallucinate a daytime pastel sidewalk Vespa on a dark night street (`c05`)!
+        // Never hallucinate a daytime pastel sidewalk Vespa on a dark night street (`c05`)
+        // or in a lush green forest / mountain / garden pergola (`v5_05`, `v5_07`)!
         var lumaSum = 0f
+        var organicFoliageSamples = 0
         var lumaSamples = 0
         for (i in 0 until (width * height) step 7) {
             val px = argbPixels[i]
-            lumaSum += luma(
-                ((px ushr 16) and 0xFF) * inv255,
-                ((px ushr 8) and 0xFF) * inv255,
-                (px and 0xFF) * inv255
-            )
+            val r = ((px ushr 16) and 0xFF) * inv255
+            val g = ((px ushr 8) and 0xFF) * inv255
+            val b = (px and 0xFF) * inv255
+            lumaSum += luma(r, g, b)
+            if (g > r + 0.020f && g > b + 0.055f) {
+                organicFoliageSamples++
+            }
             lumaSamples++
         }
-        if (lumaSamples > 0 && (lumaSum / lumaSamples) < 0.34f) return null
+        if (lumaSamples > 0 &&
+            (
+                (lumaSum / lumaSamples) < 0.34f ||
+                    (organicFoliageSamples.toFloat() / lumaSamples) >= 0.16f
+                )
+        ) {
+            return null
+        }
         val sides = listOf(
             Triple(0.08f, 0.54f, true),
             Triple(0.46f, 0.92f, false)
@@ -1054,10 +1093,33 @@ object ObjectContactDocker {
                 }
             }
             if (!hasRealPersonInFrame && poseId in WAIST_CROPPED_FLUSH_POSE_IDS) {
-                val flushH = baseAnchor.h.coerceIn(0.50f, 0.78f)
+                val maxFlushH = if (
+                    poseId in setOf(
+                        "her_cafe_terrace_mountain_gaze",
+                        "her_cafe_window_cup_daydream",
+                        "her_bouquet_sun_shield_smile"
+                    )
+                ) {
+                    0.60f
+                } else {
+                    0.78f
+                }
+                val flushH = baseAnchor.h.coerceIn(0.48f, maxFlushH)
+                val tableObj = detectedObjects
+                    .filter { it.category in TABLE_CATEGORIES && it.score >= 0.26f }
+                    .maxByOrNull { it.area }
+                val cleanCx = if (
+                    poseId == "her_cafe_terrace_mountain_gaze" &&
+                    tableObj != null &&
+                    tableObj.centerX > 0.52f
+                ) {
+                    (tableObj.left - 0.04f).coerceIn(0.32f, 0.46f)
+                } else {
+                    baseAnchor.cx.coerceIn(SAFE_MIN_CX, SAFE_MAX_CX)
+                }
                 return DockedPosePlacement(
                     anchor = NormalizedAnchor.fromGroundFoot(
-                        cx = baseAnchor.cx.coerceIn(SAFE_MIN_CX, SAFE_MAX_CX),
+                        cx = cleanCx,
                         footY = 0.985f,
                         bodyHeight = flushH,
                         headV = 0.038f,
@@ -1065,6 +1127,35 @@ object ObjectContactDocker {
                     ),
                     isMirrored = null,
                     contactTargetXy = null
+                )
+            }
+            if (
+                !hasRealPersonInFrame &&
+                affordanceKind == AffordanceKind.TABLE_INTERACT &&
+                poseId in setOf("duo_mountain_cafe_balcony_chill", "her_mountain_railing_back_look")
+            ) {
+                val tableObj = detectedObjects
+                    .filter { it.category in TABLE_CATEGORIES && it.score >= 0.26f }
+                    .maxByOrNull { it.area }
+                val deckCx = when {
+                    tableObj != null && tableObj.centerX >= 0.50f ->
+                        (tableObj.left - 0.08f).coerceIn(0.30f, 0.44f)
+
+                    tableObj != null ->
+                        (tableObj.right + 0.08f).coerceIn(0.56f, 0.70f)
+
+                    else -> baseAnchor.cx.coerceIn(0.32f, 0.68f)
+                }
+                val deckFootY = (tableObj?.bottom ?: 0.93f).coerceIn(0.88f, 0.95f)
+                val standH = neuralBodyH.coerceIn(0.54f, 0.66f)
+                return DockedPosePlacement(
+                    anchor = NormalizedAnchor.fromGroundFoot(
+                        cx = deckCx,
+                        footY = deckFootY,
+                        bodyHeight = standH
+                    ),
+                    isMirrored = null,
+                    contactTargetXy = deckCx to deckFootY
                 )
             }
             return DockedPosePlacement(
@@ -1186,8 +1277,8 @@ object ObjectContactDocker {
                         it.area >= 0.03f ||
                             (
                                 it.category in setOf("motorcycle", "bicycle") &&
-                                    it.score >= 0.40f &&
-                                    it.area >= 0.022f
+                                    it.score >= 0.30f &&
+                                    it.area >= 0.014f
                                 )
                         )
             }
@@ -1380,7 +1471,18 @@ object ObjectContactDocker {
         viewportAspect: Float
     ): DockedPosePlacement {
         val vehicle = detectedObjects
-            .filter { it.category in VEHICLE_CATEGORIES && it.score >= 0.24f && it.area >= 0.03f }
+            .filter {
+                it.category in VEHICLE_CATEGORIES &&
+                    it.score >= 0.24f &&
+                    (
+                        it.area >= 0.03f ||
+                            (
+                                it.category in setOf("motorcycle", "bicycle") &&
+                                    it.score >= 0.30f &&
+                                    it.area >= 0.014f
+                                )
+                        )
+            }
             .maxByOrNull { it.area * it.score }
         if (vehicle == null) {
             val fallbackContact = neuralContactXy ?: (0.46f to 0.48f)
@@ -1435,8 +1537,8 @@ object ObjectContactDocker {
             vehicle.height
         }
         val realVehM = if (isBicycle) 1.02f else 1.12f
-        val vehImpliedHumanH = (effVehH * (1.63f / realVehM)).coerceIn(0.36f, 0.88f)
-        val bodyH = (0.72f * vehImpliedHumanH + 0.28f * neuralBodyH).coerceIn(0.36f, 0.86f)
+        val vehImpliedHumanH = (effVehH * (1.63f / realVehM)).coerceIn(0.24f, 0.88f)
+        val bodyH = (0.72f * vehImpliedHumanH + 0.28f * neuralBodyH).coerceIn(0.24f, 0.86f)
         val pngH = (bodyH / (spec.footV - spec.headV)).coerceIn(SAFE_MIN_H, 0.90f)
 
         val yStandGround = if (isCloseAngled) {
@@ -1445,15 +1547,15 @@ object ObjectContactDocker {
             (vehicle.bottom - 0.02f * vehicle.height).coerceIn(0.68f, 0.96f)
         }
         val xHandleContact = if (standOnLeftOfVehicle) {
-            (vehicle.left + 0.14f * vehicle.width).coerceIn(0.20f, 0.84f)
+            (vehicle.left + 0.14f * vehicle.width).coerceIn(0.18f, 0.88f)
         } else {
-            (vehicle.right - 0.10f * vehicle.width).coerceIn(0.20f, 0.84f)
+            (vehicle.right - 0.10f * vehicle.width).coerceIn(0.18f, 0.88f)
         }
 
         val effContactU = if (isMirrored) 1f - spec.contactU else spec.contactU
         val drawWidthNorm = pngH * (spec.pngAspect / viewportAspect.coerceAtLeast(0.40f))
         val dockedCx = (xHandleContact - (effContactU - 0.50f) * drawWidthNorm)
-            .coerceIn(0.22f, 0.78f)
+            .coerceIn(0.18f, 0.84f)
         val grounded = NormalizedAnchor.fromGroundFoot(
             cx = dockedCx,
             footY = yStandGround,

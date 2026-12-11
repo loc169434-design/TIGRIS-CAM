@@ -31,10 +31,11 @@ build_training_set = build_mod.build_training_set
 
 def test_scene_mappings_and_pose_targets() -> None:
     taxonomy = load_taxonomy()
-    assert len(taxonomy.scene_classes) == 20
-    assert len(taxonomy.poses) == 80
+    assert len(taxonomy.scene_classes) == 21
+    assert len(taxonomy.poses) == 88
 
     assert map_sun397_label_to_scene("coffee shop", luma=0.65) == "cafe_table"
+    assert map_sun397_label_to_scene("mountain", luma=0.65) == "mountain_scenic_view"
     assert map_sun397_label_to_scene("street", luma=0.65) == "street_walkway"
     assert map_sun397_label_to_scene("street", luma=0.18) == "night_city"
     assert map_sun397_label_to_scene("phone booth", luma=0.60) == "tree_pole_pillar"
@@ -51,9 +52,9 @@ def test_scene_mappings_and_pose_targets() -> None:
         for group in taxonomy.subject_groups:
             for scale in taxonomy.shot_scale_names:
                 multi_hot, primary_idx = compute_pose_targets(taxonomy, scene, group, scale, rng)
-                assert len(multi_hot) == 80
+                assert len(multi_hot) == 88
                 assert sum(multi_hot) >= 1.0
-                assert 0 <= primary_idx < 80
+                assert 0 <= primary_idx < 88
                 assert multi_hot[primary_idx] == 1.0
 
 

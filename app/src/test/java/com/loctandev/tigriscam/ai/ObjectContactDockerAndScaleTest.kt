@@ -679,4 +679,68 @@ class ObjectContactDockerAndScaleTest {
         )
         assertEquals("crew_stairs_sit_tier", crewStairsSol.rankedPoseIds.first())
     }
+
+    @Test
+    fun solve_v17CoreMasteryCloseDeskFarBicycleAndNearColumn_resolvesTrueScaleAndPose() {
+        // 1. Close foreground bookstore desk with open book + laptop + half-occluded backrest ->
+        // routes to waist-up `her_reading_book_cafe` (never street plastic stool `her_sidewalk_stool_coffee`)
+        val openBook = DetectedSceneObject("book", 0.72f, 0.08f, 0.64f, 0.68f, 0.86f)
+        val deskLaptop = DetectedSceneObject("laptop", 0.76f, 0.30f, 0.42f, 0.82f, 0.68f)
+        val foregroundDesk = DetectedSceneObject("dining table", 0.74f, 0.02f, 0.54f, 0.98f, 0.98f)
+        val occludedBackrest = DetectedSceneObject("chair", 0.58f, 0.01f, 0.52f, 0.24f, 0.80f)
+        val bookstoreSol = SpatialAffordanceSolver.solve(
+            detectedObjects = listOf(openBook, deskLaptop, foregroundDesk, occludedBackrest),
+            verticalProp = VerticalPropDetection(),
+            neuralAnchor = NormalizedAnchor(cx = 0.48f, cy = 0.56f, h = 0.62f),
+            anchorHeatmap49 = null,
+            neuralTopPoseIds = listOf("her_reading_book_cafe"),
+            topSceneId = "bookstore_workspace",
+            topSceneScore = 0.64f,
+            subjectGroupCode = 0,
+            zoomRatio = 1.0f
+        )
+        assertEquals(AffordanceKind.BOOK_WORKSPACE, bookstoreSol.affordanceKind)
+        assertEquals("her_reading_book_cafe", bookstoreSol.rankedPoseIds.first())
+
+        // 2. Far bicycle parked on right edge (`area ~0.018`, ~6.7m away) -> stands on left of
+        // bicycle reaching right (`isMirrored = false`) at proportional far height (`h <= 0.40f`)
+        val farRightBicycle = DetectedSceneObject("bicycle", 0.42f, 0.84f, 0.67f, 0.96f, 0.83f)
+        val farBikeDock = ObjectContactDocker.dockPoseToScene(
+            poseId = "her_bicycle_basket_stand",
+            baseAnchor = NormalizedAnchor(cx = 0.50f, cy = 0.68f, h = 0.28f),
+            affordanceKind = AffordanceKind.VEHICLE_SIDE,
+            detectedObjects = listOf(farRightBicycle),
+            verticalPropCx = farRightBicycle.centerX,
+            neuralBodyH = 0.28f,
+            neuralContactXy = 0.86f to 0.74f
+        )
+        assertEquals(false, farBikeDock.isMirrored)
+        assertTrue(
+            "Far ~6.7m bicycle human scale must stay proportional (<=0.40)",
+            farBikeDock.anchor.h <= 0.40f
+        )
+
+        // 3. Close wide dark cast-iron column (~22% width) in front of brighter wooden doorway ->
+        // detected as foreground wide pillar (`propWidthFraction >= 0.18f`) ignoring false hydrant
+        val w = 128
+        val h = 128
+        val pixels = IntArray(w * h)
+        for (y in 0 until h) {
+            for (x in 0 until w) {
+                val xFrac = x.toFloat() / w.toFloat()
+                val isColumn = xFrac in 0.39f..0.61f
+                pixels[y * w + x] = if (isColumn) {
+                    0xFF282828.toInt()
+                } else {
+                    0xFFB88854.toInt()
+                }
+            }
+        }
+        val closeCol = VerticalPropAnalyzer.analyzePixels(pixels, w, h)
+        assertTrue(closeCol.isDetected)
+        assertTrue(
+            "Close 2m column width must measure >=0.18, got ${closeCol.propWidthFraction}",
+            closeCol.propWidthFraction >= 0.18f
+        )
+    }
 }

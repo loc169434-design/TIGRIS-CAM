@@ -286,6 +286,36 @@ object VerticalPropAnalyzer {
             )
         }
 
+        // Detect close-up wide foreground pillar / lamp-post / tree trunk (~1.5-2.5m away,
+        // spanning 12%..28% of frame width) BEFORE mirror detection so a reflective glass cafe door
+        // behind a foreground column never swallows the column into `isOutdoorNotMirror` (`propCx=null`).
+        val closePillar = detectCloseWideForegroundColumn(
+            luma = luma,
+            colStrength = colStrength,
+            colContinuity = colContinuity,
+            colLowerContinuity = colLowerContinuity,
+            width = width,
+            height = height
+        )
+        if (closePillar != null) {
+            val (pillarCx, pillarWidthFrac, pillarBaseY) = closePillar
+            return VerticalPropDetection(
+                propCx = pillarCx,
+                propScore = 0.86f,
+                clutterScore = clutterScore,
+                candidateCx = pillarCx,
+                propBaseY = pillarBaseY,
+                propWidthFraction = pillarWidthFrac,
+                groundLineY = max(groundLineY, pillarBaseY),
+                hasFloralCluster = hasFloralCluster,
+                floralCx = floralCx,
+                floralCy = floralCy,
+                hasCrosswalkStripes = false,
+                stairRiserCount = 0,
+                hasForegroundTreeTrunk = foliageRatio >= 0.14f
+            )
+        }
+
         val mirrorBounds = if (foliageRatio < 0.08f && !hasCrosswalkStripes) {
             detectFullLengthMirrorFrame(
                 argbPixels = argbPixels,
@@ -442,6 +472,91 @@ object VerticalPropAnalyzer {
             stairRiserCount = stairRiserCount,
             hasForegroundTreeTrunk = useLeftParkTrunk || (hasLeftParkTrunk && rawCx <= 0.26f)
         )
+    }
+
+    private fun detectCloseWideForegroundColumn(
+        luma: FloatArray,
+        colStrength: FloatArray,
+        colContinuity: FloatArray,
+        colLowerContinuity: FloatArray,
+        width: Int,
+        height: Int
+    ): Triple<Float, Float, Float>? {
+        val minSpan = max(14, (width * 0.12f).toInt())
+        val maxSpan = max(minSpan + 4, (width * 0.28f).toInt())
+        val xMin = max(6, (width * 0.16f).toInt())
+        val xMax = min(width - 7, (width * 0.84f).toInt())
+        val y0 = (height * 0.58f).toInt().coerceIn(2, height - 6)
+        val y1 = (height * 0.84f).toInt().coerceIn(y0 + 4, height - 3)
+        val sampleRows = ((y1 - y0) / 2 + 1).coerceAtLeast(1)
+
+        fun meanColLuma(c: Int): Float {
+            val cc = c.coerceIn(1, width - 2)
+            var sum = 0f
+            for (y in y0..y1 step 2) {
+                sum += luma[y * width + cc]
+            }
+            return sum / sampleRows
+        }
+
+        var bestPairScore = 0f
+        var bestLeft = -1
+        var bestRight = -1
+        for (xL in xMin..(xMax - minSpan)) {
+            if (colStrength[xL] < 0.085f ||
+                colContinuity[xL] < 0.42f ||
+                colLowerContinuity[xL] < 0.45f
+            ) {
+                continue
+            }
+            if (colStrength[xL] < colStrength[xL - 1] || colStrength[xL] < colStrength[xL + 1]) {
+                continue
+            }
+            val rEnd = min(xMax, xL + maxSpan)
+            for (xR in (xL + minSpan)..rEnd) {
+                if (colStrength[xR] < 0.085f ||
+                    colContinuity[xR] < 0.42f ||
+                    colLowerContinuity[xR] < 0.45f
+                ) {
+                    continue
+                }
+                if (colStrength[xR] < colStrength[xR - 1] ||
+                    colStrength[xR] < colStrength[xR + 1]
+                ) {
+                    continue
+                }
+                // Interior of a solid foreground column/trunk must not contain strong door-jamb edges
+                var interiorPeaks = 0
+                var interiorLumaSum = 0f
+                var interiorCols = 0
+                for (xi in (xL + 4)..(xR - 4) step 2) {
+                    if (colStrength[xi] >= 0.095f && colContinuity[xi] >= 0.52f) {
+                        interiorPeaks++
+                    }
+                    interiorLumaSum += meanColLuma(xi)
+                    interiorCols++
+                }
+                if (interiorPeaks > 0 || interiorCols < 3) continue
+                val interiorLuma = interiorLumaSum / interiorCols
+                val outerLeftLuma = 0.5f * (meanColLuma(xL - 3) + meanColLuma(xL - 5))
+                val outerRightLuma = 0.5f * (meanColLuma(xR + 3) + meanColLuma(xR + 5))
+                // Foreground dark iron/wood/concrete column silhouetted against brighter backdrop on both sides
+                if (interiorLuma > min(outerLeftLuma, outerRightLuma) - 0.10f) continue
+
+                val pairScore =
+                    (colStrength[xL] + colStrength[xR]) *
+                        (colContinuity[xL] + colContinuity[xR])
+                if (pairScore > bestPairScore) {
+                    bestPairScore = pairScore
+                    bestLeft = xL
+                    bestRight = xR
+                }
+            }
+        }
+        if (bestLeft < 0 || bestRight < 0) return null
+        val cxNorm = (0.5f * (bestLeft + bestRight) / width.toFloat()).coerceIn(0.20f, 0.80f)
+        val widthNorm = ((bestRight - bestLeft).toFloat() / width.toFloat()).coerceIn(0.12f, 0.28f)
+        return Triple(cxNorm, widthNorm, 0.94f)
     }
 
     private fun isDarkTreeTrunkNextToWalkway(
@@ -1137,16 +1252,83 @@ object VerticalPropAnalyzer {
         innerLeftStrength /= innerRows
         innerRightStrength /= innerRows
 
-        // Only expand beyond ~10% frame width if BOTH inner edges are smooth (inside a wide close pillar)
+        // Only expand beyond ~10% frame width if BOTH inner edges are smooth OR if inner peaks
+        // merely caught a faint central casting seam inside a wide uniform foreground column (~2m)
+        val wideHalfScan = max(8, (width * 0.14f).toInt())
+        val sampleRows = ((widthEndY - midY0) / 2 + 1).coerceAtLeast(1)
+        fun colMeanLumaAt(col: Int): Float {
+            val c = col.coerceIn(1, width - 2)
+            var s = 0f
+            for (y in midY0..widthEndY step 2) {
+                s += luma[y * width + c]
+            }
+            return s / sampleRows
+        }
+        val leftCoreLuma = (colMeanLumaAt(centerX - 1) + colMeanLumaAt(centerX - 2)) * 0.5f
+        val rightCoreLuma = (colMeanLumaAt(centerX + 1) + colMeanLumaAt(centerX + 2)) * 0.5f
+        val shaftContinuesPastInnerSeam =
+            abs(colMeanLumaAt(innerLeftX - 3) - leftCoreLuma) <= 0.095f &&
+                abs(colMeanLumaAt(innerRightX + 3) - rightCoreLuma) <= 0.095f
         val (leftEdgePeakX, rightEdgePeakX) = if (
-            innerLeftStrength >= 0.042f || innerRightStrength >= 0.042f
+            innerLeftStrength < 0.042f && innerRightStrength < 0.042f
         ) {
-            innerLeftX to innerRightX
-        } else {
             scanEdgeRange(outerHalfScan)
+        } else if (shaftContinuesPastInnerSeam) {
+            val lLimW = (centerX - wideHalfScan).coerceAtLeast(3)
+            val rLimW = (centerX + wideHalfScan).coerceAtMost(width - 4)
+            var bestOuterL = -1
+            var bestOuterLVal = 0f
+            for (x in (innerLeftX - 2) downTo lLimW) {
+                var g = 0f
+                for (y in midY0..widthEndY step 2) {
+                    val idx = y * width + x
+                    g += abs(luma[idx + 1] - luma[idx - 1])
+                }
+                g /= sampleRows
+                if (g >= 0.060f &&
+                    g > bestOuterLVal &&
+                    abs(colMeanLumaAt(x - 3) - leftCoreLuma) >= 0.075f
+                ) {
+                    bestOuterLVal = g
+                    bestOuterL = x
+                }
+            }
+            var bestOuterR = -1
+            var bestOuterRVal = 0f
+            for (x in (innerRightX + 2)..rLimW) {
+                var g = 0f
+                for (y in midY0..widthEndY step 2) {
+                    val idx = y * width + x
+                    g += abs(luma[idx + 1] - luma[idx - 1])
+                }
+                g /= sampleRows
+                if (g >= 0.060f &&
+                    g > bestOuterRVal &&
+                    (abs(colMeanLumaAt(x + 3) - rightCoreLuma) >= 0.055f || g >= 0.095f)
+                ) {
+                    bestOuterRVal = g
+                    bestOuterR = x
+                }
+            }
+            if (bestOuterL > 0 && bestOuterR > 0) {
+                val candSpan = (bestOuterR - bestOuterL).coerceAtLeast(6)
+                val symTol = max(6, (candSpan * 0.34f).toInt())
+                val bothSharpOuterEdges = bestOuterLVal >= 0.12f && bestOuterRVal >= 0.12f
+                if (abs((centerX - bestOuterL) - (bestOuterR - centerX)) <= symTol &&
+                    (bothSharpOuterEdges || candSpan <= (width * 0.16f).toInt())
+                ) {
+                    bestOuterL to bestOuterR
+                } else {
+                    innerLeftX to innerRightX
+                }
+            } else {
+                innerLeftX to innerRightX
+            }
+        } else {
+            innerLeftX to innerRightX
         }
         val rawSpanPx = (rightEdgePeakX - leftEdgePeakX).coerceAtLeast(3)
-        val widthFrac = (rawSpanPx.toFloat() / width.toFloat()).coerceIn(0.022f, 0.22f)
+        val widthFrac = (rawSpanPx.toFloat() / width.toFloat()).coerceIn(0.022f, 0.28f)
 
         // 2. Trace trunk edges downward to find the lowest sustained ground-contact row on pavement
         var lastTrunkRow = (height * 0.85f).toInt()

@@ -154,7 +154,7 @@ class TigrisDirectorInterpreterTest {
 
         val taxonomyJson = File(mlDir, "taxonomy_v1.json").readText(Charsets.UTF_8)
         val poses = DirectorTaxonomy.parseTaxonomyPoses(taxonomyJson)
-        assertEquals(80, poses.size)
+        assertEquals(88, poses.size)
         assertTrue(poses.keys.containsAll(DirectorTaxonomy.POSE_CLASSES))
     }
 

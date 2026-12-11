@@ -558,5 +558,61 @@
     "shot_scale": "FULL_BODY",
     "display_name_vi": "Nhóm sân vườn cafe",
     "asset": "crew_cafe_patio_gather.png"
+  },
+  {
+    "id": "her_cafe_terrace_mountain_gaze",
+    "category": "HER",
+    "shot_scale": "HALF_BODY",
+    "display_name_vi": "Ngắm núi ban công",
+    "asset": "her_cafe_terrace_mountain_gaze.png"
+  },
+  {
+    "id": "her_mountain_railing_back_look",
+    "category": "HER",
+    "shot_scale": "FULL_BODY",
+    "display_name_vi": "Quay lưng ngắm núi",
+    "asset": "her_mountain_railing_back_look.png"
+  },
+  {
+    "id": "her_cafe_garden_chair_chill",
+    "category": "HER",
+    "shot_scale": "FULL_BODY",
+    "display_name_vi": "Ghế vườn cafe chill",
+    "asset": "her_cafe_garden_chair_chill.png"
+  },
+  {
+    "id": "her_cafe_window_cup_daydream",
+    "category": "HER",
+    "shot_scale": "HALF_BODY",
+    "display_name_vi": "Bên ô cửa quán đẹp",
+    "asset": "her_cafe_window_cup_daydream.png"
+  },
+  {
+    "id": "her_floral_branch_gentle_touch",
+    "category": "HER",
+    "shot_scale": "FULL_BODY",
+    "display_name_vi": "Chạm cành hoa lá",
+    "asset": "her_floral_branch_gentle_touch.png"
+  },
+  {
+    "id": "her_bouquet_sun_shield_smile",
+    "category": "HER",
+    "shot_scale": "HALF_BODY",
+    "display_name_vi": "Hoa lá che nắng",
+    "asset": "her_bouquet_sun_shield_smile.png"
+  },
+  {
+    "id": "her_hillside_meadow_dress_breeze",
+    "category": "HER",
+    "shot_scale": "FULL_BODY",
+    "display_name_vi": "Dạo đồi gió núi",
+    "asset": "her_hillside_meadow_dress_breeze.png"
+  },
+  {
+    "id": "duo_mountain_cafe_balcony_chill",
+    "category": "DUO",
+    "shot_scale": "FULL_BODY",
+    "display_name_vi": "Đôi ngắm view núi",
+    "asset": "duo_mountain_cafe_balcony_chill.png"
   }
 ]

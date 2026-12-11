@@ -109,6 +109,7 @@ import com.loctandev.tigriscam.data.pose.PoseTemplate
 import com.loctandev.tigriscam.debug.DebugEmulatorSceneHarness
 import com.loctandev.tigriscam.debug.DebugInjectedScenePreview
 import com.loctandev.tigriscam.gl.GlCameraPreview
+import com.loctandev.tigriscam.ui.component.AestheticHarmonyPill
 import com.loctandev.tigriscam.ui.component.AiFindSpotButton
 import com.loctandev.tigriscam.ui.component.AiTelemetryDebugSheet
 import com.loctandev.tigriscam.ui.component.ChamferedButton
@@ -623,6 +624,16 @@ private fun BoxScope.ViewfinderOverlayLayer(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(bottom = 52.dp, start = 20.dp, end = 20.dp)
+        )
+    } else if (
+        uiState.toast == null &&
+        uiState.directorOutput?.aestheticHarmony?.coachingBadgeVi != null
+    ) {
+        AestheticHarmonyPill(
+            harmony = uiState.directorOutput.aestheticHarmony,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 52.dp, start = 18.dp, end = 18.dp)
         )
     }
 

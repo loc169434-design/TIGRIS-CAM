@@ -167,15 +167,37 @@ def build_sample_weights(
     weight_by_ds = {
         "vietnam_open": float(config.vietnam_open_weight),
         "vnasia_commons": float(config.vnasia_weight),
+        "v18_wikimedia_scenic": 1.45,
         "user_local": float(config.user_local_weight),
+    }
+    minority_scenes = {
+        "mountain_scenic_view",
+        "garden_flowers",
+        "railing_balcony",
+        "indoor_window",
+        "stairs_steps",
+        "tree_pole_pillar",
+        "doorway_shopfront",
+        "rooftop_skyline",
+        "mirror_elevator_indoor",
+        "bookstore_workspace",
+        "crosswalk_intersection",
+        "corridor_arch",
     }
     weights_out: list[float] = []
     for rec in train_records:
         base_w = weight_by_ds.get(str(rec.get("source_dataset", "")), 1.0)
         if rec.get("is_inpainted") and str(rec.get("source_dataset", "")) != "user_local":
             base_w *= 1.15
-        if "_v15_" in str(rec.get("sample_id", "")):
+        sid_str = str(rec.get("sample_id", ""))
+        if "_v15_" in sid_str:
             base_w *= 0.62
+        elif rec.get("is_v18_synth") or "_v18_" in sid_str:
+            base_w *= 0.58 if str(rec.get("scene_class", "")) in minority_scenes else 0.42
+        elif rec.get("is_v17_synth") or "_v17_" in sid_str:
+            base_w *= 0.58 if str(rec.get("scene_class", "")) in minority_scenes else 0.42
+        elif rec.get("is_v16_synth") or "_v16_" in sid_str:
+            base_w *= 0.64 if str(rec.get("scene_class", "")) in minority_scenes else 0.50
         weights_out.append(base_w)
     return weights_out
 
@@ -210,13 +232,17 @@ def _load_training_splits(
     return train_records, val_records
 
 
-def compute_scene_class_weights(train_records: Sequence[dict[str, Any]]) -> np.ndarray:
-    """Compute smoothed inverse-sqrt 20-scene weights strictly from `train_records` (`[0.70, 1.85]`)."""
+def compute_scene_class_weights(
+    train_records: Sequence[dict[str, Any]],
+    sample_weights: Sequence[float] | None = None,
+) -> np.ndarray:
+    """Compute gentle sampler-aware inverse-sqrt 20-scene weights (`[0.84, 1.32]`) without double-counting clones."""
     counts = np.zeros(len(SCENE_CLASSES), dtype=np.float32)
-    for rec in train_records:
+    for r_i, rec in enumerate(train_records):
         idx = int(rec.get("scene_index", 0))
         if 0 <= idx < len(SCENE_CLASSES):
-            counts[idx] += 1.0
+            w_i = float(sample_weights[r_i]) if sample_weights is not None and r_i < len(sample_weights) else 1.0
+            counts[idx] += w_i
     nonzero = counts[counts > 0]
     if len(nonzero) == 0:
         return np.ones(len(SCENE_CLASSES), dtype=np.float32)
@@ -224,7 +250,7 @@ def compute_scene_class_weights(train_records: Sequence[dict[str, Any]]) -> np.n
     weights = np.ones(len(SCENE_CLASSES), dtype=np.float32)
     for i in range(len(SCENE_CLASSES)):
         if counts[i] > 0:
-            weights[i] = float(np.clip(np.sqrt(median_cnt / counts[i]), 0.70, 1.85))
+            weights[i] = float(np.clip(np.sqrt(median_cnt / counts[i]), 0.84, 1.32))
     weights /= max(1e-6, float(np.mean(weights)))
     return weights.astype(np.float32)
 
@@ -270,23 +296,45 @@ def compute_multitask_loss(
     ref_pos_weights: torch.Tensor | None = None,
 ) -> tuple[torch.Tensor, dict[str, float]]:
     """Compute composite multi-task loss across classification, multi-label pose, and camera regression."""
+    # Calibrated Cross-Entropy (`label_smoothing=0.06`) prevents minority-clone over-confidence
     scene_loss = F.cross_entropy(
         outputs["scene_logits"],
         batch["scene_index"],
         weight=scene_class_weights,
-        label_smoothing=0.05,
+        label_smoothing=0.06,
     )
+
     scale_loss = F.cross_entropy(outputs["shot_scale_logits"], batch["shot_scale_index"])
     filter_loss = F.cross_entropy(
         outputs["filter_logits"],
         batch["filter_index"],
         label_smoothing=0.10,
     )
-    pose_loss = F.binary_cross_entropy_with_logits(
+    pose_bce_loss = F.binary_cross_entropy_with_logits(
         outputs["pose_logits"],
         batch["pose_multi_hot"],
         pos_weight=pose_pos_weights,
     )
+    # Within-sample Positive vs Top-4 Hard-Negative Pairwise Margin Ranking Loss (`margin=0.60`)
+    pos_mask = batch["pose_multi_hot"] > 0.5
+    neg_mask = ~pos_mask
+    has_both = pos_mask.any(dim=1) & neg_mask.any(dim=1)
+    if bool(has_both.any().item()):
+        pl = outputs["pose_logits"][has_both]
+        pm_f = pos_mask[has_both].to(pl.dtype)
+        pos_mean = (pl * pm_f).sum(dim=1, keepdim=True) / torch.clamp(pm_f.sum(dim=1, keepdim=True), min=1.0)
+        # Compare each individual positive pose logit against Top-4 hardest negative logits (`margin=0.65`)
+        masked_neg = pl.masked_fill(~neg_mask[has_both], -1e4)
+        k_hard = max(1, min(4, pl.shape[1] - 1))
+        hard_neg_top = torch.topk(masked_neg, k=k_hard, dim=1).values.mean(dim=1, keepdim=True)
+        # Minimum active positive pose logit in each sample must outrank hard negatives!
+        min_pos = pl.masked_fill(~pos_mask[has_both], 1e4).min(dim=1, keepdim=True).values
+        pose_rank_loss = 0.5 * F.relu(0.65 - (pos_mean - hard_neg_top)).mean() + 0.5 * F.relu(
+            0.45 - (min_pos - hard_neg_top)
+        ).mean()
+    else:
+        pose_rank_loss = torch.zeros((), device=pose_bce_loss.device, dtype=pose_bce_loss.dtype)
+    pose_loss = pose_bce_loss + 0.32 * pose_rank_loss
 
     scaled_pred = outputs["camera_reg"] / reg_scales
     scaled_target = batch["camera_reg_target"] / reg_scales
@@ -309,8 +357,9 @@ def compute_multitask_loss(
         h_p = torch.clamp(raw_pred_anc[:, 2], min=0.10, max=0.98)
         h_t = torch.clamp(raw_true_anc[:, 2], min=0.10, max=0.98)
         log_h_err = torch.abs(torch.log(h_p) - torch.log(h_t))
-        far_boost = torch.where(h_t < 0.36, 1.35, 1.0)
-        rel_h_err = (torch.abs(h_p - h_t) / torch.clamp(h_t, min=0.14)) * far_boost
+        far_over_boost = torch.where((h_t < 0.36) & (h_p > h_t), 1.65, 1.0)
+        tail_boost = torch.where((h_t < 0.36) | (h_t > 0.68), 1.42, 1.0) * far_over_boost
+        rel_h_err = (torch.abs(h_p - h_t) / torch.clamp(h_t, min=0.14)) * tail_boost
         # 3. Ground foot-point error (shoes must sit on ground plane, never float!)
         foot_p = raw_pred_anc[:, 1] + 0.5 * h_p
         foot_t = raw_true_anc[:, 1] + 0.5 * h_t
@@ -398,12 +447,20 @@ def compute_multitask_loss(
                     dtype=pred_ref_logits.dtype,
                 )
             )
-            per_ref_bce = F.binary_cross_entropy_with_logits(
+            ref_targets = batch["ref_anchor_multi_hot"].contiguous()
+            raw_ref_bce = F.binary_cross_entropy_with_logits(
                 pred_ref_logits,
-                batch["ref_anchor_multi_hot"].contiguous(),
+                ref_targets,
                 pos_weight=eff_ref_pos_w,
                 reduction="none",
-            ).mean(dim=1)
+            )
+            with torch.no_grad():
+                ref_p = torch.sigmoid(pred_ref_logits)
+                asl_w = ref_targets * torch.pow(torch.clamp(1.0 - ref_p, 0.0, 1.0), 0.5) + (
+                    1.0 - ref_targets
+                ) * torch.pow(torch.clamp(ref_p, 0.0, 1.0), 1.5)
+                asl_w = asl_w * 2.15
+            per_ref_bce = (raw_ref_bce * asl_w).mean(dim=1)
             ref_cls_loss = (per_ref_bce * ref_lbl_mask).sum() / torch.clamp(ref_lbl_mask.sum(), min=1.0)
         else:
             ref_cls_loss = torch.zeros((), device=angle_zoom_loss.device, dtype=angle_zoom_loss.dtype)
@@ -713,7 +770,8 @@ def train_model(config: TrainConfig, loss_weights: LossWeights = LossWeights()) 
     train_records, val_records = _load_training_splits(config.data_dir, logger)
     reg_scales_np = compute_regression_loss_scales(train_records)
     reg_scales = torch.tensor(reg_scales_np, dtype=torch.float32, device=device).view(1, 6)
-    scene_weights_np = compute_scene_class_weights(train_records)
+    sample_weights = build_sample_weights(train_records, config)
+    scene_weights_np = compute_scene_class_weights(train_records, sample_weights=sample_weights)
     pose_pos_weights_np = compute_pose_pos_weights(train_records)
     ref_pos_weights_np = compute_ref_pos_weights(train_records)
     scene_class_weights = torch.tensor(scene_weights_np, dtype=torch.float32, device=device)
@@ -730,8 +788,6 @@ def train_model(config: TrainConfig, loss_weights: LossWeights = LossWeights()) 
         and len(train_dataset) > effective_batch_size
         and (len(train_dataset) % effective_batch_size == 1)
     )
-
-    sample_weights = build_sample_weights(train_records, config)
     sampler: WeightedRandomSampler | None = None
     if sample_weights and (max(sample_weights) - min(sample_weights) > 1e-6):
         gen = torch.Generator()
