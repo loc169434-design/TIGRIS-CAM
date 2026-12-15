@@ -208,6 +208,141 @@ def transform_fuji_classic_jade(rgb: np.ndarray) -> np.ndarray:
     return np.clip(out, 0.0, 1.0)
 
 
+def transform_instax_cream(rgb: np.ndarray) -> np.ndarray:
+    """Polaroid 600 / Instax C creamy instant film: milky highlights, faded moss-slate shadows."""
+    out = _smooth_s_curve(rgb, 0.18)
+    out = out * 0.88 + 0.055
+    out = _apply_matrix(
+        out,
+        [
+            [1.02, 0.02, -0.01],
+            [0.00, 1.00, 0.01],
+            [-0.02, 0.03, 0.97],
+        ],
+    )
+    out = _split_tone(
+        out,
+        shadow_tint=(-0.008, 0.014, 0.010),
+        highlight_tint=(0.034, 0.026, 0.008),
+        balance=0.50,
+    )
+    out = _adjust_saturation(out, 0.90)
+    out = out - 0.07 * np.maximum(out - 0.80, 0.0)
+    return np.clip(out, 0.0, 1.0)
+
+
+def transform_noel_velvet_500t(rgb: np.ndarray) -> np.ndarray:
+    """Kodak Vision3 500T cozy Christmas look: rich velvet reds, glowing warm fairy lights."""
+    out = _smooth_s_curve(rgb, 0.26)
+    out = out * 0.93 + 0.024
+    out = _apply_matrix(
+        out,
+        [
+            [1.06, 0.01, -0.03],
+            [-0.01, 0.99, 0.00],
+            [-0.02, 0.01, 0.98],
+        ],
+    )
+    out = _split_tone(
+        out,
+        shadow_tint=(-0.012, 0.006, 0.022),
+        highlight_tint=(0.048, 0.024, -0.018),
+        balance=0.52,
+    )
+    out = _adjust_saturation(out, 1.10)
+    out = out - 0.05 * np.maximum(out - 0.84, 0.0)
+    return np.clip(out, 0.0, 1.0)
+
+
+def transform_tet_blossom_400h(rgb: np.ndarray) -> np.ndarray:
+    """Fujifilm Pro 400H airy spring stock for Ao Dai, peach/apricot blossoms & luminous skin."""
+    out = _smooth_s_curve(rgb, 0.12)
+    out = out * 0.94 + 0.036
+    out = _apply_matrix(
+        out,
+        [
+            [1.03, 0.02, 0.00],
+            [-0.02, 1.00, 0.03],
+            [-0.01, 0.02, 1.01],
+        ],
+    )
+    out = _split_tone(
+        out,
+        shadow_tint=(-0.004, 0.012, 0.010),
+        highlight_tint=(0.026, 0.014, 0.012),
+        balance=0.48,
+    )
+    out = _adjust_saturation(out, 1.04)
+    out = out - 0.05 * np.maximum(out - 0.84, 0.0)
+    return np.clip(out, 0.0, 1.0)
+
+
+def transform_seoul_latte(rgb: np.ndarray) -> np.ndarray:
+    """Korean cream-beige cafe stock: low contrast, soft oat-milk highlights & mocha shadows."""
+    out = _smooth_s_curve(rgb, 0.10)
+    out = out * 0.89 + 0.048
+    out = _apply_matrix(
+        out,
+        [
+            [1.02, 0.02, -0.01],
+            [0.01, 0.99, 0.00],
+            [-0.01, 0.01, 0.96],
+        ],
+    )
+    out = _split_tone(
+        out,
+        shadow_tint=(0.014, 0.008, 0.000),
+        highlight_tint=(0.028, 0.022, 0.012),
+        balance=0.50,
+    )
+    out = _adjust_saturation(out, 0.86)
+    return np.clip(out, 0.0, 1.0)
+
+
+def transform_nostalgic_amber(rgb: np.ndarray) -> np.ndarray:
+    """Fujifilm Nostalgic Neg heritage amber: rich warm honey midtones & deep cinematic shadows."""
+    out = _smooth_s_curve(rgb, 0.30)
+    out = out * 0.93 + 0.022
+    out = _apply_matrix(
+        out,
+        [
+            [1.05, 0.03, -0.05],
+            [0.01, 0.99, -0.02],
+            [-0.03, 0.00, 0.92],
+        ],
+    )
+    out = _split_tone(
+        out,
+        shadow_tint=(0.010, -0.004, -0.010),
+        highlight_tint=(0.050, 0.026, -0.028),
+        balance=0.47,
+    )
+    out = _adjust_saturation(out, 1.05)
+    return np.clip(out, 0.0, 1.0)
+
+
+def transform_okinawa_sea(rgb: np.ndarray) -> np.ndarray:
+    """Japanese summer coastal film: crisp cyan-turquoise sky/sea & bright sunlit whites."""
+    out = _smooth_s_curve(rgb, 0.20)
+    out = out * 0.95 + 0.020
+    out = _apply_matrix(
+        out,
+        [
+            [0.98, 0.01, 0.00],
+            [-0.01, 1.02, 0.03],
+            [-0.03, 0.04, 1.05],
+        ],
+    )
+    out = _split_tone(
+        out,
+        shadow_tint=(-0.016, 0.012, 0.026),
+        highlight_tint=(0.016, 0.018, 0.014),
+        balance=0.48,
+    )
+    out = _adjust_saturation(out, 1.08)
+    return np.clip(out, 0.0, 1.0)
+
+
 FILTER_SPECS: list[FilterPackSpec] = [
     FilterPackSpec(
         pack_id="original",
@@ -299,6 +434,102 @@ FILTER_SPECS: list[FilterPackSpec] = [
             "vignette": 0.22,
         },
         transform=transform_fuji_classic_jade,
+    ),
+    FilterPackSpec(
+        pack_id="instax_cream",
+        display_name="Polaroid 600",
+        version=1,
+        description="Creamy instant Polaroid film with milky highlights and soft faded shadows.",
+        scene_tags=["polaroid", "instant", "cafe", "portrait", "holiday"],
+        default_params={
+            "lut_intensity": 0.86,
+            "skin_protect": 0.85,
+            "halation": 0.24,
+            "grain": 0.30,
+            "vignette": 0.28,
+        },
+        transform=transform_instax_cream,
+        seed_export=False,
+    ),
+    FilterPackSpec(
+        pack_id="noel_velvet_500t",
+        display_name="Noel Velvet 500T",
+        version=1,
+        description="Cozy Christmas cinema stock with velvet reds and glowing warm fairy lights.",
+        scene_tags=["holiday", "christmas", "night", "cafe", "warm"],
+        default_params={
+            "lut_intensity": 0.88,
+            "skin_protect": 0.86,
+            "halation": 0.46,
+            "grain": 0.28,
+            "vignette": 0.26,
+        },
+        transform=transform_noel_velvet_500t,
+        seed_export=False,
+    ),
+    FilterPackSpec(
+        pack_id="tet_blossom_400h",
+        display_name="Đào Xuân 400H",
+        version=1,
+        description="Luminous spring film flattering Ao Dai, peach/apricot blossoms, and clean skin.",
+        scene_tags=["tet", "spring", "flowers", "portrait", "daylight"],
+        default_params={
+            "lut_intensity": 0.84,
+            "skin_protect": 0.92,
+            "halation": 0.16,
+            "grain": 0.18,
+            "vignette": 0.14,
+        },
+        transform=transform_tet_blossom_400h,
+        seed_export=False,
+    ),
+    FilterPackSpec(
+        pack_id="seoul_latte",
+        display_name="Seoul Latte",
+        version=1,
+        description="Korean cream-beige cafe palette with soft oat-milk highlights.",
+        scene_tags=["cafe", "indoor", "portrait", "soft_light", "pastel"],
+        default_params={
+            "lut_intensity": 0.82,
+            "skin_protect": 0.88,
+            "halation": 0.14,
+            "grain": 0.18,
+            "vignette": 0.16,
+        },
+        transform=transform_seoul_latte,
+        seed_export=False,
+    ),
+    FilterPackSpec(
+        pack_id="nostalgic_amber",
+        display_name="Hội An Amber",
+        version=1,
+        description="Fujifilm Nostalgic Neg inspired heritage amber for old walls and sunset light.",
+        scene_tags=["heritage", "golden_hour", "street", "tet", "warm"],
+        default_params={
+            "lut_intensity": 0.86,
+            "skin_protect": 0.78,
+            "halation": 0.28,
+            "grain": 0.32,
+            "vignette": 0.30,
+        },
+        transform=transform_nostalgic_amber,
+        seed_export=False,
+    ),
+    FilterPackSpec(
+        pack_id="okinawa_sea",
+        display_name="Okinawa Blue",
+        version=1,
+        description="Crisp Japanese summer coastal film with turquoise ocean and clear sunlit sky.",
+        scene_tags=["beach", "ocean", "daylight", "summer", "travel"],
+        default_params={
+            "lut_intensity": 0.86,
+            "skin_protect": 0.84,
+            "halation": 0.18,
+            "grain": 0.20,
+            "vignette": 0.18,
+        },
+        transform=transform_okinawa_sea,
+        seed_export=False,
     ),
 ]
 

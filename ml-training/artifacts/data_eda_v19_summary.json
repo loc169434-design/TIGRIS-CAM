@@ -1,0 +1,110 @@
+{
+  "version": "v19_holiday_tet_beach_22scenes_100poses_16rulers",
+  "num_scenes": 22,
+  "num_poses": 100,
+  "num_ref_rulers": 16,
+  "zero_group_leakage_verified": true,
+  "wikimedia_cc_v19_crawl": {
+    "unique_cc_photos_fetched": 197,
+    "by_scene": {
+      "festive_holiday_tet": 80,
+      "night_city": 60,
+      "waterfront_beach": 57
+    },
+    "split_unique_photos": {
+      "train": 137,
+      "val": 30,
+      "test_v19_holiday_beach": 30
+    },
+    "split_manifest_rows": {
+      "train": 565,
+      "val": 60,
+      "test_v19_holiday_beach": 60
+    }
+  },
+  "quality_audit": {
+    "train": {
+      "rows": 61356,
+      "null_or_nan": 0,
+      "invalid_bounds": 0
+    },
+    "val": {
+      "rows": 3177,
+      "null_or_nan": 0,
+      "invalid_bounds": 0
+    },
+    "test": {
+      "rows": 3033,
+      "null_or_nan": 0,
+      "invalid_bounds": 0
+    },
+    "test_v18_scenic": {
+      "rows": 72,
+      "null_or_nan": 0,
+      "invalid_bounds": 0
+    },
+    "test_v19_holiday_beach": {
+      "rows": 60,
+      "null_or_nan": 0,
+      "invalid_bounds": 0
+    }
+  },
+  "counts": {
+    "train_base_plus_cc": 19887,
+    "train_synthesized_v19": 41469,
+    "train_total": 61356,
+    "val_total": 3177,
+    "test_longitudinal_total": 3033,
+    "test_v18_scenic_total": 72,
+    "test_v19_holiday_beach_total": 60,
+    "test_real_human_gt_untouched": 1482
+  },
+  "scene_distribution_train": {
+    "cafe_table": 4872,
+    "stairs_steps": 2294,
+    "ledge_bench": 2009,
+    "railing_balcony": 1690,
+    "street_walkway": 2603,
+    "wall_facade": 1879,
+    "park_foliage": 2218,
+    "waterfront_beach": 3865,
+    "indoor_window": 2395,
+    "corridor_arch": 1426,
+    "night_city": 3609,
+    "open_plaza": 3524,
+    "tree_pole_pillar": 1884,
+    "doorway_shopfront": 2080,
+    "vehicle_motorbike_side": 5941,
+    "crosswalk_intersection": 1433,
+    "garden_flowers": 2180,
+    "rooftop_skyline": 1474,
+    "mirror_elevator_indoor": 3697,
+    "bookstore_workspace": 1554,
+    "mountain_scenic_view": 2953,
+    "festive_holiday_tet": 5776
+  },
+  "v19_new_12_poses_train_counts": {
+    "her_xmas_tree_glow_stand": 1956,
+    "her_holiday_cafe_warm_cup": 1150,
+    "duo_xmas_lights_close": 1302,
+    "crew_holiday_party_toast": 1150,
+    "her_aodai_blossom_branch": 2048,
+    "her_aodai_graceful_walk": 1256,
+    "her_aodai_wooden_chair_tea": 1150,
+    "him_tet_courtyard_stand": 1150,
+    "duo_tet_aodai_stroll": 1150,
+    "crew_tet_family_reunion": 1150,
+    "her_beach_wave_walk_back": 1150,
+    "duo_beach_sunset_stroll": 1150
+  },
+  "pose_coverage_train": {
+    "min_pose": [
+      "her_sitting_ledge",
+      880
+    ],
+    "max_pose": [
+      "him_tree_pole_lean",
+      3626
+    ]
+  }
+}

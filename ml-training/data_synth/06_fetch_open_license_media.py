@@ -317,6 +317,18 @@ PEOPLE_SCENE_QUERIES: dict[str, tuple[str, ...]] = {
         "hillside wildflower portrait woman",
         "mountain cafe balcony portrait asia",
     ),
+    "festive_holiday_tet": (
+        "ao dai tet vietnam portrait",
+        "tet flower market vietnam",
+        "christmas tree portrait woman",
+        "couple christmas lights portrait",
+        "vietnam lunar new year lanterns",
+        "peach blossom tet portrait",
+        "apricot blossom tet vietnam",
+        "family portrait tet vietnam",
+        "christmas cafe decor portrait",
+        "hoi an red lanterns portrait",
+    ),
 }
 
 YOUTUBE_CC_QUERIES: tuple[str, ...] = (

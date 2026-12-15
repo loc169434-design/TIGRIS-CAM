@@ -59,7 +59,13 @@ class FilterManifestParserTest {
                 "obsidian_noir",
                 "portra_velvet",
                 "cinestill_800t",
-                "fuji_classic_jade"
+                "fuji_classic_jade",
+                "instax_cream",
+                "noel_velvet_500t",
+                "tet_blossom_400h",
+                "seoul_latte",
+                "nostalgic_amber",
+                "okinawa_sea"
             )
         val dirs = assetsRoot.listFiles { file -> file.isDirectory }?.toList().orEmpty()
         assertEquals(expectedIds, dirs.map { it.name }.toSet())

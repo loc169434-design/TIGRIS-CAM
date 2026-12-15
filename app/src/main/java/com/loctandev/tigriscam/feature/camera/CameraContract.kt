@@ -11,6 +11,7 @@ import com.loctandev.tigriscam.ai.SubjectPlacementFeedback
 import com.loctandev.tigriscam.camera.CameraFlashMode
 import com.loctandev.tigriscam.camera.CameraLensFacing
 import com.loctandev.tigriscam.camera.CameraZoomPreset
+import com.loctandev.tigriscam.capture.PolaroidFrameStyle
 import com.loctandev.tigriscam.data.filter.FilterPack
 import com.loctandev.tigriscam.data.pose.PoseCategory
 import com.loctandev.tigriscam.data.pose.PoseTemplate
@@ -100,6 +101,12 @@ data class CameraUiState(
     val isThemeStudioOpen: Boolean = false,
     val isAiDebugOpen: Boolean = false,
     val isAiSceneAnalyzing: Boolean = false,
+    val polaroidFrameStyle: PolaroidFrameStyle = PolaroidFrameStyle.NONE,
+    val isPolaroidDateStampEnabled: Boolean = true,
+    val isQuickReviewOpen: Boolean = false,
+    val isPartnerAngleLocked: Boolean = false,
+    val partnerLockedPitchDeg: Float = 0.0f,
+    val partnerLockedRollDeg: Float = 0.0f,
     val directorOutput: DirectorFrameOutput? = null,
     val lastSavedPhotoName: String? = null,
     val lastSavedPhotoUri: String? = null,
@@ -147,6 +154,21 @@ sealed interface CameraIntent {
     data object OpenAiDebug : CameraIntent
 
     data object CloseAiDebug : CameraIntent
+
+    data object CyclePolaroidStyle : CameraIntent
+
+    data class SelectPolaroidStyle(val style: PolaroidFrameStyle) : CameraIntent
+
+    data object TogglePolaroidDateStamp : CameraIntent
+
+    data object OpenQuickReview : CameraIntent
+
+    data object CloseQuickReview : CameraIntent
+
+    data class NotifyPolaroidExportSaved(val savedUri: String, val displayName: String) :
+        CameraIntent
+
+    data object TogglePartnerAngleLock : CameraIntent
 
     data class AnalyzeCameraFrame(val bitmap224: Bitmap, val timestampMs: Long) : CameraIntent
 

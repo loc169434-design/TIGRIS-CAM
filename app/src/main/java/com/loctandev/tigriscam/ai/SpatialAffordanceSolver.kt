@@ -94,13 +94,17 @@ object SpatialAffordanceSolver {
         "duo_car_side_lean",
         "duo_cafe_table_chat",
         "her_scooter_side_stand_far",
-        "him_scooter_lean_casual"
+        "him_scooter_lean_casual",
+        "her_aodai_wooden_chair_tea",
+        "her_holiday_cafe_warm_cup",
+        "crew_holiday_party_toast",
+        "crew_cafe_patio_gather"
     )
 
     private fun isLowSidewalkStoolBox(seat: DetectedSceneObject?): Boolean = seat != null &&
         seat.category == "chair" &&
-        seat.height <= 0.33f &&
-        seat.top >= 0.36f &&
+        seat.height <= 0.23f &&
+        seat.top >= 0.46f &&
         (seat.height / seat.width.coerceAtLeast(0.03f)) <= 1.28f
 
     fun solve(
@@ -275,6 +279,102 @@ object SpatialAffordanceSolver {
         val hasFloralBush =
             floralObjects.isNotEmpty() || verticalProp.hasFloralCluster || hasPixelFloralCanopy
 
+        // Festive Noel Christmas Tree vs Vietnamese Tet Mai/Dao/Lantern vs Night Fairy-Light cues
+        var isNoelXmasScene =
+            topSceneId == "festive_holiday_tet" &&
+                neuralTopPoseIds.firstOrNull()?.contains("xmas") == true
+        var isTetBlossomScene =
+            topSceneId == "festive_holiday_tet" && !isNoelXmasScene
+        var isNightFairyLightWalkway = topSceneId == "night_city"
+        var detectedXmasTreeCx: Float? = null
+        if (argbPixels != null &&
+            frameWidth >= 32 &&
+            frameHeight >= 32 &&
+            argbPixels.size >= frameWidth * frameHeight
+        ) {
+            var pineHits = 0
+            var fairyHits = 0
+            var crimsonAll = 0
+            var crimsonTop = 0
+            var topSampled = 0
+            var maiYellowHits = 0
+            var daoPinkHits = 0
+            var lumaSum = 0f
+            var treeXSum = 0f
+            var treeXCnt = 0
+            var totalSampled = 0
+            val inv255 = 1f / 255f
+            val halfH = frameHeight / 2
+            for (y in 2 until frameHeight - 2 step 3) {
+                val row = y * frameWidth
+                val inTopHalf = y < halfH
+                for (x in 2 until frameWidth - 2 step 3) {
+                    val px = argbPixels[row + x]
+                    val r = ((px ushr 16) and 0xFF) * inv255
+                    val g = ((px ushr 8) and 0xFF) * inv255
+                    val b = (px and 0xFF) * inv255
+                    val lum = 0.299f * r + 0.587f * g + 0.114f * b
+                    lumaSum += lum
+                    val isPine = g > r + 0.015f && g > b + 0.030f && lum in 0.05f..0.36f
+                    val isCrimson = r >= 0.48f && (r - max(g, b)) >= 0.22f
+                    if (isPine) {
+                        pineHits++
+                        treeXSum += x.toFloat() / frameWidth.toFloat()
+                        treeXCnt++
+                    }
+                    if (r >= 0.80f && g >= 0.62f && (r - b) >= 0.28f) {
+                        fairyHits++
+                    }
+                    if (isCrimson) {
+                        crimsonAll++
+                        if (inTopHalf) crimsonTop++
+                        treeXSum += x.toFloat() / frameWidth.toFloat()
+                        treeXCnt++
+                    }
+                    if (r >= 0.62f && g >= 0.48f && b <= 0.26f && (g - b) >= 0.24f) {
+                        maiYellowHits++
+                    }
+                    if (r >= 0.56f && b >= 0.34f && (r - g) >= 0.15f && (b - g) >= -0.05f) {
+                        daoPinkHits++
+                    }
+                    if (inTopHalf) topSampled++
+                    totalSampled++
+                }
+            }
+            if (totalSampled > 0 && topSampled > 0) {
+                val pineRatio = pineHits.toFloat() / totalSampled
+                val fairyRatio = fairyHits.toFloat() / totalSampled
+                val crimRatio = crimsonAll.toFloat() / totalSampled
+                val crimTopRatio = crimsonTop.toFloat() / topSampled
+                val maiRatio = maiYellowHits.toFloat() / totalSampled
+                val daoRatio = daoPinkHits.toFloat() / totalSampled
+                val meanLum = lumaSum / totalSampled
+                if (pineRatio >= 0.025f &&
+                    fairyRatio >= 0.003f &&
+                    crimRatio >= 0.004f &&
+                    maiRatio < 0.006f
+                ) {
+                    isNoelXmasScene = true
+                    isTetBlossomScene = false
+                    if (treeXCnt >= 8) {
+                        detectedXmasTreeCx = (treeXSum / treeXCnt).coerceIn(0.15f, 0.88f)
+                    }
+                } else if (crimTopRatio >= 0.018f && (maiRatio >= 0.010f || daoRatio >= 0.006f)) {
+                    isTetBlossomScene = true
+                } else if (
+                    meanLum in 0.08f..0.37f &&
+                    pineRatio < 0.015f &&
+                    fairyRatio >= 0.006f &&
+                    tables.isEmpty() &&
+                    seats.isEmpty()
+                ) {
+                    isNightFairyLightWalkway = true
+                }
+            }
+        }
+        val isFestiveHolidayPrimary =
+            isNoelXmasScene || isTetBlossomScene || topSceneId == "festive_holiday_tet"
+
         val isSideWallInRecedingAlley =
             hasStrongRecedingAlley &&
                 !verticalProp.hasForegroundDoorwayPortal &&
@@ -296,12 +396,14 @@ object SpatialAffordanceSolver {
         val hasVerticalStructure =
             !isSideWallInRecedingAlley &&
                 !isFloralGardenPrimary &&
+                !isFestiveHolidayPrimary &&
                 !verticalProp.hasFullLengthMirrorFrame &&
                 (!verticalProp.hasCrosswalkStripes || verticalProp.propScore >= 0.44f) &&
                 topSceneId !in setOf(
                     "night_city",
                     "mirror_elevator_indoor",
-                    "mountain_scenic_view"
+                    "mountain_scenic_view",
+                    "festive_holiday_tet"
                 ) &&
                 (
                     verticalObjects.isNotEmpty() ||
@@ -660,6 +762,16 @@ object SpatialAffordanceSolver {
                     3 -> listOf("crew_table_toast", "crew_four_v_formation")
 
                     else -> if (
+                        isTetBlossomScene ||
+                        topSceneId == "festive_holiday_tet" ||
+                        neuralTopPoseIds.contains("her_aodai_wooden_chair_tea")
+                    ) {
+                        listOf(
+                            "her_aodai_wooden_chair_tea",
+                            "her_cafe_garden_chair_chill",
+                            "her_cafe_chair_table_sit"
+                        )
+                    } else if (
                         hasFloralBush ||
                         topSceneId in
                         setOf("garden_flowers", "park_foliage", "mountain_scenic_view")
@@ -690,7 +802,7 @@ object SpatialAffordanceSolver {
                     baseAnchor = NormalizedAnchor.fromGroundFoot(
                         cx = bistroChair.centerX.coerceIn(SAFE_MIN_CX, SAFE_MAX_CX),
                         footY = bistroChair.bottom.coerceIn(0.72f, 0.96f),
-                        bodyHeight = neuralBodyH.coerceIn(0.42f, 0.78f)
+                        bodyHeight = neuralBodyH.coerceIn(0.42f, 0.62f)
                     ),
                     affordanceKind = AffordanceKind.TABLE_INTERACT,
                     detectedObjects = detectedObjects,
@@ -699,13 +811,18 @@ object SpatialAffordanceSolver {
                     neuralContactXy = neuralContactXy,
                     seatFacesLeft = chairFacesLeft
                 )
+                val bistroPropLabel = if (ranked.firstOrNull() == "her_aodai_wooden_chair_tea") {
+                    "tet_wooden_chair_tea"
+                } else {
+                    "bistro_chair_table"
+                }
                 return SpatialAffordanceSolution(
                     affordanceKind = AffordanceKind.TABLE_INTERACT,
                     anchor = docked.anchor,
                     rankedPoseIds = ranked,
                     effectivePropCx = tableRefX,
                     obstacleCoverage = obstacleCoverage,
-                    primaryPropLabel = "bistro_chair_table"
+                    primaryPropLabel = bistroPropLabel
                 )
             }
 
@@ -816,6 +933,19 @@ object SpatialAffordanceSolver {
                         "her_cafe_hold_cup"
                     )
                 }
+            } else if (
+                (
+                    isTetBlossomScene ||
+                        topSceneId == "festive_holiday_tet" ||
+                        neuralTopPoseIds.contains("her_aodai_wooden_chair_tea")
+                    ) &&
+                subjectGroupCode == 0
+            ) {
+                listOf(
+                    "her_aodai_wooden_chair_tea",
+                    "her_cafe_garden_chair_chill",
+                    "her_sitting_ledge"
+                )
             } else {
                 posesForAffordance(
                     AffordanceKind.SIT_PROP,
@@ -834,7 +964,7 @@ object SpatialAffordanceSolver {
                     cx = topSeat.centerX.coerceIn(SAFE_MIN_CX, SAFE_MAX_CX),
                     footY = topSeat.bottom.coerceIn(0.72f, 0.96f),
                     bodyHeight = (0.55f * (topSeat.height * 1.60f) + 0.45f * neuralBodyH)
-                        .coerceIn(0.24f, 0.78f)
+                        .coerceIn(0.24f, 0.72f)
                 ),
                 affordanceKind = AffordanceKind.SIT_PROP,
                 detectedObjects = detectedObjects,
@@ -843,10 +973,10 @@ object SpatialAffordanceSolver {
                 neuralContactXy = neuralContactXy,
                 seatFacesLeft = seatFacesLeft
             )
-            val seatLabel = if (isLowSidewalkStool) {
-                "low_sidewalk_stool"
-            } else {
-                topSeat.category
+            val seatLabel = when {
+                isLowSidewalkStool -> "low_sidewalk_stool"
+                ranked.firstOrNull() == "her_aodai_wooden_chair_tea" -> "tet_wooden_chair_tea"
+                else -> topSeat.category
             }
             return SpatialAffordanceSolution(
                 affordanceKind = AffordanceKind.SIT_PROP,
@@ -1070,6 +1200,78 @@ object SpatialAffordanceSolver {
             )
         }
 
+        // 6.8. Festive Noel Christmas Tree & Vietnamese Tet Mai/Dao Courtyard (before generic floral!)
+        if (!hasForegroundCloseupPerson && isFestiveHolidayPrimary) {
+            if (isNoelXmasScene) {
+                val treeCx = detectedXmasTreeCx
+                    ?: detectedObjects
+                        .filter { it.category == "potted plant" && it.height >= 0.40f }
+                        .maxByOrNull { it.area }
+                        ?.centerX
+                val noelCx = when {
+                    treeCx != null && treeCx >= 0.50f -> (treeCx - 0.36f).coerceIn(0.30f, 0.44f)
+                    treeCx != null -> (treeCx + 0.36f).coerceIn(0.56f, 0.70f)
+                    else -> 0.40f
+                }
+                val noelPriority = when (subjectGroupCode) {
+                    1 -> listOf("him_tet_courtyard_stand", "him_hands_pocket")
+
+                    2 -> listOf("duo_xmas_lights_close", "duo_holding_hands")
+
+                    3 -> if (zoomRatio >= 1.25f) {
+                        listOf("crew_holiday_party_toast", "crew_table_toast")
+                    } else {
+                        listOf("crew_tet_family_reunion", "crew_three_standing")
+                    }
+
+                    else -> if (zoomRatio >= 1.28f) {
+                        listOf("her_holiday_cafe_warm_cup", "her_xmas_tree_glow_stand")
+                    } else {
+                        listOf("her_xmas_tree_glow_stand", "her_holiday_cafe_warm_cup")
+                    }
+                }
+                return SpatialAffordanceSolution(
+                    affordanceKind = AffordanceKind.FREE_STANDING,
+                    anchor = NormalizedAnchor.fromGroundFoot(
+                        cx = noelCx,
+                        footY = max(0.86f, neuralFootY).coerceIn(0.84f, 0.94f),
+                        bodyHeight = neuralBodyH.coerceIn(0.42f, 0.52f)
+                    ),
+                    rankedPoseIds = mergePoses(noelPriority, neuralTopPoseIds),
+                    effectivePropCx = treeCx,
+                    obstacleCoverage = obstacleCoverage,
+                    primaryPropLabel = "noel_xmas_tree"
+                )
+            } else {
+                val tetCx = if (subjectGroupCode >= 2) 0.50f else 0.46f
+                val tetPriority = when (subjectGroupCode) {
+                    1 -> listOf("him_tet_courtyard_stand", "him_doorway_frame_lean")
+
+                    2 -> listOf("duo_tet_aodai_stroll", "duo_holding_hands")
+
+                    3 -> listOf("crew_tet_family_reunion", "crew_four_v_formation")
+
+                    else -> if (zoomRatio >= 1.28f) {
+                        listOf("her_holiday_cafe_warm_cup", "her_bouquet_sun_shield_smile")
+                    } else {
+                        listOf("her_aodai_blossom_branch", "her_aodai_graceful_walk")
+                    }
+                }
+                return SpatialAffordanceSolution(
+                    affordanceKind = AffordanceKind.FREE_STANDING,
+                    anchor = NormalizedAnchor.fromGroundFoot(
+                        cx = tetCx,
+                        footY = max(0.88f, neuralFootY).coerceIn(0.85f, 0.95f),
+                        bodyHeight = neuralBodyH.coerceIn(0.44f, 0.54f)
+                    ),
+                    rankedPoseIds = mergePoses(tetPriority, neuralTopPoseIds),
+                    effectivePropCx = null,
+                    obstacleCoverage = obstacleCoverage,
+                    primaryPropLabel = "tet_blossom_courtyard"
+                )
+            }
+        }
+
         // 7. Floral garden: distinguish overhead blossoms (stand on alley ground at metric depth)
         // from low ground flower beds (crouch on ground next to bush!)
         val topFloral = floralObjects.firstOrNull()
@@ -1104,7 +1306,7 @@ object SpatialAffordanceSolver {
 
                     2 -> listOf("duo_walking_look_each", "duo_holding_hands")
 
-                    3 -> listOf("crew_cafe_patio_gather", "crew_four_v_formation")
+                    3 -> listOf("crew_four_v_formation", "crew_three_standing")
 
                     else -> if (zoomRatio >= 1.28f) {
                         listOf(
@@ -1273,16 +1475,74 @@ object SpatialAffordanceSolver {
                 )
             }
             mergePoses(windowPriority, cleanFreeFallback)
-        } else if (topSceneId in setOf("waterfront_beach", "railing_balcony") &&
-            zoomRatio < 1.28f
-        ) {
-            val seaPriority = when (subjectGroupCode) {
-                1 -> listOf("him_rooftop_railing_lean", "him_railing_look_away")
-                2 -> listOf("duo_walking_look_each", "duo_holding_hands")
-                3 -> listOf("crew_four_v_formation", "crew_three_standing")
-                else -> listOf("her_railing_sea_breeze", "her_look_back", "her_balcony_lean")
+        } else if (topSceneId == "festive_holiday_tet") {
+            val festivePriority = when (subjectGroupCode) {
+                1 -> listOf("him_tet_courtyard_stand", "him_doorway_frame_lean")
+
+                2 -> listOf("duo_tet_aodai_stroll", "duo_xmas_lights_close", "duo_holding_hands")
+
+                3 -> if (zoomRatio >= 1.25f) {
+                    listOf("crew_holiday_party_toast", "crew_table_toast")
+                } else {
+                    listOf("crew_tet_family_reunion", "crew_three_standing")
+                }
+
+                else -> if (zoomRatio >= 1.25f) {
+                    listOf("her_holiday_cafe_warm_cup", "her_bouquet_sun_shield_smile")
+                } else {
+                    listOf(
+                        "her_aodai_blossom_branch",
+                        "her_xmas_tree_glow_stand",
+                        "her_aodai_graceful_walk"
+                    )
+                }
             }
-            mergePoses(seaPriority, cleanFreeFallback)
+            mergePoses(festivePriority, cleanFreeFallback)
+        } else if (topSceneId == "waterfront_beach" && zoomRatio < 1.32f) {
+            val hasSandyShoreNeuralCue = neuralTopPoseIds.any {
+                it in setOf(
+                    "her_beach_wave_walk_back",
+                    "her_beach_hat_breeze",
+                    "duo_beach_sunset_stroll"
+                )
+            }
+            val beachPriority = when (subjectGroupCode) {
+                1 -> listOf("him_rooftop_railing_lean", "him_railing_look_away")
+
+                2 -> listOf("duo_beach_sunset_stroll", "duo_walking_look_each", "duo_holding_hands")
+
+                3 -> listOf("crew_four_v_formation", "crew_three_standing")
+
+                else -> if (hasSandyShoreNeuralCue) {
+                    listOf(
+                        "her_beach_wave_walk_back",
+                        "her_beach_hat_breeze",
+                        "her_railing_sea_breeze"
+                    )
+                } else {
+                    listOf(
+                        "her_railing_sea_breeze",
+                        "her_beach_wave_walk_back",
+                        "her_beach_hat_breeze"
+                    )
+                }
+            }
+            mergePoses(beachPriority, cleanFreeFallback)
+        } else if (isNightFairyLightWalkway || topSceneId == "night_city") {
+            val nightPriority = when (subjectGroupCode) {
+                1 -> listOf("him_hands_pocket", "him_jacket_over_shoulder")
+
+                2 -> listOf("duo_xmas_lights_close", "duo_walking_look_each", "duo_holding_hands")
+
+                3 -> listOf("crew_holiday_party_toast", "crew_four_v_formation")
+
+                else -> if (zoomRatio >= 1.28f) {
+                    listOf("her_holiday_cafe_warm_cup", "her_portrait_side_glow")
+                } else {
+                    listOf("her_xmas_tree_glow_stand", "her_street_bag_ootd", "her_look_back")
+                }
+            }
+            mergePoses(nightPriority, cleanFreeFallback)
         } else if (
             hasStrongRecedingAlley ||
             topSceneId in setOf("street_walkway", "wall_facade", "corridor_arch")
@@ -1303,7 +1563,11 @@ object SpatialAffordanceSolver {
             rankedPoseIds = freePoses,
             effectivePropCx = null,
             obstacleCoverage = obstacleCoverage,
-            primaryPropLabel = if (isCrosswalkScene) "crosswalk" else null
+            primaryPropLabel = when {
+                isCrosswalkScene -> "crosswalk"
+                isNightFairyLightWalkway || topSceneId == "night_city" -> "night_fairy_lights"
+                else -> null
+            }
         )
     }
 

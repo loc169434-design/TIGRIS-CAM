@@ -1,0 +1,23 @@
+{
+  "id": "instax_cream",
+  "display_name": "Polaroid 600",
+  "version": 1,
+  "description": "Creamy instant Polaroid film with milky highlights and soft faded shadows.",
+  "scene_tags": [
+    "polaroid",
+    "instant",
+    "cafe",
+    "portrait",
+    "holiday"
+  ],
+  "default_params": {
+    "lut_intensity": 0.86,
+    "skin_protect": 0.85,
+    "halation": 0.24,
+    "grain": 0.3,
+    "vignette": 0.28
+  },
+  "lut_file": "lut_hald8.png",
+  "preview_file": "preview.webp",
+  "sha256": "a3dcf6e2f729254c2f24518707f40ff4c865ccd5c637aebb379ef8a937c20a21"
+}

@@ -440,6 +440,33 @@ object ObjectContactDocker {
             footV = 0.963f,
             pngAspect = 0.606f,
             nativeSide = NativePropSide.RIGHT
+        ),
+        "her_aodai_wooden_chair_tea" to PoseContactSpec(
+            type = PoseInteractionType.SEAT_SIT,
+            contactU = 0.58f,
+            contactV = 0.56f,
+            headV = 0.037f,
+            footV = 0.962f,
+            pngAspect = 0.430f,
+            nativeSide = NativePropSide.RIGHT
+        ),
+        "her_holiday_cafe_warm_cup" to PoseContactSpec(
+            type = PoseInteractionType.TABLE_ELBOW_REST,
+            contactU = 0.50f,
+            contactV = 0.92f,
+            headV = 0.037f,
+            footV = 0.963f,
+            pngAspect = 0.693f,
+            nativeSide = NativePropSide.BOTTOM
+        ),
+        "crew_holiday_party_toast" to PoseContactSpec(
+            type = PoseInteractionType.TABLE_ELBOW_REST,
+            contactU = 0.50f,
+            contactV = 0.92f,
+            headV = 0.037f,
+            footV = 0.962f,
+            pngAspect = 1.078f,
+            nativeSide = NativePropSide.BOTTOM
         )
     )
 
@@ -614,8 +641,8 @@ object ObjectContactDocker {
                 (it.category in TABLETOP_PROP_CATEGORIES && it.score >= 0.24f)
         }
         val unboxedPlasticStool = if (!mapped.any {
-                it.category in SEAT_CATEGORIES &&
-                    it.score >= 0.45f
+                (it.category in SEAT_CATEGORIES && it.score >= 0.25f) ||
+                    (it.category in TABLE_CATEGORIES && it.score >= 0.28f)
             }
         ) {
             detectUnboxedPlasticSidewalkStool(argbPixels, width, height)
@@ -624,6 +651,18 @@ object ObjectContactDocker {
         }
         if (unboxedPlasticStool != null) {
             return mapped + unboxedPlasticStool
+        }
+        val hasTableOrTeaVase = mapped.any {
+            it.category in setOf("dining table", "vase", "cup", "bowl", "teapot") &&
+                it.score >= 0.22f
+        }
+        if (hasTableOrTeaVase &&
+            !mapped.any { it.category in SEAT_CATEGORIES && it.score >= 0.32f }
+        ) {
+            val unboxedTeaChair = detectUnboxedWoodenTeaChair(argbPixels, width, height)
+            if (unboxedTeaChair != null) {
+                return mapped + unboxedTeaChair
+            }
         }
         if (hasBlockingForegroundProp) return mapped
 
@@ -686,14 +725,18 @@ object ObjectContactDocker {
             maxY: Int
         ): DetectedSceneObject? {
             if (hits.toFloat() / sampled < 0.024f || maxX <= minX || maxY <= minY) return null
+            val boxCols = ((maxX - minX) / 2 + 1).coerceAtLeast(1)
+            val boxRows = ((maxY - minY) / 2 + 1).coerceAtLeast(1)
+            val fillDensity = hits.toFloat() / (boxCols * boxRows).toFloat()
+            if (fillDensity < 0.34f) return null
             val leftN = (minX.toFloat() / width.toFloat()).coerceIn(0.08f, 0.84f)
             val rightN = (maxX.toFloat() / width.toFloat()).coerceIn(leftN + 0.10f, 0.94f)
-            val topN = (minY.toFloat() / height.toFloat()).coerceIn(0.40f, 0.80f)
+            val topN = (minY.toFloat() / height.toFloat()).coerceIn(0.48f, 0.80f)
             val botN = (maxY.toFloat() / height.toFloat()).coerceIn(topN + 0.10f, 0.92f)
             val wN = rightN - leftN
             val hN = botN - topN
             val ar = wN / hN.coerceAtLeast(0.03f)
-            return if (hN in 0.10f..0.33f && ar in 0.65f..1.48f) {
+            return if (topN >= 0.50f && botN >= 0.64f && hN in 0.10f..0.24f && ar in 0.65f..1.48f) {
                 DetectedSceneObject(
                     category = "chair",
                     score = 0.66f,
@@ -709,6 +752,65 @@ object ObjectContactDocker {
 
         return buildStool(redHits, redMinX, redMaxX, redMinY, redMaxY)
             ?: buildStool(blueHits, blueMinX, blueMaxX, blueMinY, blueMaxY)
+    }
+
+    private fun detectUnboxedWoodenTeaChair(
+        argbPixels: IntArray,
+        width: Int,
+        height: Int
+    ): DetectedSceneObject? {
+        val inv255 = 1f / 255f
+        val y0 = (height * 0.46f).toInt().coerceIn(2, height - 6)
+        val y1 = (height * 0.84f).toInt().coerceIn(y0 + 6, height - 2)
+        val seatBandY0 = (height * 0.54f).toInt().coerceIn(y0, y1 - 2)
+        val seatBandY1 = (height * 0.76f).toInt().coerceIn(seatBandY0 + 2, y1)
+        val x0 = (width * 0.32f).toInt().coerceIn(2, width - 6)
+        val x1 = (width * 0.72f).toInt().coerceIn(x0 + 6, width - 2)
+
+        val xs = ArrayList<Int>(256)
+        val ys = ArrayList<Int>(256)
+        var seatBandHits = 0
+        var seatBandSampled = 0
+        for (y in y0..y1 step 2) {
+            val inSeatBand = y in seatBandY0..seatBandY1
+            for (x in x0..x1 step 2) {
+                val px = argbPixels[y * width + x]
+                val r = ((px ushr 16) and 0xFF) * inv255
+                val g = ((px ushr 8) and 0xFF) * inv255
+                val b = (px and 0xFF) * inv255
+                val lum = luma(r, g, b)
+                if (inSeatBand) seatBandSampled++
+                if (lum in 0.03f..0.22f && r >= b + 0.015f && r >= g) {
+                    xs += x
+                    ys += y
+                    if (inSeatBand) seatBandHits++
+                }
+            }
+        }
+        if (seatBandSampled == 0 ||
+            (seatBandHits.toFloat() / seatBandSampled.toFloat()) < 0.13f ||
+            xs.size < 40
+        ) {
+            return null
+        }
+        xs.sort()
+        ys.sort()
+        val leftN = (xs[(xs.size * 0.06f).toInt()].toFloat() / width.toFloat())
+            .coerceIn(0.24f, 0.62f)
+        val rightN = (xs[(xs.size * 0.94f).toInt()].toFloat() / width.toFloat())
+            .coerceIn(leftN + 0.16f, 0.78f)
+        val topN = (ys[(ys.size * 0.06f).toInt()].toFloat() / height.toFloat())
+            .coerceIn(0.42f, 0.64f)
+        val botN = ((ys[(ys.size * 0.95f).toInt()].toFloat() / height.toFloat()) + 0.07f)
+            .coerceIn(topN + 0.24f, 0.86f)
+        return DetectedSceneObject(
+            category = "chair",
+            score = 0.68f,
+            left = leftN,
+            top = topN,
+            right = rightN,
+            bottom = botN
+        )
     }
 
     private fun detectUnboxedSidewalkScooter(
@@ -1693,8 +1795,8 @@ object ObjectContactDocker {
 
         val isLowSidewalkStool =
             seat.category == "chair" &&
-                seat.height <= 0.33f &&
-                seat.top >= 0.36f &&
+                seat.height <= 0.23f &&
+                seat.top >= 0.46f &&
                 (seat.height / seat.width.coerceAtLeast(0.03f)) <= 1.28f
         val facesLeft = seatFacesLeft ?: (seat.centerX >= 0.52f)
         val seatSurfaceY = if (isLowSidewalkStool) {

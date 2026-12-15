@@ -1,0 +1,23 @@
+{
+  "id": "seoul_latte",
+  "display_name": "Seoul Latte",
+  "version": 1,
+  "description": "Korean cream-beige cafe palette with soft oat-milk highlights.",
+  "scene_tags": [
+    "cafe",
+    "indoor",
+    "portrait",
+    "soft_light",
+    "pastel"
+  ],
+  "default_params": {
+    "lut_intensity": 0.82,
+    "skin_protect": 0.88,
+    "halation": 0.14,
+    "grain": 0.18,
+    "vignette": 0.16
+  },
+  "lut_file": "lut_hald8.png",
+  "preview_file": "preview.webp",
+  "sha256": "ec942f931ae49da2eedcb80dbfda7456f33382652a2e95bf1ec47db13fe99336"
+}

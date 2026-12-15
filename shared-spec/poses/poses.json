@@ -614,5 +614,89 @@
     "shot_scale": "FULL_BODY",
     "display_name_vi": "Đôi ngắm view núi",
     "asset": "duo_mountain_cafe_balcony_chill.png"
+  },
+  {
+    "id": "her_xmas_tree_glow_stand",
+    "category": "HER",
+    "shot_scale": "FULL_BODY",
+    "display_name_vi": "Bên cây thông Noel",
+    "asset": "her_xmas_tree_glow_stand.png"
+  },
+  {
+    "id": "her_holiday_cafe_warm_cup",
+    "category": "HER",
+    "shot_scale": "HALF_BODY",
+    "display_name_vi": "Nâng cốc lễ hội",
+    "asset": "her_holiday_cafe_warm_cup.png"
+  },
+  {
+    "id": "duo_xmas_lights_close",
+    "category": "DUO",
+    "shot_scale": "FULL_BODY",
+    "display_name_vi": "Đôi đêm Giáng Sinh",
+    "asset": "duo_xmas_lights_close.png"
+  },
+  {
+    "id": "crew_holiday_party_toast",
+    "category": "CREW",
+    "shot_scale": "HALF_BODY",
+    "display_name_vi": "Nhóm tiệc lễ hội",
+    "asset": "crew_holiday_party_toast.png"
+  },
+  {
+    "id": "her_aodai_blossom_branch",
+    "category": "HER",
+    "shot_scale": "FULL_BODY",
+    "display_name_vi": "Áo dài chạm hoa",
+    "asset": "her_aodai_blossom_branch.png"
+  },
+  {
+    "id": "her_aodai_graceful_walk",
+    "category": "HER",
+    "shot_scale": "FULL_BODY",
+    "display_name_vi": "Áo dài dạo xuân",
+    "asset": "her_aodai_graceful_walk.png"
+  },
+  {
+    "id": "her_aodai_wooden_chair_tea",
+    "category": "HER",
+    "shot_scale": "FULL_BODY",
+    "display_name_vi": "Áo dài thưởng trà",
+    "asset": "her_aodai_wooden_chair_tea.png"
+  },
+  {
+    "id": "him_tet_courtyard_stand",
+    "category": "HIM",
+    "shot_scale": "FULL_BODY",
+    "display_name_vi": "Nam áo dài Tết",
+    "asset": "him_tet_courtyard_stand.png"
+  },
+  {
+    "id": "duo_tet_aodai_stroll",
+    "category": "DUO",
+    "shot_scale": "FULL_BODY",
+    "display_name_vi": "Đôi áo dài xuân",
+    "asset": "duo_tet_aodai_stroll.png"
+  },
+  {
+    "id": "crew_tet_family_reunion",
+    "category": "CREW",
+    "shot_scale": "FULL_BODY",
+    "display_name_vi": "Sum vầy Tết",
+    "asset": "crew_tet_family_reunion.png"
+  },
+  {
+    "id": "her_beach_wave_walk_back",
+    "category": "HER",
+    "shot_scale": "FULL_BODY",
+    "display_name_vi": "Dạo sóng biển",
+    "asset": "her_beach_wave_walk_back.png"
+  },
+  {
+    "id": "duo_beach_sunset_stroll",
+    "category": "DUO",
+    "shot_scale": "FULL_BODY",
+    "display_name_vi": "Đôi dạo bờ biển",
+    "asset": "duo_beach_sunset_stroll.png"
   }
 ]

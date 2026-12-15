@@ -262,6 +262,7 @@ object SceneCameraDirectorSolver {
         val isCrew = category == PoseCategory.CREW
         val hasDrinkware = output.primaryPropLabel in setOf("cup", "wine glass", "bowl", "bottle")
         val isBistroChairTable = output.primaryPropLabel == "bistro_chair_table"
+        val isTetWoodenChairTea = output.primaryPropLabel == "tet_wooden_chair_tea"
         val isLowSidewalkStool = output.primaryPropLabel == "low_sidewalk_stool"
         val isPorchSteps = output.primaryPropLabel == "porch_steps"
         val isDoorway = output.hasForegroundDoorwayPortal ||
@@ -319,6 +320,8 @@ object SceneCameraDirectorSolver {
                         else -> "him_cafe_lean_forward"
                     }
 
+                    isTetWoodenChairTea -> "her_aodai_wooden_chair_tea"
+
                     isBistroChairTable && isFloralGardenPatio -> "her_cafe_garden_chair_chill"
 
                     isBistroChairTable && isWindowCafe && currentZoomRatio >= 1.24f ->
@@ -360,6 +363,8 @@ object SceneCameraDirectorSolver {
 
                 isLowSidewalkStool -> "her_sidewalk_stool_coffee"
 
+                isTetWoodenChairTea -> "her_aodai_wooden_chair_tea"
+
                 isPorchSteps || output.topSceneId == "stairs_steps" -> "her_stairs_sit_knees"
 
                 output.topSceneId in setOf(
@@ -389,15 +394,25 @@ object SceneCameraDirectorSolver {
             }
 
             AffordanceKind.FLORAL_GARDEN -> when {
-                isCrew -> "crew_four_v_formation"
+                isCrew -> if (output.topSceneId == "festive_holiday_tet") {
+                    "crew_tet_family_reunion"
+                } else {
+                    "crew_four_v_formation"
+                }
 
-                isDuo -> if (isLowSidewalkStool) {
+                isDuo -> if (output.topSceneId == "festive_holiday_tet") {
+                    "duo_tet_aodai_stroll"
+                } else if (isLowSidewalkStool) {
                     "duo_sidewalk_stool_chat"
                 } else {
                     "duo_bench_sit_chat"
                 }
 
-                isMale -> "him_street_crouch_cool"
+                isMale -> if (output.topSceneId == "festive_holiday_tet") {
+                    "him_tet_courtyard_stand"
+                } else {
+                    "him_street_crouch_cool"
+                }
 
                 currentZoomRatio >= 1.50f ||
                     output.shotScale == DirectorShotScale.PORTRAIT_CLOSEUP ->
@@ -405,7 +420,20 @@ object SceneCameraDirectorSolver {
 
                 currentZoomRatio >= 1.22f ||
                     output.shotScale == DirectorShotScale.HALF_BODY ->
-                    "her_bouquet_sun_shield_smile"
+                    if (output.topSceneId == "festive_holiday_tet") {
+                        "her_holiday_cafe_warm_cup"
+                    } else {
+                        "her_bouquet_sun_shield_smile"
+                    }
+
+                output.topSceneId == "festive_holiday_tet" ->
+                    if (output.topPoseIds.firstOrNull() == "her_xmas_tree_glow_stand" ||
+                        output.lightingReport.meanLuma < 0.34f
+                    ) {
+                        "her_xmas_tree_glow_stand"
+                    } else {
+                        "her_aodai_blossom_branch"
+                    }
 
                 output.topPoseIds.firstOrNull() == "her_flower_crouch_touch" ->
                     "her_flower_crouch_touch"
@@ -500,6 +528,38 @@ object SceneCameraDirectorSolver {
                     }
                 }
 
+                output.primaryPropLabel == "noel_xmas_tree" -> when {
+                    isCrew -> if (currentZoomRatio >= 1.25f) {
+                        "crew_holiday_party_toast"
+                    } else {
+                        "crew_tet_family_reunion"
+                    }
+
+                    isDuo -> "duo_xmas_lights_close"
+
+                    isMale -> "him_tet_courtyard_stand"
+
+                    currentZoomRatio >= 1.28f -> "her_holiday_cafe_warm_cup"
+
+                    else -> "her_xmas_tree_glow_stand"
+                }
+
+                output.primaryPropLabel == "tet_blossom_courtyard" -> when {
+                    isCrew -> "crew_tet_family_reunion"
+                    isDuo -> "duo_tet_aodai_stroll"
+                    isMale -> "him_tet_courtyard_stand"
+                    currentZoomRatio >= 1.28f -> "her_holiday_cafe_warm_cup"
+                    else -> "her_aodai_blossom_branch"
+                }
+
+                output.primaryPropLabel == "night_fairy_lights" -> when {
+                    isCrew -> "crew_holiday_party_toast"
+                    isDuo -> "duo_xmas_lights_close"
+                    isMale -> "him_hands_pocket"
+                    currentZoomRatio >= 1.28f -> "her_holiday_cafe_warm_cup"
+                    else -> "her_look_back"
+                }
+
                 output.primaryPropLabel == "crosswalk" ||
                     output.topSceneId == "crosswalk_intersection" -> when {
                     isCrew -> "crew_three_standing"
@@ -553,6 +613,8 @@ object SceneCameraDirectorSolver {
         val perspective = output.perspectiveGeometry
         val isNaturalOrCafeScene = output.topSceneId in setOf(
             "mountain_scenic_view",
+            "festive_holiday_tet",
+            "waterfront_beach",
             "garden_flowers",
             "park_foliage",
             "railing_balcony",
@@ -673,6 +735,7 @@ object SceneCameraDirectorSolver {
         poseId.contains("stool") ||
         poseId.contains("chair_table_sit") ||
         poseId.contains("garden_chair_chill") ||
+        poseId.contains("wooden_chair_tea") ||
         poseId.contains("stairs_sit") ||
         poseId.contains("stairs_elbow") ||
         poseId.contains("crouch")
@@ -767,6 +830,20 @@ object SceneCameraDirectorSolver {
             else -> "her_mountain_railing_back_look"
         }
 
+        "festive_holiday_tet" -> when {
+            isCrew -> "crew_tet_family_reunion"
+            isDuo -> "duo_tet_aodai_stroll"
+            isMale -> "him_tet_courtyard_stand"
+            else -> "her_aodai_blossom_branch"
+        }
+
+        "waterfront_beach" -> when {
+            isCrew -> "crew_four_v_formation"
+            isDuo -> "duo_beach_sunset_stroll"
+            isMale -> "him_rooftop_railing_lean"
+            else -> "her_beach_wave_walk_back"
+        }
+
         "rooftop_skyline" -> when {
             isCrew -> "crew_four_v_formation"
             isDuo -> "duo_back_to_back_cool"
@@ -823,7 +900,7 @@ object SceneCameraDirectorSolver {
             else -> "her_bench_side_stretch"
         }
 
-        "railing_balcony", "waterfront_beach" -> when {
+        "railing_balcony" -> when {
             isCrew -> "crew_four_v_formation"
             isDuo -> "duo_walking_look_each"
             isMale -> "him_rooftop_railing_lean"
@@ -845,8 +922,8 @@ object SceneCameraDirectorSolver {
         }
 
         "night_city" -> when {
-            isCrew -> "crew_four_v_formation"
-            isDuo -> "duo_back_to_back_cool"
+            isCrew -> "crew_holiday_party_toast"
+            isDuo -> "duo_xmas_lights_close"
             isMale -> "him_street_crouch_cool"
             else -> "her_street_bag_ootd"
         }
@@ -904,7 +981,9 @@ object SceneCameraDirectorSolver {
             "her_tree_trunk_peek",
             "her_cafe_terrace_mountain_gaze",
             "her_cafe_window_cup_daydream",
-            "her_bouquet_sun_shield_smile" -> return 1.30f.coerceIn(effectiveMin, effectiveMax)
+            "her_bouquet_sun_shield_smile",
+            "her_holiday_cafe_warm_cup",
+            "crew_holiday_party_toast" -> return 1.30f.coerceIn(effectiveMin, effectiveMax)
 
             "duo_cafe_table_chat" -> return 1.25f.coerceIn(effectiveMin, effectiveMax)
 
@@ -925,7 +1004,17 @@ object SceneCameraDirectorSolver {
             "her_stairs_walk_up_back",
             "crew_stairs_sit_tier",
             "her_stairs_sit_knees",
-            "him_stairs_elbow_knee" -> return 1.0f.coerceIn(effectiveMin, effectiveMax)
+            "him_stairs_elbow_knee",
+            "her_xmas_tree_glow_stand",
+            "duo_xmas_lights_close",
+            "her_aodai_blossom_branch",
+            "her_aodai_graceful_walk",
+            "her_aodai_wooden_chair_tea",
+            "him_tet_courtyard_stand",
+            "duo_tet_aodai_stroll",
+            "crew_tet_family_reunion",
+            "her_beach_wave_walk_back",
+            "duo_beach_sunset_stroll" -> return 1.0f.coerceIn(effectiveMin, effectiveMax)
 
             "her_mirror_phone_ootd",
             "him_mirror_casual_fit",
@@ -1224,6 +1313,27 @@ object SceneCameraDirectorSolver {
                 "her_floral_branch_gentle_touch",
                 "her_bouquet_sun_shield_smile"
             ) -> "Góc hoa lá"
+
+            poseId in setOf(
+                "her_xmas_tree_glow_stand",
+                "her_holiday_cafe_warm_cup",
+                "duo_xmas_lights_close",
+                "crew_holiday_party_toast"
+            ) -> "Góc lễ hội Noel"
+
+            poseId in setOf(
+                "her_aodai_blossom_branch",
+                "her_aodai_graceful_walk",
+                "her_aodai_wooden_chair_tea",
+                "him_tet_courtyard_stand",
+                "duo_tet_aodai_stroll",
+                "crew_tet_family_reunion"
+            ) || output.topSceneId == "festive_holiday_tet" -> "Góc Tết du xuân"
+
+            poseId in setOf(
+                "her_beach_wave_walk_back",
+                "duo_beach_sunset_stroll"
+            ) || output.topSceneId == "waterfront_beach" -> "Góc biển thoáng"
 
             output.primaryPropLabel == "low_sidewalk_stool" ||
                 poseId in setOf("him_sidewalk_stool_coffee", "her_sidewalk_stool_coffee") ->

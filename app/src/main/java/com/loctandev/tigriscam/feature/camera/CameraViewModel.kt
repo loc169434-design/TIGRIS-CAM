@@ -31,6 +31,7 @@ import com.loctandev.tigriscam.camera.CameraFlashMode
 import com.loctandev.tigriscam.camera.CameraLensFacing
 import com.loctandev.tigriscam.camera.CameraZoomPreset
 import com.loctandev.tigriscam.camera.TigrisCameraController
+import com.loctandev.tigriscam.capture.PolaroidFrameStyle
 import com.loctandev.tigriscam.data.filter.FilterPack
 import com.loctandev.tigriscam.data.filter.FilterParams
 import com.loctandev.tigriscam.data.filter.FilterRepository
@@ -110,6 +111,12 @@ class CameraViewModel(
         savedStateHandle.get<Boolean>(KEY_IS_THEME_STUDIO_OPEN) ?: false
     private val initialAiAutoDirectorEnabled: Boolean =
         savedStateHandle.get<Boolean>(KEY_AI_AUTO_DIRECTOR) ?: defaultAiAutoDirectorEnabled
+    private val initialPolaroidStyle: PolaroidFrameStyle = parseEnumOrDefault(
+        savedStateHandle.get<String>(KEY_POLAROID_STYLE),
+        PolaroidFrameStyle.NONE
+    )
+    private val initialPolaroidDateStamp: Boolean =
+        savedStateHandle.get<Boolean>(KEY_POLAROID_DATE_STAMP) ?: true
 
     private val _uiState = MutableStateFlow(
         CameraUiState(
@@ -125,7 +132,9 @@ class CameraViewModel(
             autoShutterMode = initialAutoShutterMode,
             autoShutterStatus = AutoShutterStatus(mode = initialAutoShutterMode),
             isThemeStudioOpen = initialThemeStudioOpen,
-            isAiAutoDirectorEnabled = initialAiAutoDirectorEnabled
+            isAiAutoDirectorEnabled = initialAiAutoDirectorEnabled,
+            polaroidFrameStyle = initialPolaroidStyle,
+            isPolaroidDateStampEnabled = initialPolaroidDateStamp
         )
     )
     val uiState: StateFlow<CameraUiState> = _uiState.asStateFlow()
@@ -212,6 +221,32 @@ class CameraViewModel(
             CameraIntent.OpenAiDebug -> setAiDebugOpen(isOpen = true)
 
             CameraIntent.CloseAiDebug -> setAiDebugOpen(isOpen = false)
+
+            CameraIntent.CyclePolaroidStyle -> cyclePolaroidStyle()
+
+            is CameraIntent.SelectPolaroidStyle -> setPolaroidStyle(intent.style)
+
+            CameraIntent.TogglePolaroidDateStamp -> togglePolaroidDateStamp()
+
+            CameraIntent.OpenQuickReview -> setQuickReviewOpen(isOpen = true)
+
+            CameraIntent.CloseQuickReview -> setQuickReviewOpen(isOpen = false)
+
+            is CameraIntent.NotifyPolaroidExportSaved -> {
+                _uiState.update { state ->
+                    state.copy(
+                        lastSavedPhotoUri = intent.savedUri,
+                        lastSavedPhotoName = intent.displayName
+                    )
+                }
+                showToast(
+                    message = TOAST_POLAROID_SAVED,
+                    iconRes = R.drawable.ic_check,
+                    isProblem = false
+                )
+            }
+
+            CameraIntent.TogglePartnerAngleLock -> togglePartnerAngleLock()
 
             is CameraIntent.AnalyzeCameraFrame -> analyzeCameraFrame(
                 bitmap224 = intent.bitmap224,
@@ -576,9 +611,13 @@ class CameraViewModel(
     }
 
     private fun capturePhoto() {
-        if (_uiState.value.isCapturing) return
+        val snapshot = _uiState.value
+        if (snapshot.isCapturing) return
         viewModelScope.launch {
-            val result = cameraController.capturePhoto()
+            val result = cameraController.capturePhoto(
+                polaroidStyle = snapshot.polaroidFrameStyle,
+                includeDateStamp = snapshot.isPolaroidDateStampEnabled
+            )
             result.onSuccess { saved ->
                 _uiState.update { state ->
                     state.copy(
@@ -586,8 +625,13 @@ class CameraViewModel(
                         lastSavedPhotoUri = saved.uri.toString()
                     )
                 }
+                val toastMessage = if (snapshot.polaroidFrameStyle != PolaroidFrameStyle.NONE) {
+                    TOAST_POLAROID_SAVED
+                } else {
+                    TOAST_PHOTO_SAVED
+                }
                 showToast(
-                    message = TOAST_PHOTO_SAVED,
+                    message = toastMessage,
                     iconRes = R.drawable.ic_check,
                     isProblem = false
                 )
@@ -989,7 +1033,7 @@ class CameraViewModel(
         plan: SceneAutoDirectorPlan,
         snapshot: CameraUiState
     ) {
-        if (!snapshot.isAiAutoDirectorEnabled) return
+        if (!snapshot.isAiAutoDirectorEnabled || snapshot.isPartnerAngleLocked) return
 
         // 1. Auto-fill pose silhouette (instant on empty, scene-cut, or new prop!)
         if (!isPoseManuallyLocked) {
@@ -1108,6 +1152,42 @@ class CameraViewModel(
 
     private fun setAiDebugOpen(isOpen: Boolean) {
         _uiState.update { it.copy(isAiDebugOpen = isOpen) }
+    }
+
+    private fun cyclePolaroidStyle() {
+        val next = _uiState.value.polaroidFrameStyle.nextStyle()
+        setPolaroidStyle(next)
+    }
+
+    private fun setPolaroidStyle(style: PolaroidFrameStyle) {
+        savedStateHandle[KEY_POLAROID_STYLE] = style.name
+        _uiState.update { it.copy(polaroidFrameStyle = style) }
+    }
+
+    private fun togglePolaroidDateStamp() {
+        val next = !_uiState.value.isPolaroidDateStampEnabled
+        savedStateHandle[KEY_POLAROID_DATE_STAMP] = next
+        _uiState.update { it.copy(isPolaroidDateStampEnabled = next) }
+    }
+
+    private fun setQuickReviewOpen(isOpen: Boolean) {
+        _uiState.update { it.copy(isQuickReviewOpen = isOpen) }
+    }
+
+    private fun togglePartnerAngleLock() {
+        val current = _uiState.value
+        val nextLocked = !current.isPartnerAngleLocked
+        _uiState.update {
+            it.copy(
+                isPartnerAngleLocked = nextLocked,
+                partnerLockedPitchDeg = if (nextLocked) current.pitchDegrees else 0f,
+                partnerLockedRollDeg = if (nextLocked) current.rollDegrees else 0f
+            )
+        }
+        showToast(
+            message = if (nextLocked) TOAST_PARTNER_LOCK_ON else TOAST_PARTNER_LOCK_OFF,
+            isProblem = false
+        )
     }
 
     private fun analyzeCameraFrame(bitmap224: Bitmap, timestampMs: Long) {
@@ -1337,8 +1417,13 @@ class CameraViewModel(
         const val KEY_AUTO_SHUTTER_MODE = "camera_auto_shutter_mode"
         const val KEY_IS_THEME_STUDIO_OPEN = "camera_is_theme_studio_open"
         const val KEY_AI_AUTO_DIRECTOR = "camera_ai_auto_director"
+        const val KEY_POLAROID_STYLE = "camera_polaroid_style"
+        const val KEY_POLAROID_DATE_STAMP = "camera_polaroid_date_stamp"
 
         const val TOAST_PHOTO_SAVED = "Đã lưu ảnh"
+        const val TOAST_POLAROID_SAVED = "Đã lưu ảnh gốc & khung Polaroid"
+        const val TOAST_PARTNER_LOCK_ON = "Đã khóa góc & dáng để giao máy chụp hộ"
+        const val TOAST_PARTNER_LOCK_OFF = "Đã mở khóa góc giao máy"
         const val TOAST_AI_AUTO_ON = "Đã bật AI tự điền dáng & góc máy theo cảnh"
         const val TOAST_AI_AUTO_OFF = "Đã tắt AI tự căn (chỉnh tay)"
         const val ERROR_OPEN_CAMERA = "Không mở được camera – thử lại"

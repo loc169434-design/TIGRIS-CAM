@@ -195,10 +195,22 @@ class PoseManifestParserTest {
                 Triple("her_floral_branch_gentle_touch", PoseCategory.HER, "FULL_BODY"),
                 Triple("her_bouquet_sun_shield_smile", PoseCategory.HER, "HALF_BODY"),
                 Triple("her_hillside_meadow_dress_breeze", PoseCategory.HER, "FULL_BODY"),
-                Triple("duo_mountain_cafe_balcony_chill", PoseCategory.DUO, "FULL_BODY")
+                Triple("duo_mountain_cafe_balcony_chill", PoseCategory.DUO, "FULL_BODY"),
+                Triple("her_xmas_tree_glow_stand", PoseCategory.HER, "FULL_BODY"),
+                Triple("her_holiday_cafe_warm_cup", PoseCategory.HER, "HALF_BODY"),
+                Triple("duo_xmas_lights_close", PoseCategory.DUO, "FULL_BODY"),
+                Triple("crew_holiday_party_toast", PoseCategory.CREW, "HALF_BODY"),
+                Triple("her_aodai_blossom_branch", PoseCategory.HER, "FULL_BODY"),
+                Triple("her_aodai_graceful_walk", PoseCategory.HER, "FULL_BODY"),
+                Triple("her_aodai_wooden_chair_tea", PoseCategory.HER, "FULL_BODY"),
+                Triple("him_tet_courtyard_stand", PoseCategory.HIM, "FULL_BODY"),
+                Triple("duo_tet_aodai_stroll", PoseCategory.DUO, "FULL_BODY"),
+                Triple("crew_tet_family_reunion", PoseCategory.CREW, "FULL_BODY"),
+                Triple("her_beach_wave_walk_back", PoseCategory.HER, "FULL_BODY"),
+                Triple("duo_beach_sunset_stroll", PoseCategory.DUO, "FULL_BODY")
             )
 
-        assertEquals(88, templates.size)
+        assertEquals(100, templates.size)
         assertEquals(
             expectedPoses,
             templates.map { Triple(it.id, it.category, it.shotScale) }

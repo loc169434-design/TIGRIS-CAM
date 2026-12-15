@@ -743,4 +743,92 @@ class ObjectContactDockerAndScaleTest {
             closeCol.propWidthFraction >= 0.18f
         )
     }
+
+    @Test
+    fun solve_v19NoelTreeTetChairAndSandyBeach_resolveAccurately() {
+        // 1. Tall festive Christmas / Tet display tree (`potted plant` height = 0.68f) ->
+        // calibrated as ~2.25m display tree so 1.62m woman scales around ~0.49f (not >0.85f giant!)
+        val xmasTree = DetectedSceneObject("potted plant", 0.78f, 0.14f, 0.18f, 0.52f, 0.86f)
+        val rulers = MetricReferenceScaleSolver.extractObjectBoxRulers(
+            detectedObjects = listOf(xmasTree),
+            humanHeightM = 1.62f,
+            targetFootY = 0.86f
+        )
+        assertEquals(1, rulers.size)
+        assertEquals(2.25f, rulers.first().realMeters, 0.01f)
+        assertTrue(
+            "1.62m woman next to 2.25m Christmas tree (0.68f tall) must scale in 0.42..0.56",
+            rulers.first().impliedHumanHeightAtRef in 0.42f..0.56f
+        )
+
+        // 2. Festive Holiday Tet scene -> HER gets `her_aodai_blossom_branch`, CREW gets `crew_tet_family_reunion`
+        val tetHerSol = SpatialAffordanceSolver.solve(
+            detectedObjects = emptyList(),
+            verticalProp = VerticalPropDetection(),
+            neuralAnchor = NormalizedAnchor(cx = 0.50f, cy = 0.58f, h = 0.62f),
+            anchorHeatmap49 = null,
+            neuralTopPoseIds = listOf("her_aodai_blossom_branch", "her_xmas_tree_glow_stand"),
+            topSceneId = "festive_holiday_tet",
+            topSceneScore = 0.80f,
+            subjectGroupCode = 0,
+            zoomRatio = 1.0f
+        )
+        assertEquals("her_aodai_blossom_branch", tetHerSol.rankedPoseIds.first())
+
+        val tetCrewSol = SpatialAffordanceSolver.solve(
+            detectedObjects = emptyList(),
+            verticalProp = VerticalPropDetection(),
+            neuralAnchor = NormalizedAnchor(cx = 0.50f, cy = 0.60f, h = 0.60f),
+            anchorHeatmap49 = null,
+            neuralTopPoseIds = listOf("crew_tet_family_reunion"),
+            topSceneId = "festive_holiday_tet",
+            topSceneScore = 0.82f,
+            subjectGroupCode = 3,
+            zoomRatio = 1.0f
+        )
+        assertEquals("crew_tet_family_reunion", tetCrewSol.rankedPoseIds.first())
+
+        // 3. Sandy beach shoreline with v19 neural beach cue -> `her_beach_wave_walk_back` & `duo_beach_sunset_stroll`
+        val sandyBeachHer = SpatialAffordanceSolver.solve(
+            detectedObjects = emptyList(),
+            verticalProp = VerticalPropDetection(),
+            neuralAnchor = NormalizedAnchor(cx = 0.48f, cy = 0.58f, h = 0.58f),
+            anchorHeatmap49 = null,
+            neuralTopPoseIds = listOf("her_beach_wave_walk_back", "her_look_back"),
+            topSceneId = "waterfront_beach",
+            topSceneScore = 0.78f,
+            subjectGroupCode = 0,
+            zoomRatio = 1.0f
+        )
+        assertEquals("her_beach_wave_walk_back", sandyBeachHer.rankedPoseIds.first())
+
+        val sandyBeachDuo = SpatialAffordanceSolver.solve(
+            detectedObjects = emptyList(),
+            verticalProp = VerticalPropDetection(),
+            neuralAnchor = NormalizedAnchor(cx = 0.50f, cy = 0.58f, h = 0.60f),
+            anchorHeatmap49 = null,
+            neuralTopPoseIds = listOf("duo_walking_look_each"),
+            topSceneId = "waterfront_beach",
+            topSceneScore = 0.78f,
+            subjectGroupCode = 2,
+            zoomRatio = 1.0f
+        )
+        assertEquals("duo_beach_sunset_stroll", sandyBeachDuo.rankedPoseIds.first())
+
+        // 4. Antique wooden chair + `her_aodai_wooden_chair_tea` -> docks seated onto chair cushion
+        val woodenChair = DetectedSceneObject("chair", 0.76f, 0.36f, 0.48f, 0.64f, 0.86f)
+        val teaChairDock = ObjectContactDocker.dockPoseToScene(
+            poseId = "her_aodai_wooden_chair_tea",
+            baseAnchor = NormalizedAnchor(cx = 0.50f, cy = 0.60f, h = 0.58f),
+            affordanceKind = AffordanceKind.SIT_PROP,
+            detectedObjects = listOf(woodenChair),
+            verticalPropCx = null,
+            neuralBodyH = 0.56f
+        )
+        assertEquals(woodenChair.centerX, teaChairDock.anchor.cx, 0.08f)
+        assertTrue(
+            "Seated Ao Dai tea pose height should fit wooden chair (~0.42..0.72)",
+            teaChairDock.anchor.h in 0.42f..0.72f
+        )
+    }
 }

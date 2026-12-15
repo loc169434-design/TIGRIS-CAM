@@ -29,6 +29,7 @@ SCENE_CLASSES: tuple[str, ...] = (
     "mirror_elevator_indoor",
     "bookstore_workspace",
     "mountain_scenic_view",
+    "festive_holiday_tet",
 )
 
 SHOT_SCALE_CLASSES: tuple[str, ...] = (
@@ -37,13 +38,13 @@ SHOT_SCALE_CLASSES: tuple[str, ...] = (
     "PORTRAIT_CLOSEUP",
 )
 
-# Deterministic `shot_scale` index (`0=FULL_BODY, 1=HALF_BODY, 2=PORTRAIT_CLOSEUP`) for each of the 88 POSE_CLASSES
+# Deterministic `shot_scale` index (`0=FULL_BODY, 1=HALF_BODY, 2=PORTRAIT_CLOSEUP`) for each of the 100 POSE_CLASSES
 POSE_SHOT_SCALE_INDICES: tuple[int, ...] = (
     0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2, 2, 1, 1, 2, 1, 2, 1, 0, 0,
     0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0,
     1, 0, 2, 0, 0, 1, 0, 1, 0, 0, 1, 1, 1, 0, 0, 0, 1, 0, 0, 0,
     0, 1, 0, 0, 0, 0, 0, 1, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    1, 0, 0, 1, 0, 1, 0, 0,
+    1, 0, 0, 1, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0,
 )
 
 POSE_CLASSES: tuple[str, ...] = (
@@ -135,6 +136,18 @@ POSE_CLASSES: tuple[str, ...] = (
     "her_bouquet_sun_shield_smile",
     "her_hillside_meadow_dress_breeze",
     "duo_mountain_cafe_balcony_chill",
+    "her_xmas_tree_glow_stand",
+    "her_holiday_cafe_warm_cup",
+    "duo_xmas_lights_close",
+    "crew_holiday_party_toast",
+    "her_aodai_blossom_branch",
+    "her_aodai_graceful_walk",
+    "her_aodai_wooden_chair_tea",
+    "him_tet_courtyard_stand",
+    "duo_tet_aodai_stroll",
+    "crew_tet_family_reunion",
+    "her_beach_wave_walk_back",
+    "duo_beach_sunset_stroll",
 )
 
 FILTER_CLASSES: tuple[str, ...] = (

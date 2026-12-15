@@ -1,0 +1,23 @@
+{
+  "id": "nostalgic_amber",
+  "display_name": "H\u1ed9i An Amber",
+  "version": 1,
+  "description": "Fujifilm Nostalgic Neg inspired heritage amber for old walls and sunset light.",
+  "scene_tags": [
+    "heritage",
+    "golden_hour",
+    "street",
+    "tet",
+    "warm"
+  ],
+  "default_params": {
+    "lut_intensity": 0.86,
+    "skin_protect": 0.78,
+    "halation": 0.28,
+    "grain": 0.32,
+    "vignette": 0.3
+  },
+  "lut_file": "lut_hald8.png",
+  "preview_file": "preview.webp",
+  "sha256": "031316913693b2e69463674aaea3b092b3f80c53fbc8150824669922ae0eb6c5"
+}

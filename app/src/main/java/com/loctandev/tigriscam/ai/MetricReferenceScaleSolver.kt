@@ -1061,9 +1061,9 @@ object MetricReferenceScaleSolver {
                     (botUnclipped || (obj.bottom <= 0.995f && bh >= 0.34f))
                 ) {
                     val isLowStool = obj.category == "chair" &&
-                        bh <= 0.33f &&
-                        obj.top >= 0.36f &&
-                        obj.bottom >= 0.54f &&
+                        bh <= 0.23f &&
+                        obj.top >= 0.46f &&
+                        obj.bottom >= 0.58f &&
                         (bh / bw.coerceAtLeast(0.03f)) <= 1.28f
                     val kind = if (isLowStool) {
                         ReferenceAnchorKind.LOW_SIDEWALK_STOOL
@@ -1129,25 +1129,52 @@ object MetricReferenceScaleSolver {
                     )
                 }
 
-                "potted plant" -> if (obj.score >= 0.32f &&
-                    obj.top >= 0.16f &&
+                "potted plant" -> if (
+                    (obj.score >= 0.32f || (obj.score >= 0.22f && bh >= 0.45f)) &&
                     obj.bottom >= 0.44f &&
-                    bh in 0.08f..0.44f &&
                     topUnclipped &&
                     botUnclipped
                 ) {
-                    // Ground/patio planter pot + foliage (~0.88m canonical height)
-                    val planterM = 0.88f
-                    rulers += MetricReferenceRuler(
-                        kind = ReferenceAnchorKind.LOW_WALL_CURB_BENCH,
-                        confidence = min(0.72f, obj.score * 0.86f),
-                        cx = obj.centerX,
-                        footY = obj.bottom.coerceIn(0.50f, 0.96f),
-                        observedSizeNorm = bh,
-                        impliedHumanHeightAtRef = (bh * (humanHeightM / planterM))
-                            .coerceIn(MIN_BODY_H, MAX_BODY_H),
-                        realMeters = planterM
-                    )
+                    if (bh in 0.08f..0.34f && obj.top >= 0.22f) {
+                        // Small ground/patio planter pot + foliage (~0.88m canonical height)
+                        val planterM = 0.88f
+                        rulers += MetricReferenceRuler(
+                            kind = ReferenceAnchorKind.LOW_WALL_CURB_BENCH,
+                            confidence = min(0.72f, obj.score * 0.86f),
+                            cx = obj.centerX,
+                            footY = obj.bottom.coerceIn(0.50f, 0.96f),
+                            observedSizeNorm = bh,
+                            impliedHumanHeightAtRef = (bh * (humanHeightM / planterM))
+                                .coerceIn(MIN_BODY_H, MAX_BODY_H),
+                            realMeters = planterM
+                        )
+                    } else if (bh in 0.35f..0.53f && obj.top > 0.24f) {
+                        // Medium courtyard tree / potted Tet Mai-Dao blossom tree (~1.60m)
+                        val courtyardTreeM = 1.60f
+                        rulers += MetricReferenceRuler(
+                            kind = ReferenceAnchorKind.POTTED_PLANT_PLANTER,
+                            confidence = min(0.80f, obj.score * 0.90f),
+                            cx = obj.centerX,
+                            footY = obj.bottom.coerceIn(0.58f, 0.96f),
+                            observedSizeNorm = bh,
+                            impliedHumanHeightAtRef = (bh * (humanHeightM / courtyardTreeM))
+                                .coerceIn(MIN_BODY_H, MAX_BODY_H),
+                            realMeters = courtyardTreeM
+                        )
+                    } else if (bh in 0.45f..0.88f) {
+                        // Decorated Christmas tree or large Tet peach/apricot/kumquat display tree (~2.25m)
+                        val festiveTreeM = 2.25f
+                        rulers += MetricReferenceRuler(
+                            kind = ReferenceAnchorKind.POTTED_PLANT_PLANTER,
+                            confidence = min(0.84f, obj.score * 0.92f),
+                            cx = obj.centerX,
+                            footY = obj.bottom.coerceIn(0.62f, 0.96f),
+                            observedSizeNorm = bh,
+                            impliedHumanHeightAtRef = (bh * (humanHeightM / festiveTreeM))
+                                .coerceIn(MIN_BODY_H, MAX_BODY_H),
+                            realMeters = festiveTreeM
+                        )
+                    }
                 }
 
                 "fire hydrant", "suitcase" -> if (obj.score >= 0.34f &&
@@ -1748,8 +1775,18 @@ object MetricReferenceScaleSolver {
         if (hasCrosswalkStripes) {
             addEvidence("crosswalk_intersection", 0.52f)
         }
+        val festiveSceneIdx = DirectorTaxonomy.SCENE_CLASSES.indexOf("festive_holiday_tet")
+        val baseFestiveProb = if (festiveSceneIdx in baseProbabilities.indices) {
+            baseProbabilities[festiveSceneIdx]
+        } else {
+            0f
+        }
         if (hasFloralCluster) {
-            addEvidence("garden_flowers", 0.42f)
+            if (baseFestiveProb >= 0.08f) {
+                addEvidence("festive_holiday_tet", 0.48f)
+            } else {
+                addEvidence("garden_flowers", 0.42f)
+            }
         }
         val mtnSceneIdx = DirectorTaxonomy.SCENE_CLASSES.indexOf("mountain_scenic_view")
         val baseMtnProb = if (mtnSceneIdx in baseProbabilities.indices) {
@@ -1825,6 +1862,9 @@ object MetricReferenceScaleSolver {
         }
         val plantW = kindStrength[ReferenceAnchorKind.POTTED_PLANT_PLANTER.index]
         if (plantW >= 0.50f) {
+            if (baseFestiveProb >= 0.08f) {
+                addEvidence("festive_holiday_tet", 0.24f * plantW)
+            }
             addEvidence("garden_flowers", 0.18f * plantW)
             addEvidence("park_foliage", 0.12f * plantW)
         }

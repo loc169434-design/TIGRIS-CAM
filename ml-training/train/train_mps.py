@@ -168,10 +168,14 @@ def build_sample_weights(
         "vietnam_open": float(config.vietnam_open_weight),
         "vnasia_commons": float(config.vnasia_weight),
         "v18_wikimedia_scenic": 1.45,
+        "v19_wikimedia_holiday_beach": 1.50,
         "user_local": float(config.user_local_weight),
     }
     minority_scenes = {
+        "festive_holiday_tet",
         "mountain_scenic_view",
+        "waterfront_beach",
+        "night_city",
         "garden_flowers",
         "railing_balcony",
         "indoor_window",
@@ -192,6 +196,8 @@ def build_sample_weights(
         sid_str = str(rec.get("sample_id", ""))
         if "_v15_" in sid_str:
             base_w *= 0.62
+        elif rec.get("is_v19_synth") or "_v19_" in sid_str:
+            base_w *= 0.58 if str(rec.get("scene_class", "")) in minority_scenes else 0.42
         elif rec.get("is_v18_synth") or "_v18_" in sid_str:
             base_w *= 0.58 if str(rec.get("scene_class", "")) in minority_scenes else 0.42
         elif rec.get("is_v17_synth") or "_v17_" in sid_str:

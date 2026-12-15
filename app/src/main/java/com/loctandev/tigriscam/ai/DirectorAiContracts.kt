@@ -277,7 +277,8 @@ object DirectorTaxonomy {
             "rooftop_skyline",
             "mirror_elevator_indoor",
             "bookstore_workspace",
-            "mountain_scenic_view"
+            "mountain_scenic_view",
+            "festive_holiday_tet"
         )
 
     val SHOT_SCALE_CLASSES: List<String> =
@@ -376,7 +377,19 @@ object DirectorTaxonomy {
             "her_floral_branch_gentle_touch",
             "her_bouquet_sun_shield_smile",
             "her_hillside_meadow_dress_breeze",
-            "duo_mountain_cafe_balcony_chill"
+            "duo_mountain_cafe_balcony_chill",
+            "her_xmas_tree_glow_stand",
+            "her_holiday_cafe_warm_cup",
+            "duo_xmas_lights_close",
+            "crew_holiday_party_toast",
+            "her_aodai_blossom_branch",
+            "her_aodai_graceful_walk",
+            "her_aodai_wooden_chair_tea",
+            "him_tet_courtyard_stand",
+            "duo_tet_aodai_stroll",
+            "crew_tet_family_reunion",
+            "her_beach_wave_walk_back",
+            "duo_beach_sunset_stroll"
         )
 
     val FILTER_CLASSES: List<String> =

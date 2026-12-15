@@ -122,7 +122,10 @@ import com.loctandev.tigriscam.ui.component.FriendlyToast
 import com.loctandev.tigriscam.ui.component.LevelIndicator
 import com.loctandev.tigriscam.ui.component.LightingCoachPill
 import com.loctandev.tigriscam.ui.component.ModeTabs
+import com.loctandev.tigriscam.ui.component.PartnerLockGuidanceBanner
 import com.loctandev.tigriscam.ui.component.PitchGuidancePill
+import com.loctandev.tigriscam.ui.component.PolaroidAndPartnerLockPills
+import com.loctandev.tigriscam.ui.component.QuickPolaroidReviewSheet
 import com.loctandev.tigriscam.ui.component.SceneCameraAngleSight
 import com.loctandev.tigriscam.ui.component.SceneSpotterPill
 import com.loctandev.tigriscam.ui.component.SubjectPlacementCoachPill
@@ -293,6 +296,7 @@ private fun CameraWorkspace(
     modifier: Modifier = Modifier
 ) {
     val palette = AtelierTheme.palette
+    val context = LocalContext.current
     val hapticsEnabled = AtelierTheme.config.hapticsEnabled
     val hapticFeedback = LocalHapticFeedback.current
 
@@ -422,65 +426,92 @@ private fun CameraWorkspace(
         }
 
         CameraFoldPosture.FLAT -> {
-            Column(
-                modifier = modifier
-                    .fillMaxSize()
-                    .background(palette.obsidian)
-            ) {
-                Box(
+            Box(modifier = modifier.fillMaxSize()) {
+                Column(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
+                        .fillMaxSize()
+                        .background(palette.obsidian)
                 ) {
-                    val activeDebugScene = debugInjectedScene
-                    if (BuildConfig.DEBUG && activeDebugScene != null) {
-                        val effectiveVisualZoom =
-                            if (uiState.maxZoomRatio <= 1.05f &&
-                                uiState.aiTargetZoomRatio != null
-                            ) {
-                                uiState.aiTargetZoomRatio
-                            } else {
-                                uiState.zoomRatio
-                            }
-                        DebugInjectedScenePreview(
-                            scene = activeDebugScene,
-                            zoomRatio = effectiveVisualZoom,
-                            evValue = uiState.evValue,
-                            selectedPackId = uiState.selectedPackId,
-                            onIntent = onIntent,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    } else {
-                        GlCameraPreview(
-                            controller = cameraController,
-                            modifier = Modifier.fillMaxSize(),
-                            onTapFocusPoint = { point ->
-                                focusPoint = point
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                    ) {
+                        val activeDebugScene = debugInjectedScene
+                        if (BuildConfig.DEBUG && activeDebugScene != null) {
+                            val effectiveVisualZoom =
+                                if (uiState.maxZoomRatio <= 1.05f &&
+                                    uiState.aiTargetZoomRatio != null
+                                ) {
+                                    uiState.aiTargetZoomRatio
+                                } else {
+                                    uiState.zoomRatio
+                                }
+                            DebugInjectedScenePreview(
+                                scene = activeDebugScene,
+                                zoomRatio = effectiveVisualZoom,
+                                evValue = uiState.evValue,
+                                selectedPackId = uiState.selectedPackId,
+                                onIntent = onIntent,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            GlCameraPreview(
+                                controller = cameraController,
+                                modifier = Modifier.fillMaxSize(),
+                                onTapFocusPoint = { point ->
+                                    focusPoint = point
+                                    focusInteractionCounter += 1
+                                }
+                            )
+                        }
+
+                        ViewfinderOverlayLayer(
+                            uiState = uiState,
+                            focusPoint = focusPoint,
+                            showCaptureFlash = showCaptureFlash,
+                            applyTopInsetPadding = true,
+                            onEvChange = { newEv ->
                                 focusInteractionCounter += 1
-                            }
+                                onIntent(CameraIntent.SetEv(newEv))
+                            },
+                            onIntent = onIntent
                         )
                     }
 
-                    ViewfinderOverlayLayer(
+                    CameraBottomPanel(
                         uiState = uiState,
-                        focusPoint = focusPoint,
-                        showCaptureFlash = showCaptureFlash,
-                        applyTopInsetPadding = true,
-                        onEvChange = { newEv ->
-                            focusInteractionCounter += 1
-                            onIntent(CameraIntent.SetEv(newEv))
-                        },
-                        onIntent = onIntent
+                        tileSpacing = 8.dp,
+                        isTabletop = false,
+                        hasFallbackReviewImage = BuildConfig.DEBUG && debugInjectedScene != null,
+                        onIntent = onIntent,
+                        onShutterClick = onShutterClick
                     )
                 }
 
-                CameraBottomPanel(
-                    uiState = uiState,
-                    tileSpacing = 8.dp,
-                    isTabletop = false,
-                    onIntent = onIntent,
-                    onShutterClick = onShutterClick
-                )
+                if (uiState.isQuickReviewOpen) {
+                    QuickPolaroidReviewSheet(
+                        photoUri = uiState.lastSavedPhotoUri,
+                        fallbackBitmap = if (BuildConfig.DEBUG) {
+                            debugInjectedScene?.fullBitmap
+                        } else {
+                            null
+                        },
+                        selectedStyle = uiState.polaroidFrameStyle,
+                        showDateStamp = uiState.isPolaroidDateStampEnabled,
+                        onSelectStyle = { onIntent(CameraIntent.SelectPolaroidStyle(it)) },
+                        onToggleDateStamp = { onIntent(CameraIntent.TogglePolaroidDateStamp) },
+                        onPolaroidSaved = { uri, name ->
+                            onIntent(CameraIntent.NotifyPolaroidExportSaved(uri, name))
+                        },
+                        onOpenSystemGallery = {
+                            uiState.lastSavedPhotoUri?.let { uriString ->
+                                openPhotoInViewer(context, uriString)
+                            }
+                        },
+                        onDismiss = { onIntent(CameraIntent.CloseQuickReview) }
+                    )
+                }
             }
         }
     }
@@ -610,12 +641,24 @@ private fun BoxScope.ViewfinderOverlayLayer(
             .padding(top = 64.dp, start = 24.dp, end = 24.dp)
     )
 
-    if (uiState.toast == null && uiState.subjectCoach.hasPerson) {
+    if (uiState.toast == null && uiState.isPartnerAngleLocked) {
+        val deltaPitchLock = uiState.pitchDegrees - uiState.partnerLockedPitchDeg
+        val deltaRollLock = uiState.rollDegrees - uiState.partnerLockedRollDeg
+        val isLockAligned =
+            abs(deltaPitchLock) <= 3.5f && abs(deltaRollLock) <= 2.5f
+        PartnerLockGuidanceBanner(
+            isAngleAligned = isLockAligned,
+            deltaPitchFromLockDeg = deltaPitchLock,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 104.dp, start = 16.dp, end = 16.dp)
+        )
+    } else if (uiState.toast == null && uiState.subjectCoach.hasPerson) {
         SubjectPlacementCoachPill(
             feedback = uiState.subjectCoach,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = 52.dp, start = 18.dp, end = 18.dp)
+                .padding(bottom = 104.dp, start = 18.dp, end = 18.dp)
         )
     } else if (uiState.toast == null && uiState.sceneSpotterHint != null) {
         SceneSpotterPill(
@@ -623,7 +666,7 @@ private fun BoxScope.ViewfinderOverlayLayer(
             onClick = { onIntent(CameraIntent.ApplySceneSpotterHint) },
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = 52.dp, start = 20.dp, end = 20.dp)
+                .padding(bottom = 104.dp, start = 20.dp, end = 20.dp)
         )
     } else if (
         uiState.toast == null &&
@@ -633,7 +676,7 @@ private fun BoxScope.ViewfinderOverlayLayer(
             harmony = uiState.directorOutput.aestheticHarmony,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = 52.dp, start = 18.dp, end = 18.dp)
+                .padding(bottom = 104.dp, start = 18.dp, end = 18.dp)
         )
     }
 
@@ -643,6 +686,17 @@ private fun BoxScope.ViewfinderOverlayLayer(
         } else {
             uiState.zoomRatio
         }
+
+    PolaroidAndPartnerLockPills(
+        polaroidStyle = uiState.polaroidFrameStyle,
+        showPartnerLockButton = uiState.selectedPoseId != null || uiState.isPartnerAngleLocked,
+        isPartnerLocked = uiState.isPartnerAngleLocked,
+        onCyclePolaroid = { onIntent(CameraIntent.CyclePolaroidStyle) },
+        onTogglePartnerLock = { onIntent(CameraIntent.TogglePartnerAngleLock) },
+        modifier = Modifier
+            .align(Alignment.BottomStart)
+            .padding(bottom = 12.dp, start = 12.dp)
+    )
 
     ZoomPresetRow(
         selectedPreset = uiState.zoomPreset,
@@ -754,6 +808,7 @@ private fun CameraTopBar(
 @Composable
 private fun StyleTopBarButton(onClick: () -> Unit, onLongPress: () -> Unit) {
     val palette = AtelierTheme.palette
+    val context = LocalContext.current
     val hapticsEnabled = AtelierTheme.config.hapticsEnabled
     val hapticFeedback = LocalHapticFeedback.current
     val clickLabel = stringResource(id = R.string.accessibility_open_style)
@@ -898,12 +953,12 @@ private fun CameraBottomPanel(
     uiState: CameraUiState,
     tileSpacing: Dp,
     isTabletop: Boolean,
+    hasFallbackReviewImage: Boolean = false,
     onIntent: (CameraIntent) -> Unit,
     onShutterClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val palette = AtelierTheme.palette
-    val context = LocalContext.current
     val interactionSource = remember { MutableInteractionSource() }
 
     var isStripExpanded by rememberSaveable { mutableStateOf(true) }
@@ -958,7 +1013,7 @@ private fun CameraBottomPanel(
         )
 
         AnimatedVisibility(
-            visible = isStripExpanded,
+            visible = isStripExpanded && !uiState.isPartnerAngleLocked,
             enter = fadeIn() + expandVertically(),
             exit = fadeOut() + shrinkVertically()
         ) {
@@ -1054,10 +1109,9 @@ private fun CameraBottomPanel(
         ) {
             LastPhotoThumbnailButton(
                 photoUri = uiState.lastSavedPhotoUri,
+                hasFallbackImage = hasFallbackReviewImage,
                 onClick = {
-                    uiState.lastSavedPhotoUri?.let { uriString ->
-                        openPhotoInViewer(context, uriString)
-                    }
+                    onIntent(CameraIntent.OpenQuickReview)
                 }
             )
 
@@ -1160,6 +1214,7 @@ private fun PoseCategoryChip(label: String, selected: Boolean, onClick: () -> Un
 @Composable
 private fun LensFlipButton(onClick: () -> Unit) {
     val palette = AtelierTheme.palette
+    val context = LocalContext.current
     val hapticsEnabled = AtelierTheme.config.hapticsEnabled
     val hapticFeedback = LocalHapticFeedback.current
     val description = stringResource(id = R.string.accessibility_lens_flip)
@@ -1188,7 +1243,11 @@ private fun LensFlipButton(onClick: () -> Unit) {
 }
 
 @Composable
-private fun LastPhotoThumbnailButton(photoUri: String?, onClick: () -> Unit) {
+private fun LastPhotoThumbnailButton(
+    photoUri: String?,
+    hasFallbackImage: Boolean = false,
+    onClick: () -> Unit
+) {
     val palette = AtelierTheme.palette
     val context = LocalContext.current
 
@@ -1196,7 +1255,8 @@ private fun LastPhotoThumbnailButton(photoUri: String?, onClick: () -> Unit) {
         value = if (photoUri == null) null else loadThumbnailBitmap(context, photoUri)
     }
 
-    val borderColor = if (photoUri != null) {
+    val isEnabled = photoUri != null || hasFallbackImage
+    val borderColor = if (isEnabled) {
         Color.White.copy(alpha = 0.24f)
     } else {
         Color.White.copy(alpha = 0.14f)
@@ -1210,7 +1270,7 @@ private fun LastPhotoThumbnailButton(photoUri: String?, onClick: () -> Unit) {
             .background(Color(0xFF171920))
             .border(HAIRLINE_BORDER_WIDTH, borderColor, GALLERY_SHAPE)
             .clickable(
-                enabled = photoUri != null,
+                enabled = isEnabled,
                 role = Role.Button,
                 onClickLabel = contentDescription,
                 onClick = onClick

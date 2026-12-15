@@ -27,9 +27,10 @@ class MediaStorePhotoSaver(private val context: Context) {
      */
     fun save(
         photo: ProcessedPhoto,
-        timestampMillis: Long = System.currentTimeMillis()
+        timestampMillis: Long = System.currentTimeMillis(),
+        filePrefix: String = DEFAULT_FILE_PREFIX
     ): SavedPhotoResult {
-        val displayName = buildDisplayName(timestampMillis)
+        val displayName = buildDisplayName(timestampMillis, filePrefix)
         val tempFile = File.createTempFile("tigris_export_", ".jpg", context.cacheDir)
         val resolver = context.contentResolver
         var insertedUri: Uri? = null
@@ -112,14 +113,18 @@ class MediaStorePhotoSaver(private val context: Context) {
     }
 
     companion object {
+        const val DEFAULT_FILE_PREFIX = "TIGRIS"
         const val FILE_NAME_PATTERN = "yyyyMMdd_HHmmss_SSS"
         const val MIME_TYPE_JPEG = "image/jpeg"
         const val SOFTWARE_TAG = "TIGRIS CAM"
         val RELATIVE_PATH_TIGRIS_CAM = "${Environment.DIRECTORY_PICTURES}/TigrisCam"
 
-        fun buildDisplayName(timestampMillis: Long): String {
+        fun buildDisplayName(
+            timestampMillis: Long,
+            filePrefix: String = DEFAULT_FILE_PREFIX
+        ): String {
             val formatter = SimpleDateFormat(FILE_NAME_PATTERN, Locale.US)
-            return "TIGRIS_${formatter.format(Date(timestampMillis))}.jpg"
+            return "${filePrefix}_${formatter.format(Date(timestampMillis))}.jpg"
         }
     }
 }

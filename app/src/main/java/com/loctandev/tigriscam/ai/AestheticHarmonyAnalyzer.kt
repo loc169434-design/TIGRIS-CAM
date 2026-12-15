@@ -74,7 +74,8 @@ object AestheticHarmonyAnalyzer {
         "garden_flowers",
         "park_foliage",
         "cafe_table",
-        "indoor_window"
+        "indoor_window",
+        "festive_holiday_tet"
     )
 
     /**
@@ -92,7 +93,13 @@ object AestheticHarmonyAnalyzer {
         "her_hillside_meadow_dress_breeze" to true,
         "duo_mountain_cafe_balcony_chill" to true,
         "her_railing_sea_breeze" to true,
-        "her_window_daydream" to false
+        "her_window_daydream" to false,
+        "her_xmas_tree_glow_stand" to false,
+        "her_aodai_blossom_branch" to true,
+        "her_aodai_graceful_walk" to true,
+        "her_aodai_wooden_chair_tea" to false,
+        "her_beach_wave_walk_back" to true,
+        "duo_beach_sunset_stroll" to true
     )
 
     /**

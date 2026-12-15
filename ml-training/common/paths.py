@@ -279,14 +279,20 @@ def adapt_state_dict_for_model(
                     out[n_old:] = -20.0
             elif key.startswith("scene_head.") and n_old >= 7:
                 # Row 20 (`mountain_scenic_view`) <- 0.5 * `park_foliage` (6) + 0.5 * `rooftop_skyline` (17)
-                if n_old >= 20 and out.shape[0] >= 21:
+                if n_old == 20 and out.shape[0] >= 21:
                     out[20] = 0.5 * (src[6] + src[17])
-                else:
+                # Row 21 (`festive_holiday_tet`) <- 0.5 * `night_city` (10) + 0.5 * `garden_flowers` (16)
+                if n_old <= 21 and out.shape[0] >= 22 and n_old >= 17:
+                    out[21] = 0.5 * (out[10] + out[16])
+                elif n_old < 20:
                     proto = 0.5 * (src[4] + src[6])
                     for r_idx in range(n_old, out.shape[0]):
                         out[r_idx] = proto
-            elif key.startswith(("scene_fpn_ref_head.3.", "scene_context_head.2.")) and n_old >= 20 and out.shape[0] >= 21:
-                out[20] = 0.5 * (src[6] + src[17])
+            elif key.startswith(("scene_fpn_ref_head.3.", "scene_context_head.2.")) and n_old >= 17:
+                if n_old <= 20 and out.shape[0] >= 21:
+                    out[20] = 0.5 * (src[6] + src[17])
+                if n_old <= 21 and out.shape[0] >= 22:
+                    out[21] = 0.5 * (out[10] + out[16])
             elif key.startswith("pose_head.2.") and n_old >= 14:
                 # Row 18 (`her_tree_pole_lean`) <- 0.5 * `her_standing_hip` (0) + 0.5 * `her_balcony_lean` (9)
                 if out.shape[0] > 18 and 18 >= n_old:
@@ -348,7 +354,7 @@ def adapt_state_dict_for_model(
                     out[77] = 0.5 * (out[58] + src[41])
                     out[78] = 0.5 * (src[53] + 0.5 * (src_63 + src_64))
                     out[79] = 0.5 * (src[7] + src[55])
-                if n_old >= 80 and out.shape[0] >= 88:
+                if n_old >= 80 and out.shape[0] >= 88 and n_old < 88:
                     # Warm-start v18 Pinterest Cafe-View, Floral & Mountain poses (80..87):
                     out[80] = 0.5 * (out[26] + out[9])   # her_cafe_terrace_mountain_gaze
                     out[81] = 0.5 * (out[2] + out[45])   # her_mountain_railing_back_look
@@ -358,15 +364,43 @@ def adapt_state_dict_for_model(
                     out[85] = 0.5 * (out[42] + out[26])  # her_bouquet_sun_shield_smile
                     out[86] = 0.5 * (out[47] + out[20])  # her_hillside_meadow_dress_breeze
                     out[87] = 0.5 * (out[6] + out[69])   # duo_mountain_cafe_balcony_chill
-            elif key.startswith(("pose_fpn_ref_head.3.", "pose_scene_ruler_head.2.")) and n_old >= 80 and out.shape[0] >= 88:
-                out[80] = 0.5 * (src[26] + src[9])
-                out[81] = 0.5 * (src[2] + src[45])
-                out[82] = 0.5 * (src[59] + src[48])
-                out[83] = 0.5 * (src[32] + src[8])
-                out[84] = 0.5 * (src[77] + src[41])
-                out[85] = 0.5 * (src[42] + src[26])
-                out[86] = 0.5 * (src[47] + src[20])
-                out[87] = 0.5 * (src[6] + src[69])
+                if n_old >= 80 and out.shape[0] >= 100 and n_old < 100:
+                    # Warm-start v19 Noel, Ao Dai Tet & Beach poses (88..99):
+                    out[88] = 0.5 * (out[77] + out[28])  # her_xmas_tree_glow_stand
+                    out[89] = 0.5 * (out[26] + out[83])  # her_holiday_cafe_warm_cup
+                    out[90] = 0.5 * (out[6] + out[5])    # duo_xmas_lights_close
+                    out[91] = 0.5 * (out[17] + out[7])   # crew_holiday_party_toast
+                    out[92] = 0.5 * (out[84] + out[0])   # her_aodai_blossom_branch
+                    out[93] = 0.5 * (out[20] + out[37])  # her_aodai_graceful_walk
+                    out[94] = 0.5 * (out[82] + out[59])  # her_aodai_wooden_chair_tea
+                    out[95] = 0.5 * (out[3] + out[29])   # him_tet_courtyard_stand
+                    out[96] = 0.5 * (out[54] + out[5])   # duo_tet_aodai_stroll
+                    out[97] = 0.5 * (out[7] + out[55])   # crew_tet_family_reunion
+                    out[98] = 0.5 * (out[47] + out[2])   # her_beach_wave_walk_back
+                    out[99] = 0.5 * (out[54] + out[65])  # duo_beach_sunset_stroll
+            elif key.startswith(("pose_fpn_ref_head.3.", "pose_scene_ruler_head.2.")) and n_old >= 80:
+                if n_old < 88 and out.shape[0] >= 88:
+                    out[80] = 0.5 * (out[26] + out[9])
+                    out[81] = 0.5 * (out[2] + out[45])
+                    out[82] = 0.5 * (out[59] + out[48])
+                    out[83] = 0.5 * (out[32] + out[8])
+                    out[84] = 0.5 * (out[77] + out[41])
+                    out[85] = 0.5 * (out[42] + out[26])
+                    out[86] = 0.5 * (out[47] + out[20])
+                    out[87] = 0.5 * (out[6] + out[69])
+                if n_old < 100 and out.shape[0] >= 100:
+                    out[88] = 0.5 * (out[77] + out[28])
+                    out[89] = 0.5 * (out[26] + out[83])
+                    out[90] = 0.5 * (out[6] + out[5])
+                    out[91] = 0.5 * (out[17] + out[7])
+                    out[92] = 0.5 * (out[84] + out[0])
+                    out[93] = 0.5 * (out[20] + out[37])
+                    out[94] = 0.5 * (out[82] + out[59])
+                    out[95] = 0.5 * (out[3] + out[29])
+                    out[96] = 0.5 * (out[54] + out[5])
+                    out[97] = 0.5 * (out[7] + out[55])
+                    out[98] = 0.5 * (out[47] + out[2])
+                    out[99] = 0.5 * (out[54] + out[65])
             elif key.startswith("metric_ref_class_head.3.") and n_old >= 14 and out.shape[0] >= 16:
                 out[14] = src[2]
                 out[15] = src[6]

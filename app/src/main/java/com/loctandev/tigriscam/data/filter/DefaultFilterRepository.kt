@@ -277,10 +277,16 @@ class DefaultFilterRepository internal constructor(
             listOf(
                 "original",
                 "tiger_gold_200",
-                "obsidian_noir",
+                "instax_cream",
+                "noel_velvet_500t",
+                "tet_blossom_400h",
+                "seoul_latte",
                 "portra_velvet",
                 "cinestill_800t",
-                "fuji_classic_jade"
+                "nostalgic_amber",
+                "okinawa_sea",
+                "fuji_classic_jade",
+                "obsidian_noir"
             )
     }
 }

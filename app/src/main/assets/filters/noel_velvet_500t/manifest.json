@@ -1,0 +1,23 @@
+{
+  "id": "noel_velvet_500t",
+  "display_name": "Noel Velvet 500T",
+  "version": 1,
+  "description": "Cozy Christmas cinema stock with velvet reds and glowing warm fairy lights.",
+  "scene_tags": [
+    "holiday",
+    "christmas",
+    "night",
+    "cafe",
+    "warm"
+  ],
+  "default_params": {
+    "lut_intensity": 0.88,
+    "skin_protect": 0.86,
+    "halation": 0.46,
+    "grain": 0.28,
+    "vignette": 0.26
+  },
+  "lut_file": "lut_hald8.png",
+  "preview_file": "preview.webp",
+  "sha256": "0b18f5d702d814697ff6c83160b4b0f6f664bc4ab1c222f113fced4a7b4ef32d"
+}

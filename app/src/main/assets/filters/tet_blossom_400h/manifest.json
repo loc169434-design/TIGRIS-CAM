@@ -1,0 +1,23 @@
+{
+  "id": "tet_blossom_400h",
+  "display_name": "\u0110\u00e0o Xu\u00e2n 400H",
+  "version": 1,
+  "description": "Luminous spring film flattering Ao Dai, peach/apricot blossoms, and clean skin.",
+  "scene_tags": [
+    "tet",
+    "spring",
+    "flowers",
+    "portrait",
+    "daylight"
+  ],
+  "default_params": {
+    "lut_intensity": 0.84,
+    "skin_protect": 0.92,
+    "halation": 0.16,
+    "grain": 0.18,
+    "vignette": 0.14
+  },
+  "lut_file": "lut_hald8.png",
+  "preview_file": "preview.webp",
+  "sha256": "c7f8b7e01208528c910216802bf49f2da21d7f42d077b4561b6d80c4d44a7870"
+}

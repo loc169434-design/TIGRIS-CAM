@@ -27,6 +27,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.core.content.ContextCompat
 import com.loctandev.tigriscam.BuildConfig
 import com.loctandev.tigriscam.ai.TigrisDirectorInterpreter
+import com.loctandev.tigriscam.capture.PolaroidFrameStyle
 import com.loctandev.tigriscam.data.pose.PoseCategory
 import com.loctandev.tigriscam.feature.camera.CameraIntent
 import java.io.File
@@ -66,6 +67,10 @@ object DebugEmulatorSceneHarness {
     private const val EXTRA_CATEGORY = "category"
     private const val EXTRA_AUTO_DIRECTOR = "auto_director"
     private const val EXTRA_OPEN_DEBUG = "open_debug"
+    private const val EXTRA_OPEN_REVIEW = "open_review"
+    private const val EXTRA_POLAROID_STYLE = "polaroid_style"
+    private const val EXTRA_PARTNER_LOCK = "partner_lock"
+    private const val EXTRA_FILTER_ID = "filter_id"
     private const val EXTRA_ZOOM_RATIO = "zoom_ratio"
     private const val TAG = "DebugSceneHarness"
 
@@ -96,6 +101,32 @@ object DebugEmulatorSceneHarness {
                     onDispatchIntent(
                         if (open) CameraIntent.OpenAiDebug else CameraIntent.CloseAiDebug
                     )
+                }
+
+                if (intent.hasExtra(EXTRA_OPEN_REVIEW)) {
+                    val open = intent.getBooleanExtra(EXTRA_OPEN_REVIEW, false)
+                    onDispatchIntent(
+                        if (open) CameraIntent.OpenQuickReview else CameraIntent.CloseQuickReview
+                    )
+                }
+
+                if (intent.hasExtra(EXTRA_POLAROID_STYLE)) {
+                    val rawStyle = intent.getStringExtra(EXTRA_POLAROID_STYLE)?.trim()?.uppercase()
+                    val style = PolaroidFrameStyle.entries.firstOrNull { it.name == rawStyle }
+                    if (style != null) {
+                        onDispatchIntent(CameraIntent.SelectPolaroidStyle(style))
+                    }
+                }
+
+                if (intent.hasExtra(EXTRA_PARTNER_LOCK)) {
+                    onDispatchIntent(CameraIntent.TogglePartnerAngleLock)
+                }
+
+                if (intent.hasExtra(EXTRA_FILTER_ID)) {
+                    val filterId = intent.getStringExtra(EXTRA_FILTER_ID)?.trim()
+                    if (!filterId.isNullOrEmpty()) {
+                        onDispatchIntent(CameraIntent.SelectFilter(filterId))
+                    }
                 }
 
                 if (intent.hasExtra(EXTRA_CATEGORY)) {
@@ -223,6 +254,12 @@ object DebugEmulatorSceneHarness {
             "fuji_classic_jade" -> floatArrayOf(0.96f, 1.04f, 1.02f, 1.05f)
             "cinestill_800t" -> floatArrayOf(0.93f, 1.01f, 1.10f, 1.10f)
             "obsidian_noir" -> floatArrayOf(1.02f, 1.02f, 1.02f, 0.0f)
+            "instax_cream" -> floatArrayOf(1.04f, 1.03f, 0.96f, 0.92f)
+            "noel_velvet_500t" -> floatArrayOf(1.08f, 1.00f, 0.95f, 1.10f)
+            "tet_blossom_400h" -> floatArrayOf(1.04f, 1.02f, 1.01f, 1.04f)
+            "seoul_latte" -> floatArrayOf(1.03f, 1.01f, 0.95f, 0.88f)
+            "nostalgic_amber" -> floatArrayOf(1.08f, 1.01f, 0.89f, 1.05f)
+            "okinawa_sea" -> floatArrayOf(0.97f, 1.03f, 1.07f, 1.08f)
             else -> floatArrayOf(1.0f, 1.0f, 1.0f, 1.0f)
         }
         val colorTone = ColorMatrix(

@@ -1071,8 +1071,8 @@ def build_v18_dataset(
     artifacts_dir = Path(artifacts_dir)
     manifests_dir = data_dir / "manifests"
     taxonomy = load_taxonomy(taxonomy_path)
-    assert len(taxonomy.scene_to_index) == 21, f"Expected 21 scenes, got {len(taxonomy.scene_to_index)}"
-    assert len(taxonomy.poses) == 88, f"Expected 88 poses, got {len(taxonomy.poses)}"
+    assert len(taxonomy.scene_to_index) >= 21, f"Expected >= 21 scenes, got {len(taxonomy.scene_to_index)}"
+    assert len(taxonomy.poses) >= 88, f"Expected >= 88 poses, got {len(taxonomy.poses)}"
     pose_id_to_idx = {str(p["id"]): int(p["index"]) for p in taxonomy.poses}
     poses_by_idx = {int(p["index"]): p for p in taxonomy.poses}
 

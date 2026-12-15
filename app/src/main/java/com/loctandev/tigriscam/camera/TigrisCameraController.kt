@@ -36,6 +36,8 @@ import androidx.lifecycle.Observer
 import com.google.common.util.concurrent.ListenableFuture
 import com.loctandev.tigriscam.capture.FullResPhotoProcessor
 import com.loctandev.tigriscam.capture.MediaStorePhotoSaver
+import com.loctandev.tigriscam.capture.PolaroidFrameRenderer
+import com.loctandev.tigriscam.capture.PolaroidFrameStyle
 import com.loctandev.tigriscam.capture.SavedPhotoResult
 import com.loctandev.tigriscam.gl.CameraGlRenderer
 import com.loctandev.tigriscam.gl.HaldCubeLoader
@@ -282,6 +284,11 @@ interface TigrisCameraController {
     fun setFrameAnalyzer(analyzer: ((Bitmap, Long) -> Unit)?) = Unit
 
     suspend fun capturePhoto(): Result<SavedPhotoResult>
+
+    suspend fun capturePhoto(
+        polaroidStyle: PolaroidFrameStyle,
+        includeDateStamp: Boolean = true
+    ): Result<SavedPhotoResult> = capturePhoto()
 }
 
 /**
@@ -580,7 +587,15 @@ class DefaultTigrisCameraController(
         }
     }
 
-    override suspend fun capturePhoto(): Result<SavedPhotoResult> {
+    override suspend fun capturePhoto(): Result<SavedPhotoResult> = capturePhoto(
+        polaroidStyle = PolaroidFrameStyle.NONE,
+        includeDateStamp = true
+    )
+
+    override suspend fun capturePhoto(
+        polaroidStyle: PolaroidFrameStyle,
+        includeDateStamp: Boolean
+    ): Result<SavedPhotoResult> {
         val capture = imageCaptureUseCase
             ?: return Result.failure(IllegalStateException("Camera ImageCapture is not bound"))
         if (!isCapturingFlag.compareAndSet(false, true)) {
@@ -593,13 +608,32 @@ class DefaultTigrisCameraController(
             val (cubeBytesSnapshot, paramsSnapshot) = synchronized(lutLock) {
                 activeCubeBytes to activeLutParams
             }
+            val nowMs = System.currentTimeMillis()
             val saved = withContext(captureDispatcher) {
                 val processed = photoProcessor.processJpegWithCubeBytes(
                     jpegBytes = rawJpegBytes,
                     lutCubeBytes = cubeBytesSnapshot,
                     params = paramsSnapshot
                 )
-                photoSaver.save(processed)
+                val cleanSaved = photoSaver.save(
+                    photo = processed,
+                    timestampMillis = nowMs
+                )
+                if (polaroidStyle != PolaroidFrameStyle.NONE) {
+                    val polaroidProcessed = PolaroidFrameRenderer.renderAndEncodeJpeg(
+                        cleanPhoto = processed,
+                        style = polaroidStyle,
+                        showDateStamp = includeDateStamp,
+                        timestampMillis = nowMs
+                    )
+                    photoSaver.save(
+                        photo = polaroidProcessed,
+                        timestampMillis = nowMs + 1L,
+                        filePrefix = "TIGRIS_POLAROID"
+                    )
+                } else {
+                    cleanSaved
+                }
             }
             Result.success(saved)
         } catch (cancelled: CancellationException) {

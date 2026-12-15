@@ -67,7 +67,16 @@ class MainActivity : ComponentActivity() {
             TIGRISCAMTheme(themeConfig = themeConfig) {
                 BackHandler(
                     enabled =
-                        cameraUiState.isAiDebugOpen && !cameraUiState.isThemeStudioOpen
+                        cameraUiState.isQuickReviewOpen && !cameraUiState.isThemeStudioOpen
+                ) {
+                    cameraViewModel.handleIntent(CameraIntent.CloseQuickReview)
+                }
+
+                BackHandler(
+                    enabled =
+                        cameraUiState.isAiDebugOpen &&
+                            !cameraUiState.isQuickReviewOpen &&
+                            !cameraUiState.isThemeStudioOpen
                 ) {
                     cameraViewModel.handleIntent(CameraIntent.CloseAiDebug)
                 }

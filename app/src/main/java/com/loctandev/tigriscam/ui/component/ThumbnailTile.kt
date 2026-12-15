@@ -59,6 +59,9 @@ private const val MAX_COMPACT_LABEL_LENGTH = 12
 
 private val FILM_SUFFIXES = listOf(
     " 800T",
+    " 500T",
+    " 400H",
+    " 600",
     " 400",
     " 200",
     " 160",
@@ -119,7 +122,20 @@ private val EXACT_VIETNAMESE_OVERRIDES = mapOf(
     "Nam đứng bên xe" to "Nam bên xe",
     "Dáng đứng sân vườn" to "Sân vườn",
     "Đôi ngồi ghế cóc" to "Đôi ghế cóc",
-    "Nhóm sân vườn cafe" to "Sân cafe"
+    "Nhóm sân vườn cafe" to "Sân cafe",
+    "Hội An Amber" to "Hội An",
+    "Okinawa Blue" to "Okinawa",
+    "Bên cây thông Noel" to "Cây thông",
+    "Nâng cốc lễ hội" to "Cốc lễ hội",
+    "Đôi đêm Giáng Sinh" to "Đôi Noel",
+    "Nhóm tiệc lễ hội" to "Tiệc lễ hội",
+    "Áo dài chạm hoa" to "Áo dài hoa",
+    "Áo dài dạo xuân" to "Áo dài dạo",
+    "Áo dài thưởng trà" to "Áo dài trà",
+    "Nam áo dài Tết" to "Nam áo dài",
+    "Đôi áo dài xuân" to "Đôi áo dài",
+    "Dạo sóng biển" to "Dạo sóng",
+    "Đôi dạo bờ biển" to "Đôi bờ biển"
 )
 
 /**

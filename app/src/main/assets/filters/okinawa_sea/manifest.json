@@ -1,0 +1,23 @@
+{
+  "id": "okinawa_sea",
+  "display_name": "Okinawa Blue",
+  "version": 1,
+  "description": "Crisp Japanese summer coastal film with turquoise ocean and clear sunlit sky.",
+  "scene_tags": [
+    "beach",
+    "ocean",
+    "daylight",
+    "summer",
+    "travel"
+  ],
+  "default_params": {
+    "lut_intensity": 0.86,
+    "skin_protect": 0.84,
+    "halation": 0.18,
+    "grain": 0.2,
+    "vignette": 0.18
+  },
+  "lut_file": "lut_hald8.png",
+  "preview_file": "preview.webp",
+  "sha256": "bd01887e3c3642396d1d295c17b085c711aa6f75050c87a592d1b006e3a01349"
+}

@@ -149,6 +149,18 @@ POSE_SPECS: tuple[PoseSpec, ...] = (
     PoseSpec("her_bouquet_sun_shield_smile", "HER", "HALF_BODY", "Hoa lá che nắng"),
     PoseSpec("her_hillside_meadow_dress_breeze", "HER", "FULL_BODY", "Dạo đồi gió núi"),
     PoseSpec("duo_mountain_cafe_balcony_chill", "DUO", "FULL_BODY", "Đôi ngắm view núi"),
+    PoseSpec("her_xmas_tree_glow_stand", "HER", "FULL_BODY", "Bên cây thông Noel"),
+    PoseSpec("her_holiday_cafe_warm_cup", "HER", "HALF_BODY", "Nâng cốc lễ hội"),
+    PoseSpec("duo_xmas_lights_close", "DUO", "FULL_BODY", "Đôi đêm Giáng Sinh"),
+    PoseSpec("crew_holiday_party_toast", "CREW", "HALF_BODY", "Nhóm tiệc lễ hội"),
+    PoseSpec("her_aodai_blossom_branch", "HER", "FULL_BODY", "Áo dài chạm hoa"),
+    PoseSpec("her_aodai_graceful_walk", "HER", "FULL_BODY", "Áo dài dạo xuân"),
+    PoseSpec("her_aodai_wooden_chair_tea", "HER", "FULL_BODY", "Áo dài thưởng trà"),
+    PoseSpec("him_tet_courtyard_stand", "HIM", "FULL_BODY", "Nam áo dài Tết"),
+    PoseSpec("duo_tet_aodai_stroll", "DUO", "FULL_BODY", "Đôi áo dài xuân"),
+    PoseSpec("crew_tet_family_reunion", "CREW", "FULL_BODY", "Sum vầy Tết"),
+    PoseSpec("her_beach_wave_walk_back", "HER", "FULL_BODY", "Dạo sóng biển"),
+    PoseSpec("duo_beach_sunset_stroll", "DUO", "FULL_BODY", "Đôi dạo bờ biển"),
 )
 
 

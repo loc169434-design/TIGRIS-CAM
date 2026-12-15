@@ -1,13 +1,13 @@
 {
   "id": "tigris_director_fp16",
   "model_name": "TigrisDirectorNet",
-  "version": 18,
-  "sha256": "4e17aeccf11fb577af297e55ffe7154e9ba060da0d7a162cda3baf6140a669ae",
+  "version": 21,
+  "sha256": "7e44d1c47547a52ce214eaa938cc6c9f440d3e171fff713a3bfdedd5e0a3c72d",
   "model_file": "tigris_director_fp16.tflite",
   "backbone": "mobilenetv4_conv_small.e2400_r224_in1k",
   "taxonomy_version": "1.0",
-  "checkpoint_epoch": 2,
-  "checkpoint_val_loss": 15.07401138014391,
+  "checkpoint_epoch": 3,
+  "checkpoint_val_loss": 16.252535234159325,
   "inputs": {
     "image": {
       "shape": [
@@ -44,7 +44,7 @@
     "scene_logits": {
       "shape": [
         1,
-        21
+        22
       ],
       "dtype": "float32"
     },
@@ -58,7 +58,7 @@
     "pose_logits": {
       "shape": [
         1,
-        88
+        100
       ],
       "dtype": "float32"
     },
@@ -152,7 +152,8 @@
       "rooftop_skyline",
       "mirror_elevator_indoor",
       "bookstore_workspace",
-      "mountain_scenic_view"
+      "mountain_scenic_view",
+      "festive_holiday_tet"
     ],
     "shot_scale_classes": [
       "FULL_BODY",
@@ -247,7 +248,19 @@
       "her_floral_branch_gentle_touch",
       "her_bouquet_sun_shield_smile",
       "her_hillside_meadow_dress_breeze",
-      "duo_mountain_cafe_balcony_chill"
+      "duo_mountain_cafe_balcony_chill",
+      "her_xmas_tree_glow_stand",
+      "her_holiday_cafe_warm_cup",
+      "duo_xmas_lights_close",
+      "crew_holiday_party_toast",
+      "her_aodai_blossom_branch",
+      "her_aodai_graceful_walk",
+      "her_aodai_wooden_chair_tea",
+      "him_tet_courtyard_stand",
+      "duo_tet_aodai_stroll",
+      "crew_tet_family_reunion",
+      "her_beach_wave_walk_back",
+      "duo_beach_sunset_stroll"
     ],
     "filter_classes": [
       "original",
@@ -289,97 +302,97 @@
   "artifacts": {
     "tflite_fp16": {
       "path": "export/out/tigris_director_fp16.tflite",
-      "bytes": 7919312,
-      "size_mb": 7.9193,
-      "sha256": "4e17aeccf11fb577af297e55ffe7154e9ba060da0d7a162cda3baf6140a669ae"
+      "bytes": 7929252,
+      "size_mb": 7.9293,
+      "sha256": "7e44d1c47547a52ce214eaa938cc6c9f440d3e171fff713a3bfdedd5e0a3c72d"
     },
     "coreml_fp16": {
       "path": "export/out/TigrisDirector.mlpackage",
-      "bytes": 7958176,
-      "size_mb": 7.9582
+      "bytes": 7968288,
+      "size_mb": 7.9683
     }
   },
   "parity_vs_pytorch_fp32": {
     "threshold": 0.08,
     "smoke_input": {
       "tflite_fp16": {
-        "max_abs_diff": 0.024972200393676758,
+        "max_abs_diff": 0.041909217834472656,
         "per_output_max_abs_diff": {
-          "scene_logits": 0.019110962748527527,
-          "shot_scale_logits": 0.006783485412597656,
-          "pose_logits": 0.02376842498779297,
-          "filter_logits": 0.0069037675857543945,
-          "camera_reg": 0.001961946487426758,
-          "anchor_heatmap": 0.007889360189437866,
-          "affordance_logits": 0.0030727386474609375,
-          "contact_xy": 0.00016158819198608398,
-          "metric_ref_out": 0.024972200393676758
+          "scene_logits": 0.02490299940109253,
+          "shot_scale_logits": 0.006759166717529297,
+          "pose_logits": 0.041909217834472656,
+          "filter_logits": 0.0103912353515625,
+          "camera_reg": 0.0054819583892822266,
+          "anchor_heatmap": 0.007808685302734375,
+          "affordance_logits": 0.015015482902526855,
+          "contact_xy": 0.0002875328063964844,
+          "metric_ref_out": 0.019080638885498047
         },
         "passed": true
       },
       "coreml_fp16": {
-        "max_abs_diff": 0.03580069541931152,
+        "max_abs_diff": 0.06351131200790405,
         "per_output_max_abs_diff": {
-          "scene_logits": 0.028135299682617188,
-          "shot_scale_logits": 0.002689838409423828,
-          "pose_logits": 0.03266572952270508,
-          "filter_logits": 0.006964325904846191,
-          "camera_reg": 0.013321876525878906,
-          "anchor_heatmap": 0.027640342712402344,
-          "affordance_logits": 0.007219910621643066,
-          "contact_xy": 0.0003566145896911621,
-          "metric_ref_out": 0.03580069541931152
+          "scene_logits": 0.04918694496154785,
+          "shot_scale_logits": 0.004520893096923828,
+          "pose_logits": 0.06351131200790405,
+          "filter_logits": 0.011572837829589844,
+          "camera_reg": 0.01668071746826172,
+          "anchor_heatmap": 0.00824594497680664,
+          "affordance_logits": 0.013188362121582031,
+          "contact_xy": 0.0019031167030334473,
+          "metric_ref_out": 0.03243458271026611
         },
         "passed": true
       },
       "onnx_fp32_pre_cleanup": {
-        "max_abs_diff": 7.3909759521484375e-06,
+        "max_abs_diff": 1.52587890625e-05,
         "per_output_max_abs_diff": {
-          "scene_logits": 4.291534423828125e-06,
-          "shot_scale_logits": 1.9073486328125e-06,
-          "pose_logits": 5.7220458984375e-06,
-          "filter_logits": 1.1920928955078125e-06,
-          "camera_reg": 9.5367431640625e-07,
-          "anchor_heatmap": 2.86102294921875e-06,
-          "affordance_logits": 1.3709068298339844e-06,
-          "contact_xy": 2.9802322387695312e-08,
-          "metric_ref_out": 7.3909759521484375e-06
+          "scene_logits": 5.4836273193359375e-06,
+          "shot_scale_logits": 5.245208740234375e-06,
+          "pose_logits": 1.52587890625e-05,
+          "filter_logits": 4.291534423828125e-06,
+          "camera_reg": 1.430511474609375e-06,
+          "anchor_heatmap": 7.62939453125e-06,
+          "affordance_logits": 2.294778823852539e-06,
+          "contact_xy": 1.1920928955078125e-07,
+          "metric_ref_out": 2.384185791015625e-06
         },
         "passed": true
       }
     },
     "heldout_test_10_samples": {
       "tflite_fp16": {
-        "max_abs_diff": 0.04601523280143738,
+        "max_abs_diff": 0.03907012939453125,
         "per_output_max_abs_diff": {
-          "scene_logits": 0.04601523280143738,
-          "shot_scale_logits": 0.0112762451171875,
-          "pose_logits": 0.042324066162109375,
-          "filter_logits": 0.01667332649230957,
-          "camera_reg": 0.00830693170428276,
-          "anchor_heatmap": 0.013752937316894531,
-          "affordance_logits": 0.027737975120544434,
-          "contact_xy": 0.0004933476448059082,
-          "metric_ref_out": 0.03423261642456055
+          "scene_logits": 0.0388636589050293,
+          "shot_scale_logits": 0.0296478271484375,
+          "pose_logits": 0.03907012939453125,
+          "filter_logits": 0.009813189506530762,
+          "camera_reg": 0.00700986385345459,
+          "anchor_heatmap": 0.01758098602294922,
+          "affordance_logits": 0.026853084564208984,
+          "contact_xy": 0.00047363340854644775,
+          "metric_ref_out": 0.02059626579284668
         },
-        "pose_sigmoid_max_abs_diff": 0.0056157708168029785,
-        "pose_top3_agreement": 0.9,
+        "pose_sigmoid_max_abs_diff": 0.004405498504638672,
+        "pose_top3_agreement": 1.0,
         "passed": true
       },
       "coreml_fp16": {
-        "max_abs_diff": 0.06118321418762207,
+        "max_abs_diff": 0.08573722839355469,
         "per_output_max_abs_diff": {
-          "scene_logits": 0.05076169967651367,
-          "shot_scale_logits": 0.016178607940673828,
-          "pose_logits": 0.06118321418762207,
-          "filter_logits": 0.013243675231933594,
-          "camera_reg": 0.02896857261657715,
-          "anchor_heatmap": 0.04101085662841797,
-          "affordance_logits": 0.04323601722717285,
-          "contact_xy": 0.0037517547607421875,
-          "metric_ref_out": 0.032729148864746094
+          "scene_logits": 0.068572998046875,
+          "shot_scale_logits": 0.052852630615234375,
+          "pose_logits": 0.08573722839355469,
+          "filter_logits": 0.019769668579101562,
+          "camera_reg": 0.0540996789932251,
+          "anchor_heatmap": 0.02621173858642578,
+          "affordance_logits": 0.04439139366149902,
+          "contact_xy": 0.003996551036834717,
+          "metric_ref_out": 0.06270909309387207
         },
-        "pose_sigmoid_max_abs_diff": 0.006971001625061035,
+        "pose_sigmoid_max_abs_diff": 0.00919651985168457,
         "pose_top3_agreement": 1.0
       }
     }
@@ -390,29 +403,29 @@
     "tflite_fp16_cpu_litert": {
       "runs": 30,
       "warmup": 5,
-      "p50_ms": 1.241166499312385,
-      "p95_ms": 2.2794044996771836,
-      "mean_ms": 1.4130124002501059,
-      "min_ms": 1.1344160011503845,
-      "max_ms": 3.07466600133921
+      "p50_ms": 1.1417705009080237,
+      "p95_ms": 1.1959703488173545,
+      "mean_ms": 1.1481623998406576,
+      "min_ms": 1.1237079997954424,
+      "max_ms": 1.2337080006545875
     },
     "coreml_fp16_coremltools": {
       "runs": 30,
       "warmup": 5,
-      "p50_ms": 0.39381249916914385,
-      "p95_ms": 0.6042984008672642,
-      "mean_ms": 0.42002353293355554,
-      "min_ms": 0.3669580000860151,
-      "max_ms": 0.7489579984394368
+      "p50_ms": 0.39045799894665834,
+      "p95_ms": 0.419889248405525,
+      "mean_ms": 0.39359999985511723,
+      "min_ms": 0.3725829992617946,
+      "max_ms": 0.43975000153295696
     },
     "pytorch_mps": {
       "runs": 30,
       "warmup": 5,
-      "p50_ms": 5.179583000426646,
-      "p95_ms": 5.624987650480762,
-      "mean_ms": 5.228016799325512,
-      "min_ms": 4.771959000208881,
-      "max_ms": 5.738624997320585
+      "p50_ms": 5.125458501424873,
+      "p95_ms": 5.587358849516022,
+      "mean_ms": 5.172538966993064,
+      "min_ms": 4.903667002508882,
+      "max_ms": 5.632415999571094
     }
   }
 }
