@@ -77,11 +77,11 @@ def test_taxonomy_v1_matches_spec_and_poses_json() -> None:
     assert taxonomy["shot_scales"]["PORTRAIT_CLOSEUP"]["zoom_range"] == [1.6, 3.0]
 
     poses = taxonomy["poses"]
-    assert len(poses) == 100
+    assert len(poses) == 104
     assert len(SCENE_CLASSES) == 22
     assert len(REF_ANCHOR_CLASSES) == 16
     assert tuple(p["id"] for p in poses) == POSE_CLASSES
-    assert [p["index"] for p in poses] == list(range(100))
+    assert [p["index"] for p in poses] == list(range(104))
     assert tuple(SHOT_SCALE_CLASSES.index(p["shot_scale"]) for p in poses) == POSE_SHOT_SCALE_INDICES
 
     for idx, base in enumerate(base_poses):
@@ -322,3 +322,30 @@ def test_release_bundle_writes_version_sha256_and_cleans_temp_onnx(tmp_path: Pat
     assert meta["sha256"] == expected_sha
     assert meta["id"] == "tigris_director_fp16"
     assert meta["parity_vs_pytorch_fp32"]["smoke_input"]["tflite_fp16"]["passed"] is True
+
+
+def test_adapt_state_dict_warmstarts_100_to_104_poses() -> None:
+    from common.paths import adapt_state_dict_for_model
+
+    torch.manual_seed(22)
+    model = TigrisDirectorNet(pretrained=False).eval()
+    legacy_100_state = {
+        k: (v[:100].clone() if k.startswith(("pose_head.2.", "pose_fpn_ref_head.3.", "pose_scene_ruler_head.2.")) else v.clone())
+        for k, v in model.state_dict().items()
+    }
+
+    warm_adapted = adapt_state_dict_for_model(model, legacy_100_state, pad_new_classes_for_eval=False)
+    model.load_state_dict(warm_adapted, strict=True)
+    assert torch.allclose(
+        warm_adapted["pose_head.2.weight"][100],
+        0.5 * (legacy_100_state["pose_head.2.weight"][23] + legacy_100_state["pose_head.2.weight"][33]),
+    )
+    assert torch.allclose(
+        warm_adapted["pose_head.2.weight"][103],
+        0.5 * (legacy_100_state["pose_head.2.weight"][22] + legacy_100_state["pose_head.2.weight"][85]),
+    )
+
+    eval_adapted = adapt_state_dict_for_model(model, legacy_100_state, pad_new_classes_for_eval=True)
+    assert torch.all(eval_adapted["pose_head.2.bias"][100:] == -20.0)
+    assert torch.all(eval_adapted["pose_head.2.weight"][100:] == 0.0)
+

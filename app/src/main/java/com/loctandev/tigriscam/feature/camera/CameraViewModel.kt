@@ -17,6 +17,8 @@ import com.loctandev.tigriscam.R
 import com.loctandev.tigriscam.ai.AffordanceKind
 import com.loctandev.tigriscam.ai.AutoShutterMode
 import com.loctandev.tigriscam.ai.AutoShutterStatus
+import com.loctandev.tigriscam.ai.DeadZoneAndExtremeAngleSolver
+import com.loctandev.tigriscam.ai.DeadZoneTriageMode
 import com.loctandev.tigriscam.ai.DeepSceneDirector
 import com.loctandev.tigriscam.ai.DirectorFrameOutput
 import com.loctandev.tigriscam.ai.LightingCondition
@@ -256,6 +258,7 @@ class CameraViewModel(
             is CameraIntent.UpdateSensorAngles -> {
                 val level = intent.isAvailable &&
                     abs(intent.rollDegrees) <= LEVEL_LOCK_THRESHOLD_DEGREES
+                var nextAutoPoseId: String? = null
                 _uiState.update { state ->
                     val liveOutput = state.directorOutput
                     val plan = liveOutput?.let { out ->
@@ -268,12 +271,30 @@ class CameraViewModel(
                             )
                         )
                     }
+                    if (plan != null &&
+                        state.isAiAutoDirectorEnabled &&
+                        !state.isPartnerAngleLocked &&
+                        !plan.shouldSuppressPoseOverlay &&
+                        plan.deadZoneTriageMode != DeadZoneTriageMode.NORMAL &&
+                        plan.recommendedPoseId.isNotBlank() &&
+                        plan.recommendedPoseId != state.selectedPoseId
+                    ) {
+                        val templates = state.poseTemplates
+                        if (templates.isEmpty() ||
+                            templates.any { it.id == plan.recommendedPoseId }
+                        ) {
+                            nextAutoPoseId = plan.recommendedPoseId
+                        }
+                    }
                     state.copy(
                         pitchDegrees = intent.pitchDegrees,
                         rollDegrees = intent.rollDegrees,
                         isLevel = level,
                         isSensorAvailable = intent.isAvailable,
-                        poseAnchor = if (state.selectedPoseId != null && plan != null) {
+                        poseAnchor = if (
+                            (state.selectedPoseId != null || nextAutoPoseId != null) &&
+                            plan != null
+                        ) {
                             plan.groundedAnchor
                         } else {
                             state.poseAnchor
@@ -294,6 +315,9 @@ class CameraViewModel(
                         },
                         isCameraAngleMatched = plan?.isCameraAngleMatched ?: false,
                         cameraAngleBadgeVi = plan?.cameraAngleBadgeVi,
+                        deadZoneTriageMode = plan?.deadZoneTriageMode ?: DeadZoneTriageMode.NORMAL,
+                        deadZoneBadgeVi = plan?.deadZoneBadgeVi,
+                        shouldSuppressPoseOverlay = plan?.shouldSuppressPoseOverlay ?: false,
                         aiDeltaPitchDeg = if (
                             intent.isAvailable &&
                             state.isAiAutoDirectorEnabled &&
@@ -304,6 +328,9 @@ class CameraViewModel(
                             state.aiDeltaPitchDeg
                         }
                     )
+                }
+                nextAutoPoseId?.let { targetPose ->
+                    selectPose(targetPose, isManual = false)
                 }
             }
 
@@ -329,7 +356,10 @@ class CameraViewModel(
                     it.copy(
                         directorOutput = null,
                         selectedPoseId = null,
-                        selectedPoseOutline = null
+                        selectedPoseOutline = null,
+                        deadZoneTriageMode = DeadZoneTriageMode.NORMAL,
+                        deadZoneBadgeVi = null,
+                        shouldSuppressPoseOverlay = false
                     )
                 }
                 applyAiZoomRatio(targetRatio = safeZoom, nearestPreset = preset)
@@ -488,6 +518,9 @@ class CameraViewModel(
                             posePerspectiveRollZDeg = 0f,
                             isCameraAngleMatched = false,
                             cameraAngleBadgeVi = null,
+                            deadZoneTriageMode = DeadZoneTriageMode.NORMAL,
+                            deadZoneBadgeVi = null,
+                            shouldSuppressPoseOverlay = false,
                             aiTargetZoomRatio = null,
                             sceneSpotterHint = null,
                             aiDeltaPitchDeg = 0.0f,
@@ -554,6 +587,9 @@ class CameraViewModel(
                         },
                         isCameraAngleMatched = plan.isCameraAngleMatched,
                         cameraAngleBadgeVi = plan.cameraAngleBadgeVi,
+                        deadZoneTriageMode = plan.deadZoneTriageMode,
+                        deadZoneBadgeVi = plan.deadZoneBadgeVi,
+                        shouldSuppressPoseOverlay = plan.shouldSuppressPoseOverlay,
                         aiTargetZoomRatio = plan.targetZoomRatio,
                         subjectCoach = plan.subjectCoach,
                         sceneSpotterHint = resolveSceneSpotterHint(
@@ -786,13 +822,19 @@ class CameraViewModel(
         directorCoordinator.setSelectedPoseId(poseId)
         val cachedOutline = _uiState.value.poseThumbnails[poseId]
         _uiState.update { state ->
+            val out = state.directorOutput
+            val resolvedAnchor = if (out != null && state.isSensorAvailable) {
+                computeDirectorPlan(out, state.copy(selectedPoseId = poseId)).groundedAnchor
+            } else {
+                resolvePoseAnchor(poseId, out)
+            }
             state.copy(
                 selectedPoseId = poseId,
                 selectedPoseOutline = cachedOutline,
                 isPoseManuallyLocked = isPoseManuallyLocked,
-                poseAnchor = resolvePoseAnchor(poseId, state.directorOutput),
-                isPoseMatched = resolveIsPoseMatched(poseId, state.directorOutput),
-                isPoseMirrored = resolveIsPoseMirrored(poseId, state.directorOutput),
+                poseAnchor = resolvedAnchor,
+                isPoseMatched = resolveIsPoseMatched(poseId, out),
+                isPoseMirrored = resolveIsPoseMirrored(poseId, out),
                 sceneSpotterHint = null
             )
         }
@@ -856,7 +898,9 @@ class CameraViewModel(
         if (_uiState.value.isAiAutoDirectorEnabled && latestOut != null) {
             val updatedState = _uiState.value
             val plan = computeDirectorPlan(output = latestOut, state = updatedState)
-            selectPose(plan.recommendedPoseId, isManual = false)
+            if (!plan.shouldSuppressPoseOverlay && plan.recommendedPoseId.isNotBlank()) {
+                selectPose(plan.recommendedPoseId, isManual = false)
+            }
         }
     }
 
@@ -1007,8 +1051,11 @@ class CameraViewModel(
     )
 
     private fun applyPlanImmediately(plan: SceneAutoDirectorPlan, outputTimestampMs: Long) {
-        selectPose(plan.recommendedPoseId, isManual = false)
-        lastAutoPoseSwitchMs = outputTimestampMs
+        if (plan.shouldSuppressPoseOverlay) return
+        if (plan.recommendedPoseId.isNotBlank()) {
+            selectPose(plan.recommendedPoseId, isManual = false)
+            lastAutoPoseSwitchMs = outputTimestampMs
+        }
         if (_uiState.value.lensFacing == CameraLensFacing.BACK) {
             applyAiZoomRatio(
                 targetRatio = plan.targetZoomRatio,
@@ -1034,20 +1081,36 @@ class CameraViewModel(
         snapshot: CameraUiState
     ) {
         if (!snapshot.isAiAutoDirectorEnabled || snapshot.isPartnerAngleLocked) return
+        if (plan.shouldSuppressPoseOverlay) return
 
-        // 1. Auto-fill pose silhouette (instant on empty, scene-cut, or new prop!)
-        if (!isPoseManuallyLocked) {
+        // 1. Auto-fill pose silhouette (instant on empty, scene-cut, dead-zone triage, or new prop!)
+        val mustRescueForbiddenFullBody =
+            isPoseManuallyLocked &&
+                snapshot.selectedPoseId != null &&
+                plan.deadZoneTriageMode in setOf(
+                    DeadZoneTriageMode.SKY_LOW_ANGLE_CREATIVE,
+                    DeadZoneTriageMode.CRAMPED_CORNER_RESCUE
+                ) &&
+                DeadZoneAndExtremeAngleSolver.isFullBodyPose(snapshot.selectedPoseId)
+        if (!isPoseManuallyLocked || mustRescueForbiddenFullBody) {
             val targetPose = plan.recommendedPoseId
             val templates = snapshot.poseTemplates
-            val isPoseAvailable = templates.isEmpty() || templates.any { it.id == targetPose }
+            val isPoseAvailable =
+                targetPose.isNotBlank() &&
+                    (templates.isEmpty() || templates.any { it.id == targetPose })
             if (isPoseAvailable && targetPose != snapshot.selectedPoseId) {
                 val isNewPhysicalProp =
                     output.affordanceKind != AffordanceKind.FREE_STANDING &&
                         output.affordanceKind != lastAutoAffordanceKind
+                val isDeadZoneTransition =
+                    plan.deadZoneTriageMode != DeadZoneTriageMode.NORMAL ||
+                        snapshot.deadZoneTriageMode != plan.deadZoneTriageMode
                 val shouldSnapImmediately =
                     snapshot.selectedPoseId == null ||
                         output.isSceneCut ||
-                        isNewPhysicalProp
+                        isNewPhysicalProp ||
+                        isDeadZoneTransition ||
+                        mustRescueForbiddenFullBody
 
                 if (shouldSnapImmediately) {
                     selectPose(targetPose, isManual = false)

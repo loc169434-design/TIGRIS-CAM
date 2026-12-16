@@ -1,12 +1,7 @@
 *.iml
 .gradle
 /local.properties
-/.idea/caches
-/.idea/libraries
-/.idea/modules.xml
-/.idea/workspace.xml
-/.idea/navEditor.xml
-/.idea/assetWizardSettings.xml
+/.idea/
 .DS_Store
 /build
 /captures
@@ -25,6 +20,13 @@ ml-training/**/__pycache__/
 *.onnx
 !ml-training/export/out/
 !ml-training/export/out/**
+ml-training/export/out/tigris_director_v*_fp16.npz
+ml-training/artifacts/logs/
+ml-training/artifacts/v6_mac/
+ml-training/artifacts/v7_director2/
+ml-training/artifacts/*_v13_multistyle_*
+ml-training/artifacts/*_v14_72poses_*
+ml-training/artifacts/eval_v15_pass*_benchmark.json
 
 # Backend virtual environment, caches & eval outputs
 backend/.venv/

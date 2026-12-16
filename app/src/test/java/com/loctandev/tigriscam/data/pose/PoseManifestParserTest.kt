@@ -207,10 +207,14 @@ class PoseManifestParserTest {
                 Triple("duo_tet_aodai_stroll", PoseCategory.DUO, "FULL_BODY"),
                 Triple("crew_tet_family_reunion", PoseCategory.CREW, "FULL_BODY"),
                 Triple("her_beach_wave_walk_back", PoseCategory.HER, "FULL_BODY"),
-                Triple("duo_beach_sunset_stroll", PoseCategory.DUO, "FULL_BODY")
+                Triple("duo_beach_sunset_stroll", PoseCategory.DUO, "FULL_BODY"),
+                Triple("her_ground_shoe_shadow_step", PoseCategory.HER, "FULL_BODY"),
+                Triple("duo_ground_sneakers_touch", PoseCategory.DUO, "FULL_BODY"),
+                Triple("crew_ground_shoe_circle", PoseCategory.CREW, "FULL_BODY"),
+                Triple("her_sky_lookup_canopy_reach", PoseCategory.HER, "HALF_BODY")
             )
 
-        assertEquals(100, templates.size)
+        assertEquals(104, templates.size)
         assertEquals(
             expectedPoses,
             templates.map { Triple(it.id, it.category, it.shotScale) }

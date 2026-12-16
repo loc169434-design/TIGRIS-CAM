@@ -1,4 +1,4 @@
-"""TigrisDirectorNet v18: 21-Scene Mountain/Floral/Cafe Mastery + 88-Pose Scale-Locked Router + Aesthetic Thirds Head."""
+"""TigrisDirectorNet v22: 22-Scene Multi-Prop Mastery + 104-Pose Extreme-Angle Router + Aesthetic Thirds Head."""
 
 from __future__ import annotations
 
@@ -38,13 +38,14 @@ SHOT_SCALE_CLASSES: tuple[str, ...] = (
     "PORTRAIT_CLOSEUP",
 )
 
-# Deterministic `shot_scale` index (`0=FULL_BODY, 1=HALF_BODY, 2=PORTRAIT_CLOSEUP`) for each of the 100 POSE_CLASSES
+# Deterministic `shot_scale` index (`0=FULL_BODY, 1=HALF_BODY, 2=PORTRAIT_CLOSEUP`) for each of the 104 POSE_CLASSES
 POSE_SHOT_SCALE_INDICES: tuple[int, ...] = (
     0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2, 2, 1, 1, 2, 1, 2, 1, 0, 0,
     0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0,
     1, 0, 2, 0, 0, 1, 0, 1, 0, 0, 1, 1, 1, 0, 0, 0, 1, 0, 0, 0,
     0, 1, 0, 0, 0, 0, 0, 1, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     1, 0, 0, 1, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 1,
 )
 
 POSE_CLASSES: tuple[str, ...] = (
@@ -148,6 +149,10 @@ POSE_CLASSES: tuple[str, ...] = (
     "crew_tet_family_reunion",
     "her_beach_wave_walk_back",
     "duo_beach_sunset_stroll",
+    "her_ground_shoe_shadow_step",
+    "duo_ground_sneakers_touch",
+    "crew_ground_shoe_circle",
+    "her_sky_lookup_canopy_reach",
 )
 
 FILTER_CLASSES: tuple[str, ...] = (

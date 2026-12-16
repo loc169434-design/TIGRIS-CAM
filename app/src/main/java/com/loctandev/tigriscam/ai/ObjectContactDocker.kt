@@ -67,7 +67,7 @@ object ObjectContactDocker {
     private const val SAFE_MAX_CX = 0.84f
     private const val SAFE_MIN_CY = 0.14f
     private const val SAFE_MAX_CY = 0.88f
-    private const val SAFE_MIN_H = 0.19f
+    private const val SAFE_MIN_H = 0.12f
     private const val SAFE_MAX_H = 0.94f
 
     private val VEHICLE_CATEGORIES = setOf("motorcycle", "bicycle", "car")
@@ -113,7 +113,8 @@ object ObjectContactDocker {
         "him_car_window_portrait",
         "her_cafe_terrace_mountain_gaze",
         "her_cafe_window_cup_daydream",
-        "her_bouquet_sun_shield_smile"
+        "her_bouquet_sun_shield_smile",
+        "her_sky_lookup_canopy_reach"
     )
 
     private val SPECS: Map<String, PoseContactSpec> = mapOf(
@@ -344,8 +345,8 @@ object ObjectContactDocker {
         ),
         "him_cafe_chair_table_sit" to PoseContactSpec(
             type = PoseInteractionType.CAFE_CHAIR_TABLE_SIT,
-            contactU = 0.72f,
-            contactV = 0.58f,
+            contactU = 0.78f,
+            contactV = 0.56f,
             headV = 0.037f,
             footV = 0.963f,
             pngAspect = 0.542f,
@@ -443,8 +444,8 @@ object ObjectContactDocker {
         ),
         "her_aodai_wooden_chair_tea" to PoseContactSpec(
             type = PoseInteractionType.SEAT_SIT,
-            contactU = 0.58f,
-            contactV = 0.56f,
+            contactU = 0.73f,
+            contactV = 0.58f,
             headV = 0.037f,
             footV = 0.962f,
             pngAspect = 0.430f,
@@ -652,16 +653,31 @@ object ObjectContactDocker {
         if (unboxedPlasticStool != null) {
             return mapped + unboxedPlasticStool
         }
-        val hasTableOrTeaVase = mapped.any {
+        val hasLaptopOrBook = mapped.any {
+            it.category in setOf("laptop", "book", "keyboard") && it.score >= 0.24f
+        }
+        val hasTableOrTeaVase = !hasLaptopOrBook && mapped.any {
             it.category in setOf("dining table", "vase", "cup", "bowl", "teapot") &&
                 it.score >= 0.22f
         }
-        if (hasTableOrTeaVase &&
-            !mapped.any { it.category in SEAT_CATEGORIES && it.score >= 0.32f }
-        ) {
+        val hasCafeTableOrWorkspaceProp = mapped.any {
+            (it.category in TABLE_CATEGORIES && it.score >= 0.24f) ||
+                (it.category in TABLETOP_PROP_CATEGORIES && it.score >= 0.24f)
+        }
+        val hasSideChairAlready = mapped.any {
+            it.category in SEAT_CATEGORIES && it.score >= 0.32f && it.bottom >= 0.64f
+        }
+        if (hasTableOrTeaVase && !hasSideChairAlready) {
             val unboxedTeaChair = detectUnboxedWoodenTeaChair(argbPixels, width, height)
             if (unboxedTeaChair != null) {
                 return mapped + unboxedTeaChair
+            }
+        }
+        if (hasCafeTableOrWorkspaceProp && !hasSideChairAlready) {
+            val unboxedCafeChair =
+                detectUnboxedAdjacentCafeChair(argbPixels, width, height, mapped)
+            if (unboxedCafeChair != null) {
+                return mapped + unboxedCafeChair
             }
         }
         if (hasBlockingForegroundProp) return mapped
@@ -754,55 +770,82 @@ object ObjectContactDocker {
             ?: buildStool(blueHits, blueMinX, blueMaxX, blueMinY, blueMaxY)
     }
 
-    private fun detectUnboxedWoodenTeaChair(
+    internal fun detectUnboxedWoodenTeaChair(
         argbPixels: IntArray,
         width: Int,
         height: Int
     ): DetectedSceneObject? {
         val inv255 = 1f / 255f
-        val y0 = (height * 0.46f).toInt().coerceIn(2, height - 6)
-        val y1 = (height * 0.84f).toInt().coerceIn(y0 + 6, height - 2)
-        val seatBandY0 = (height * 0.54f).toInt().coerceIn(y0, y1 - 2)
-        val seatBandY1 = (height * 0.76f).toInt().coerceIn(seatBandY0 + 2, y1)
-        val x0 = (width * 0.32f).toInt().coerceIn(2, width - 6)
+        val y0 = (height * 0.32f).toInt().coerceIn(2, height - 6)
+        val y1 = (height * 0.82f).toInt().coerceIn(y0 + 6, height - 2)
+        val seatBandY0 = (height * 0.50f).toInt().coerceIn(y0, y1 - 2)
+        val seatBandY1 = (height * 0.75f).toInt().coerceIn(seatBandY0 + 2, y1)
+        val x0 = (width * 0.34f).toInt().coerceIn(2, width - 6)
         val x1 = (width * 0.72f).toInt().coerceIn(x0 + 6, width - 2)
 
-        val xs = ArrayList<Int>(256)
-        val ys = ArrayList<Int>(256)
+        val seatXs = ArrayList<Int>(256)
+        val seatYs = ArrayList<Int>(256)
         var seatBandHits = 0
         var seatBandSampled = 0
-        for (y in y0..y1 step 2) {
-            val inSeatBand = y in seatBandY0..seatBandY1
+        for (y in seatBandY0..y1 step 2) {
+            val inCoreSeat = y <= seatBandY1
             for (x in x0..x1 step 2) {
                 val px = argbPixels[y * width + x]
                 val r = ((px ushr 16) and 0xFF) * inv255
                 val g = ((px ushr 8) and 0xFF) * inv255
                 val b = (px and 0xFF) * inv255
                 val lum = luma(r, g, b)
-                if (inSeatBand) seatBandSampled++
-                if (lum in 0.03f..0.22f && r >= b + 0.015f && r >= g) {
-                    xs += x
-                    ys += y
-                    if (inSeatBand) seatBandHits++
+                if (inCoreSeat) seatBandSampled++
+                if (lum in 0.03f..0.24f && r >= b + 0.015f && r >= g * 0.96f) {
+                    seatXs += x
+                    seatYs += y
+                    if (inCoreSeat) seatBandHits++
                 }
             }
         }
         if (seatBandSampled == 0 ||
-            (seatBandHits.toFloat() / seatBandSampled.toFloat()) < 0.13f ||
-            xs.size < 40
+            (seatBandHits.toFloat() / seatBandSampled.toFloat()) < 0.12f ||
+            seatXs.size < 36
         ) {
             return null
         }
-        xs.sort()
-        ys.sort()
-        val leftN = (xs[(xs.size * 0.06f).toInt()].toFloat() / width.toFloat())
-            .coerceIn(0.24f, 0.62f)
-        val rightN = (xs[(xs.size * 0.94f).toInt()].toFloat() / width.toFloat())
-            .coerceIn(leftN + 0.16f, 0.78f)
-        val topN = (ys[(ys.size * 0.06f).toInt()].toFloat() / height.toFloat())
-            .coerceIn(0.42f, 0.64f)
-        val botN = ((ys[(ys.size * 0.95f).toInt()].toFloat() / height.toFloat()) + 0.07f)
-            .coerceIn(topN + 0.24f, 0.86f)
+        seatXs.sort()
+        seatYs.sort()
+        val leftPx = seatXs[(seatXs.size * 0.06f).toInt()]
+        val rightPx = seatXs[(seatXs.size * 0.94f).toInt()]
+        if (rightPx <= leftPx + 4) return null
+
+        // Trace connected dark-wood backrest upward from seatBandY0 without jumping across a bright
+        // wall gap onto separate upper window shutters!
+        var connectedTopPx = seatYs[(seatYs.size * 0.06f).toInt()]
+        var gapRows = 0
+        val colSpan = ((rightPx - leftPx) / 2 + 1).coerceAtLeast(1)
+        for (y in (seatBandY0 - 2) downTo y0 step 2) {
+            var rowDarkWood = 0
+            for (x in leftPx..rightPx step 2) {
+                val px = argbPixels[y * width + x]
+                val r = ((px ushr 16) and 0xFF) * inv255
+                val g = ((px ushr 8) and 0xFF) * inv255
+                val b = (px and 0xFF) * inv255
+                val lum = luma(r, g, b)
+                if (lum in 0.03f..0.25f && r >= b + 0.015f && r >= g * 0.96f) {
+                    rowDarkWood++
+                }
+            }
+            if (rowDarkWood.toFloat() / colSpan.toFloat() >= 0.14f) {
+                connectedTopPx = y
+                gapRows = 0
+            } else {
+                gapRows++
+                if (gapRows >= 2) break
+            }
+        }
+
+        val leftN = (leftPx.toFloat() / width.toFloat()).coerceIn(0.36f, 0.64f)
+        val rightN = (rightPx.toFloat() / width.toFloat()).coerceIn(leftN + 0.16f, 0.76f)
+        val topN = (connectedTopPx.toFloat() / height.toFloat()).coerceIn(0.32f, 0.50f)
+        val botN = ((seatYs[(seatYs.size * 0.96f).toInt()].toFloat() / height.toFloat()) + 0.03f)
+            .coerceIn(max(0.73f, topN + 0.24f), 0.82f)
         return DetectedSceneObject(
             category = "chair",
             score = 0.68f,
@@ -811,6 +854,128 @@ object ObjectContactDocker {
             right = rightN,
             bottom = botN
         )
+    }
+
+    internal fun detectUnboxedAdjacentCafeChair(
+        argbPixels: IntArray,
+        width: Int,
+        height: Int,
+        existingObjects: List<DetectedSceneObject>
+    ): DetectedSceneObject? {
+        val inv255 = 1f / 255f
+        val tableOrProp = existingObjects
+            .filter {
+                (it.category in TABLE_CATEGORIES && it.score >= 0.24f) ||
+                    (it.category in TABLETOP_PROP_CATEGORIES && it.score >= 0.24f)
+            }
+            .maxByOrNull { it.area * it.score + 0.05f * it.score }
+            ?: return null
+
+        val preferRightSide = tableOrProp.centerX <= 0.54f
+        val sideRanges = if (preferRightSide) {
+            listOf(0.58f to 0.95f, 0.04f to 0.42f)
+        } else {
+            listOf(0.04f to 0.42f, 0.58f to 0.95f)
+        }
+
+        fun lumaAt(x: Int, y: Int): Float {
+            val px = argbPixels[y * width + x]
+            val r = ((px ushr 16) and 0xFF) * inv255
+            val g = ((px ushr 8) and 0xFF) * inv255
+            val b = (px and 0xFF) * inv255
+            return luma(r, g, b)
+        }
+
+        val backY0 = (height * 0.36f).toInt().coerceIn(2, height - 8)
+        val backY1 = (height * 0.62f).toInt().coerceIn(backY0 + 4, height - 6)
+        val legY0 = (height * 0.62f).toInt().coerceIn(4, height - 6)
+        val legY1 = (height * 0.91f).toInt().coerceIn(legY0 + 4, height - 3)
+
+        for ((xStartF, xEndF) in sideRanges) {
+            val sx0 = (xStartF * width).toInt().coerceIn(2, width - 6)
+            val sx1 = (xEndF * width).toInt().coerceIn(sx0 + 6, width - 3)
+
+            var woodOrMetalBack = 0
+            var backSamples = 0
+            var backGradSum = 0f
+            var backLumaSum = 0f
+            val hitXs = ArrayList<Int>(192)
+            var minBackY = backY1
+            for (y in backY0..backY1 step 2) {
+                for (x in sx0..sx1 step 2) {
+                    val px = argbPixels[y * width + x]
+                    val r = ((px ushr 16) and 0xFF) * inv255
+                    val g = ((px ushr 8) and 0xFF) * inv255
+                    val b = (px and 0xFF) * inv255
+                    val lum = luma(r, g, b)
+                    val gx = abs(lumaAt(x + 1, y) - lumaAt(x - 1, y))
+                    val gy = abs(lumaAt(x, y + 1) - lumaAt(x, y - 1))
+                    backLumaSum += lum
+                    backGradSum += 0.5f * (gx + gy)
+                    backSamples++
+                    val isWarmWood = lum in 0.06f..0.42f && r > b + 0.035f && r >= g
+                    val isDarkMetalFrame = lum in 0.04f..0.22f && (gx + gy) >= 0.09f
+                    if ((isWarmWood || isDarkMetalFrame) && (gx + gy) >= 0.045f) {
+                        woodOrMetalBack++
+                        hitXs += x
+                        if (y < minBackY) minBackY = y
+                    }
+                }
+            }
+            if (backSamples == 0) continue
+            val backHitRatio = woodOrMetalBack.toFloat() / backSamples.toFloat()
+            val meanBackLuma = backLumaSum / backSamples.toFloat()
+            val meanBackGrad = backGradSum / backSamples.toFloat()
+            if (backHitRatio < 0.038f || meanBackLuma > 0.56f || meanBackGrad < 0.024f) {
+                continue
+            }
+
+            // Verify vertical chair legs reaching y in [0.72..0.92]
+            var activeLegRows = 0
+            var totalLegRows = 0
+            var maxLegRow = legY0
+            for (y in legY0..legY1 step 2) {
+                var rowVertHits = 0
+                for (x in sx0..sx1 step 2) {
+                    val lum = lumaAt(x, y)
+                    val gx = abs(lumaAt(x + 1, y) - lumaAt(x - 1, y))
+                    val gy = abs(lumaAt(x, y + 1) - lumaAt(x, y - 1))
+                    if (lum <= 0.46f && gx >= 0.045f && gx > gy * 1.12f) {
+                        rowVertHits++
+                        hitXs += x
+                    }
+                }
+                totalLegRows++
+                if (rowVertHits >= 1) {
+                    activeLegRows++
+                    maxLegRow = y
+                }
+            }
+            val legBotNorm = maxLegRow.toFloat() / height.toFloat()
+            if (totalLegRows == 0 ||
+                activeLegRows.toFloat() / totalLegRows.toFloat() < 0.22f ||
+                legBotNorm < 0.72f ||
+                hitXs.size < 14
+            ) {
+                continue
+            }
+            hitXs.sort()
+            val leftN = (hitXs[(hitXs.size * 0.06f).toInt()].toFloat() / width.toFloat())
+                .coerceIn(xStartF, xEndF - 0.16f)
+            val rightN = (hitXs[(hitXs.size * 0.94f).toInt()].toFloat() / width.toFloat())
+                .coerceIn(leftN + 0.16f, xEndF)
+            val topN = (minBackY.toFloat() / height.toFloat()).coerceIn(0.34f, 0.52f)
+            val botN = legBotNorm.coerceIn(max(0.72f, topN + 0.28f), 0.92f)
+            return DetectedSceneObject(
+                category = "chair",
+                score = 0.65f,
+                left = leftN,
+                top = topN,
+                right = rightN,
+                bottom = botN
+            )
+        }
+        return null
     }
 
     private fun detectUnboxedSidewalkScooter(
@@ -971,7 +1136,8 @@ object ObjectContactDocker {
 
     /**
      * Infers 3D seat/bench facing direction (`true` = person should face LEFT, `false` = face RIGHT)
-     * from co-occurring tables/drinks (`b6`) or 3D bench backrest & open-walkway asymmetry (`b5`).
+     * by measuring the chair's 3D upper-backrest & open-floor asymmetry FIRST so a side tea-table
+     * next to the backrest/armrest (`v6_03`) never flips the sitter backwards through the chair!
      */
     fun inferSeatFacesLeft(
         argbPixels: IntArray?,
@@ -988,25 +1154,150 @@ object ObjectContactDocker {
             }
             .maxByOrNull { it.area * it.score } ?: return null
 
-        // 1. If a cafe table or tabletop drink/prop co-occurs, ALWAYS face toward the table/drink!
-        val tableRefX = detectedObjects
+        val tableObj = detectedObjects
             .filter { it.category in TABLE_CATEGORIES && it.score >= 0.25f && it.area >= 0.02f }
             .maxByOrNull { it.area * it.score }
-            ?.centerX
+        val tableRefX = tableObj?.centerX
             ?: detectedObjects
                 .filter { it.category in TABLETOP_PROP_CATEGORIES && it.score >= 0.25f }
                 .maxByOrNull { it.score }
                 ?.centerX
+
+        val hasValidPixels = argbPixels != null &&
+            width >= 32 &&
+            height >= 32 &&
+            argbPixels.size >= width * height
+
+        // 1. Measure 3D upper-backrest asymmetry FIRST when pixels are available!
+        var backrestScoreLeft = 0f
+        var backrestScoreRight = 0f
+        var physicalChairFacesLeft: Boolean? = null
+        if (hasValidPixels) {
+            val bx0 = (seat.left * width).toInt().coerceIn(2, width - 6)
+            val bx1 = (seat.right * width).toInt().coerceIn(bx0 + 4, width - 3)
+            val by0 = ((seat.top - 0.03f * seat.height).coerceAtLeast(0.02f) * height)
+                .toInt()
+                .coerceIn(2, height - 6)
+            val byMid = ((seat.top + 0.48f * seat.height) * height).toInt().coerceIn(
+                by0 + 2,
+                height - 3
+            )
+            val bxMid = (bx0 + bx1) / 2
+            val inv255 = 1f / 255f
+
+            fun lumaAt(x: Int, y: Int): Float {
+                val px = argbPixels[y * width + x]
+                val r = ((px ushr 16) and 0xFF) * inv255
+                val g = ((px ushr 8) and 0xFF) * inv255
+                val b = (px and 0xFF) * inv255
+                return 0.299f * r + 0.587f * g + 0.114f * b
+            }
+
+            fun darkBackrestMassAt(x: Int, y: Int): Float {
+                val px = argbPixels[y * width + x]
+                val r = ((px ushr 16) and 0xFF) * inv255
+                val g = ((px ushr 8) and 0xFF) * inv255
+                val b = (px and 0xFF) * inv255
+                val lum = 0.299f * r + 0.587f * g + 0.114f * b
+                val isDarkWoodOrIron =
+                    lum <= 0.36f && (r >= b || (max(r, max(g, b)) - min(r, min(g, b))) <= 0.14f)
+                return if (isDarkWoodOrIron) (0.42f - lum).coerceAtLeast(0f) else 0f
+            }
+
+            var leftUpperEdge = 0f
+            var leftDarkMass = 0f
+            var leftCnt = 0
+            for (y in by0 until byMid) {
+                for (x in bx0 until bxMid) {
+                    val gy = abs(lumaAt(x, y + 1) - lumaAt(x, y - 1))
+                    val gx = abs(lumaAt(x + 1, y) - lumaAt(x - 1, y))
+                    leftUpperEdge += 0.55f * gy + 0.45f * gx
+                    leftDarkMass += darkBackrestMassAt(x, y)
+                    leftCnt++
+                }
+            }
+            var rightUpperEdge = 0f
+            var rightDarkMass = 0f
+            var rightCnt = 0
+            for (y in by0 until byMid) {
+                for (x in bxMid until bx1) {
+                    val gy = abs(lumaAt(x, y + 1) - lumaAt(x, y - 1))
+                    val gx = abs(lumaAt(x + 1, y) - lumaAt(x - 1, y))
+                    rightUpperEdge += 0.55f * gy + 0.45f * gx
+                    rightDarkMass += darkBackrestMassAt(x, y)
+                    rightCnt++
+                }
+            }
+            val avgLeftUpper = if (leftCnt > 0) {
+                (leftUpperEdge + 0.55f * leftDarkMass) / leftCnt
+            } else {
+                0f
+            }
+            val avgRightUpper = if (rightCnt > 0) {
+                (rightUpperEdge + 0.55f * rightDarkMass) / rightCnt
+            } else {
+                0f
+            }
+
+            // Compare lower open floor brightness outside left vs right of the seat
+            val gy0 = (height * 0.68f).toInt().coerceIn(2, height - 4)
+            val gy1 = (height * 0.94f).toInt().coerceIn(gy0 + 1, height - 2)
+            var leftPathLuma = 0f
+            var leftPathCnt = 0
+            for (y in gy0..gy1 step 2) {
+                for (x in 2 until max(4, bx0)) {
+                    leftPathLuma += lumaAt(x, y)
+                    leftPathCnt++
+                }
+            }
+            var rightPathLuma = 0f
+            var rightPathCnt = 0
+            for (y in gy0..gy1 step 2) {
+                for (x in min(width - 4, bx1) until (width - 2)) {
+                    rightPathLuma += lumaAt(x, y)
+                    rightPathCnt++
+                }
+            }
+            val avgLeftGround = if (leftPathCnt > 0) leftPathLuma / leftPathCnt else 0.4f
+            val avgRightGround = if (rightPathCnt > 0) rightPathLuma / rightPathCnt else 0.4f
+
+            backrestScoreRight =
+                avgRightUpper + 0.18f * (avgLeftGround - avgRightGround).coerceAtLeast(0f)
+            backrestScoreLeft =
+                avgLeftUpper + 0.18f * (avgRightGround - avgLeftGround).coerceAtLeast(0f)
+
+            physicalChairFacesLeft = when {
+                backrestScoreRight > backrestScoreLeft * 1.16f -> true
+                backrestScoreLeft > backrestScoreRight * 1.16f -> false
+                else -> null
+            }
+        }
+
+        // 2. If physical backrest clearly sits on one side, NEVER let a side tea-table (`bàn trà
+        // cạnh tay ghế`) on the backrest side flip the sitter backwards through the backrest!
+        if (physicalChairFacesLeft != null) {
+            if (tableRefX != null && abs(tableRefX - seat.centerX) >= 0.04f) {
+                val tableFacesLeft = tableRefX < seat.centerX
+                if (tableFacesLeft == physicalChairFacesLeft) {
+                    return tableFacesLeft
+                }
+                val isSideTeaTableByArmrest = tableObj == null ||
+                    (min(tableObj.right, seat.right) - max(tableObj.left, seat.left)) > -0.02f ||
+                    tableObj.top >= seat.top + 0.06f ||
+                    abs(tableObj.centerX - seat.centerX) < 0.28f
+                if (isSideTeaTableByArmrest) {
+                    return physicalChairFacesLeft
+                }
+            }
+            return physicalChairFacesLeft
+        }
+
+        // 3. When backrest is symmetric or pixels are omitted, orient toward co-occurring table
         if (tableRefX != null && abs(tableRefX - seat.centerX) >= 0.04f) {
             return tableRefX < seat.centerX
         }
 
-        // 2. Otherwise inspect 3D bench backrest slat energy + open walkway brightness asymmetry
-        if (argbPixels == null ||
-            width < 32 ||
-            height < 32 ||
-            argbPixels.size < width * height
-        ) {
+        if (!hasValidPixels) {
             return if (seat.centerX > 0.56f) {
                 true
             } else if (seat.centerX < 0.44f) {
@@ -1015,67 +1306,7 @@ object ObjectContactDocker {
                 null
             }
         }
-        val bx0 = (seat.left * width).toInt().coerceIn(2, width - 6)
-        val bx1 = (seat.right * width).toInt().coerceIn(bx0 + 4, width - 3)
-        val by0 = (seat.top * height).toInt().coerceIn(2, height - 6)
-        val byMid = ((seat.top + 0.44f * seat.height) * height).toInt().coerceIn(
-            by0 + 2,
-            height - 3
-        )
-        val bxMid = (bx0 + bx1) / 2
 
-        val inv255 = 1f / 255f
-        fun lumaAt(x: Int, y: Int): Float {
-            val px = argbPixels[y * width + x]
-            val r = ((px ushr 16) and 0xFF) * inv255
-            val g = ((px ushr 8) and 0xFF) * inv255
-            val b = (px and 0xFF) * inv255
-            return 0.299f * r + 0.587f * g + 0.114f * b
-        }
-
-        var leftUpperGy = 0f
-        var leftCnt = 0
-        for (y in by0 until byMid) {
-            for (x in bx0 until bxMid) {
-                leftUpperGy += abs(lumaAt(x, y + 1) - lumaAt(x, y - 1))
-                leftCnt++
-            }
-        }
-        var rightUpperGy = 0f
-        var rightCnt = 0
-        for (y in by0 until byMid) {
-            for (x in bxMid until bx1) {
-                rightUpperGy += abs(lumaAt(x, y + 1) - lumaAt(x, y - 1))
-                rightCnt++
-            }
-        }
-        val avgLeftGy = if (leftCnt > 0) leftUpperGy / leftCnt else 0f
-        val avgRightGy = if (rightCnt > 0) rightUpperGy / rightCnt else 0f
-
-        // Compare lower ground luma outside left vs right of bench (bright paved path vs dark lawn)
-        val gy0 = (height * 0.68f).toInt().coerceIn(2, height - 4)
-        val gy1 = (height * 0.94f).toInt().coerceIn(gy0 + 1, height - 2)
-        var leftPathLuma = 0f
-        var leftPathCnt = 0
-        for (y in gy0..gy1 step 2) {
-            for (x in 2 until max(4, bx0)) {
-                leftPathLuma += lumaAt(x, y)
-                leftPathCnt++
-            }
-        }
-        var rightPathLuma = 0f
-        var rightPathCnt = 0
-        for (y in gy0..gy1 step 2) {
-            for (x in min(width - 4, bx1) until (width - 2)) {
-                rightPathLuma += lumaAt(x, y)
-                rightPathCnt++
-            }
-        }
-        val avgLeftGround = if (leftPathCnt > 0) leftPathLuma / leftPathCnt else 0.4f
-        val avgRightGround = if (rightPathCnt > 0) rightPathLuma / rightPathCnt else 0.4f
-
-        val backrestScoreRight = avgRightGy + 0.14f * (avgLeftGround - avgRightGround)
-        val backrestScoreLeft = avgLeftGy + 0.14f * (avgRightGround - avgLeftGround)
         return when {
             backrestScoreRight > backrestScoreLeft * 1.12f -> true
             backrestScoreLeft > backrestScoreRight * 1.12f -> false
@@ -1798,31 +2029,64 @@ object ObjectContactDocker {
                 seat.height <= 0.23f &&
                 seat.top >= 0.46f &&
                 (seat.height / seat.width.coerceAtLeast(0.03f)) <= 1.28f
+        val isCafeChairAtTable = spec.type == PoseInteractionType.CAFE_CHAIR_TABLE_SIT
+        val coTable = detectedObjects
+            .filter { it.category in TABLE_CATEGORIES && it.score >= 0.25f && it.area >= 0.02f }
+            .maxByOrNull { it.area * it.score }
         val facesLeft = seatFacesLeft ?: (seat.centerX >= 0.52f)
-        val seatSurfaceY = if (isLowSidewalkStool) {
-            (seat.top + 0.18f * seat.height).coerceIn(0.38f, 0.86f)
-        } else {
-            (seat.top + 0.48f * seat.height).coerceIn(0.42f, 0.86f)
+        val seatSurfaceY = when {
+            isLowSidewalkStool -> (seat.top + 0.18f * seat.height).coerceIn(0.38f, 0.86f)
+            isCafeChairAtTable -> (seat.top + 0.47f * seat.height).coerceIn(0.42f, 0.84f)
+            else -> (seat.top + 0.48f * seat.height).coerceIn(0.42f, 0.86f)
         }
-        val seatGroundY = seat.bottom.coerceIn(seatSurfaceY + 0.08f, 0.96f)
+        val seatGroundY = if (isCafeChairAtTable) {
+            // Mid-plane floor between back and front chair legs under 3D cafe perspective (`c01`)
+            (seat.bottom - 0.08f * seat.height).coerceIn(seatSurfaceY + 0.08f, 0.95f)
+        } else {
+            seat.bottom.coerceIn(seatSurfaceY + 0.08f, 0.96f)
+        }
         val hipToFootSpan = (spec.footV - spec.contactV).coerceAtLeast(0.28f)
-        // Standard 0.82m bistro chair / park bench vs 0.36m Vietnamese low plastic sidewalk stool!
-        val fullChairImpliedPngH = if (isLowSidewalkStool) {
-            (seat.height * (1.14f / 0.36f) / (spec.footV - spec.headV)).coerceIn(0.38f, 0.80f)
+        val pngH = if (isCafeChairAtTable) {
+            // Scale strictly to the 0.82m chair & 0.73m table (`seated human ~1.22m` ->
+            // `pngH ~ 0.50..0.58`, hands near tabletop level, sneakers planted on wooden floor!)
+            val effChairH = (seatGroundY - seat.top).coerceAtLeast(0.12f)
+            val chairImpliedPngH =
+                (effChairH * (1.05f / 0.82f) / (spec.footV - spec.headV)).coerceIn(0.30f, 0.60f)
+            val legDropImpliedPngH =
+                ((seatGroundY - seatSurfaceY) / hipToFootSpan).coerceIn(0.28f, 0.60f)
+            val tableImpliedPngH = if (coTable != null) {
+                val effTableH = (min(coTable.bottom, seat.bottom) - coTable.top)
+                    .coerceIn(0.14f, 0.50f)
+                (effTableH * (0.86f / 0.73f) / (spec.footV - spec.headV)).coerceIn(0.30f, 0.58f)
+            } else {
+                chairImpliedPngH
+            }
+            val seatImpliedPngH =
+                0.55f * legDropImpliedPngH + 0.28f * chairImpliedPngH + 0.17f * tableImpliedPngH
+            val neuralPngH =
+                (neuralBodyH * 0.84f / (spec.footV - spec.headV)).coerceIn(0.28f, 0.60f)
+            (0.84f * seatImpliedPngH + 0.16f * min(neuralPngH, seatImpliedPngH * 1.06f))
+                .coerceIn(SAFE_MIN_H, 0.60f)
         } else {
-            (seat.height * (1.22f / 0.82f) / (spec.footV - spec.headV)).coerceIn(0.32f, 0.80f)
+            // Standard 0.82m armchair / park bench vs 0.36m Vietnamese low plastic sidewalk stool!
+            val fullChairImpliedPngH = if (isLowSidewalkStool) {
+                (seat.height * (1.14f / 0.36f) / (spec.footV - spec.headV)).coerceIn(0.38f, 0.80f)
+            } else {
+                (seat.height * (1.22f / 0.82f) / (spec.footV - spec.headV)).coerceIn(0.32f, 0.80f)
+            }
+            val legDropImpliedPngH = ((seatGroundY - seatSurfaceY) / hipToFootSpan).coerceIn(
+                0.28f,
+                0.78f
+            )
+            val seatImpliedPngH = if (isLowSidewalkStool) {
+                0.75f * fullChairImpliedPngH + 0.25f * legDropImpliedPngH
+            } else {
+                0.55f * fullChairImpliedPngH + 0.45f * legDropImpliedPngH
+            }
+            val neuralPngH =
+                (neuralBodyH * 0.86f / (spec.footV - spec.headV)).coerceIn(0.28f, 0.80f)
+            (0.76f * seatImpliedPngH + 0.24f * neuralPngH).coerceIn(SAFE_MIN_H, 0.82f)
         }
-        val legDropImpliedPngH = ((seatGroundY - seatSurfaceY) / hipToFootSpan).coerceIn(
-            0.28f,
-            0.78f
-        )
-        val seatImpliedPngH = if (isLowSidewalkStool) {
-            0.75f * fullChairImpliedPngH + 0.25f * legDropImpliedPngH
-        } else {
-            0.55f * fullChairImpliedPngH + 0.45f * legDropImpliedPngH
-        }
-        val neuralPngH = (neuralBodyH * 0.86f / (spec.footV - spec.headV)).coerceIn(0.28f, 0.80f)
-        val pngH = (0.76f * seatImpliedPngH + 0.24f * neuralPngH).coerceIn(SAFE_MIN_H, 0.82f)
 
         val isMirrored = when (spec.nativeSide) {
             // Native LEFT = backrest on LEFT, person faces RIGHT -> mirror when facing LEFT!
@@ -1835,11 +2099,11 @@ object ObjectContactDocker {
         }
         val effContactU = if (isMirrored) 1f - spec.contactU else spec.contactU
         val drawWidthNorm = pngH * (spec.pngAspect / viewportAspect.coerceAtLeast(0.40f))
-        // Sit on the clean middle wooden/woven seat cushion away from outer foreground iron armrests!
-        val seatHorizFrac = if (spec.type == PoseInteractionType.CAFE_CHAIR_TABLE_SIT) {
-            if (facesLeft) 0.58f else 0.42f
-        } else {
-            if (facesLeft) 0.44f else 0.56f
+        // Sit squarely in the seat cushion pocket against the backrest while legs open forward!
+        val seatHorizFrac = when {
+            isCafeChairAtTable -> if (facesLeft) 0.58f else 0.42f
+            spec.contactU >= 0.70f -> if (facesLeft) 0.54f else 0.46f
+            else -> if (facesLeft) 0.44f else 0.56f
         }
         val targetSeatX = (seat.left + seatHorizFrac * seat.width).coerceIn(0.22f, 0.78f)
         val dockedCx = (targetSeatX - (effContactU - 0.50f) * drawWidthNorm)
@@ -1892,35 +2156,50 @@ object ObjectContactDocker {
             else ->
                 (tableProp?.centerX ?: table?.centerX ?: baseAnchor.cx).coerceIn(0.22f, 0.78f)
         }
+        val effViewportAspect = viewportAspect.coerceAtLeast(0.40f)
         val tabletopY = when {
             tableProp != null -> tableProp.bottom.coerceIn(0.36f, 0.94f)
 
-            table != null -> (table.top + 0.24f * table.height).coerceIn(0.38f, 0.94f)
+            table != null -> (table.top + 0.16f * table.height).coerceIn(0.36f, 0.94f)
 
             adjacentChair != null ->
                 (adjacentChair.top + 0.32f * adjacentChair.height).coerceIn(0.38f, 0.74f)
 
             else -> (baseAnchor.cy + 0.44f * baseAnchor.h).coerceIn(0.60f, 0.94f)
         }
+        // True waist-up human torso above tabletop is ~0.58m (NEVER 1.10m full standing body!)
         val propImpliedH = when {
             tableProp != null && tableProp.category in setOf("laptop", "book") -> {
                 val realW = if (tableProp.category == "laptop") 0.32f else 0.22f
-                (tableProp.width * DEFAULT_VIEWPORT_ASPECT * (1.10f / realW)).coerceIn(0.32f, 0.84f)
+                (tableProp.width * effViewportAspect * (0.58f / realW)).coerceIn(0.28f, 0.60f)
             }
 
-            tableProp != null && tableProp.category in setOf("cup", "wine glass", "bottle") -> {
-                val realH = if (tableProp.category == "bottle") 0.22f else 0.13f
-                (tableProp.height * (0.96f / realH)).coerceIn(0.32f, 0.84f)
+            tableProp != null &&
+                tableProp.category in setOf("cup", "wine glass", "bowl", "bottle") -> {
+                val realH = if (tableProp.category == "bottle") 0.22f else 0.12f
+                (tableProp.height * (0.58f / realH)).coerceIn(0.28f, 0.60f)
             }
 
-            else -> baseAnchor.h.coerceIn(0.32f, 0.84f)
+            else -> baseAnchor.h.coerceIn(0.28f, 0.62f)
         }
-        val rawPngH = (0.55f * baseAnchor.h.coerceIn(0.32f, 0.84f) + 0.45f * propImpliedH)
-            .coerceIn(0.32f, 0.84f)
+        val rawPngH = if (tableProp != null) {
+            (0.70f * propImpliedH + 0.30f * baseAnchor.h.coerceIn(0.28f, 0.58f))
+                .coerceIn(0.28f, 0.62f)
+        } else {
+            (0.55f * baseAnchor.h.coerceIn(0.28f, 0.64f) + 0.45f * propImpliedH)
+                .coerceIn(0.28f, 0.64f)
+        }
         val maxAspectLimitedH =
-            (viewportAspect.coerceAtLeast(0.40f) * 0.91f / spec.pngAspect.coerceAtLeast(0.30f))
-                .coerceIn(0.32f, 0.84f)
-        val pngH = min(rawPngH, maxAspectLimitedH)
+            (effViewportAspect * 0.91f / spec.pngAspect.coerceAtLeast(0.30f))
+                .coerceIn(0.28f, 0.84f)
+        val maxTableWidthSafeH = if (table != null) {
+            val widthRatioCap = if (spec.pngAspect > 0.95f) 0.96f else 0.62f
+            (table.width * widthRatioCap * effViewportAspect / spec.pngAspect.coerceAtLeast(0.30f))
+                .coerceIn(SAFE_MIN_H, 0.84f)
+        } else {
+            0.84f
+        }
+        val pngH = min(min(rawPngH, maxAspectLimitedH), maxTableWidthSafeH)
         val dockedCy = (tabletopY - (spec.contactV - 0.50f) * pngH)
             .coerceIn(SAFE_MIN_CY, SAFE_MAX_CY)
 

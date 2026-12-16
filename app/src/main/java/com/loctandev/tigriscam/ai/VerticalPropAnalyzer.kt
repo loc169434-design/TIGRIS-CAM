@@ -421,7 +421,7 @@ object VerticalPropAnalyzer {
             )
         }
 
-        val (measuredBaseY, measuredWidthFrac) = measurePropBaseAndWidth(
+        val (measuredBaseY, measuredWidthFrac, measuredCx) = measurePropBaseAndWidth(
             luma = luma,
             width = width,
             height = height,
@@ -430,7 +430,7 @@ object VerticalPropAnalyzer {
         )
 
         val normalizedScore = (max(bestRawProminence, bestPeak) * 2.15f).coerceIn(0f, 1f)
-        val rawCx = (bestX.toFloat() / width.toFloat()).coerceIn(MIN_X_FRACTION, MAX_X_FRACTION)
+        val rawCx = measuredCx.coerceIn(MIN_X_FRACTION, MAX_X_FRACTION)
         val propCx = if (normalizedScore >= VerticalPropDetection.DETECTION_THRESHOLD) {
             rawCx
         } else {
@@ -453,23 +453,41 @@ object VerticalPropAnalyzer {
         } else {
             measuredWidthFrac
         }
+        val effectiveBaseY = if (useLeftParkTrunk) {
+            0.76f
+        } else {
+            measuredBaseY
+        }
+        val hasFreestandingPoleAboveRoadway =
+            effectivePropCx != null &&
+                effectiveScore >= VerticalPropDetection.DETECTION_THRESHOLD &&
+                effectiveWidth <= 0.095f &&
+                effectiveBaseY <= 0.88f &&
+                isUniformRoadwayBelowBase(
+                    luma = luma,
+                    chroma = chroma,
+                    width = width,
+                    height = height,
+                    baseYNorm = effectiveBaseY
+                )
+        val resolvedStairRiserCount = if (hasFreestandingPoleAboveRoadway) {
+            0
+        } else {
+            stairRiserCount
+        }
         return VerticalPropDetection(
             propCx = effectivePropCx,
             propScore = effectiveScore,
             clutterScore = clutterScore,
             candidateCx = if (useLeftParkTrunk) 0.17f else (candidateCx ?: effectivePropCx),
-            propBaseY = if (useLeftParkTrunk) {
-                0.76f
-            } else {
-                measuredBaseY
-            },
+            propBaseY = effectiveBaseY,
             propWidthFraction = effectiveWidth,
             groundLineY = groundLineY,
             hasFloralCluster = hasFloralCluster,
             floralCx = floralCx,
             floralCy = floralCy,
             hasCrosswalkStripes = hasCrosswalkStripes && effectiveScore < 0.46f,
-            stairRiserCount = stairRiserCount,
+            stairRiserCount = resolvedStairRiserCount,
             hasForegroundTreeTrunk = useLeftParkTrunk || (hasLeftParkTrunk && rawCx <= 0.26f)
         )
     }
@@ -1166,7 +1184,7 @@ object VerticalPropAnalyzer {
         height: Int,
         centerX: Int,
         fallbackGroundY: Float
-    ): Pair<Float, Float> {
+    ): Triple<Float, Float, Float> {
         val innerHalfScan = max(4, (width * 0.052f).toInt())
         val outerHalfScan = max(6, (width * 0.115f).toInt())
         val midY0 = (height * 0.54f).toInt().coerceIn(2, height - 4)
@@ -1328,48 +1346,415 @@ object VerticalPropAnalyzer {
             innerLeftX to innerRightX
         }
         val rawSpanPx = (rightEdgePeakX - leftEdgePeakX).coerceAtLeast(3)
-        val widthFrac = (rawSpanPx.toFloat() / width.toFloat()).coerceIn(0.022f, 0.28f)
 
-        // 2. Trace trunk edges downward to find the lowest sustained ground-contact row on pavement
-        var lastTrunkRow = (height * 0.85f).toInt()
-        val edgeCheckLeft = leftEdgePeakX.coerceIn(3, width - 4)
-        val edgeCheckRight = rightEdgePeakX.coerceIn(3, width - 4)
+        // When `bestX` (`centerX`) peaks on ONE edge of a `4..16px` pole (because `thinHalf = 2`
+        // maximizes vertical gradient right along either boundary of a smooth concrete shaft),
+        // `scanEdgeRange`'s symmetric `centerX ± 2` guard can clamp the opposite edge to `4px`.
+        // Resolve true opposite-sign vertical boundary pairs `(lx, rx)` (`sgx(lx) * sgx(rx) < 0`)
+        // enclosing/touching `centerX` and weighted by upper-shaft vertical continuity!
+        val isThinOrMediumPoleCandidate = rawSpanPx <= (width * 0.115f).toInt()
+        val maxPolePairSpan = max(8, (width * 0.078f).toInt())
+        val pairLBound = (centerX - maxPolePairSpan).coerceAtLeast(2)
+        val pairRBound = (centerX + maxPolePairSpan).coerceAtMost(width - 3)
+        val upperVertGx = FloatArray(width)
+        val lowerSidewalkVertGx = FloatArray(width)
+        if (isThinOrMediumPoleCandidate) {
+            val upY0 = (height * 0.14f).toInt().coerceIn(2, height - 8)
+            val upY1 = (height * 0.39f).toInt().coerceIn(upY0 + 2, height - 6)
+            val upRows = ((upY1 - upY0) / 2 + 1).coerceAtLeast(1)
+            val swY0 = (height * 0.74f).toInt().coerceIn(4, height - 6)
+            val swY1 = (height * 0.86f).toInt().coerceIn(swY0 + 2, height - 4)
+            val swRows = ((swY1 - swY0) + 1).coerceAtLeast(1)
+            for (x in pairLBound..pairRBound) {
+                var sum = 0f
+                for (y in upY0..upY1 step 2) {
+                    val idx = y * width + x
+                    val gx = abs(luma[idx + 1] - luma[idx - 1])
+                    val gy = abs(luma[idx + width] - luma[idx - width])
+                    if (gx > gy * 0.85f) sum += gx
+                }
+                upperVertGx[x] = sum / upRows
+
+                var swSum = 0f
+                for (y in swY0..swY1) {
+                    val idx = y * width + x
+                    val gx = abs(luma[idx + 1] - luma[idx - 1])
+                    val gy = abs(luma[idx + width] - luma[idx - width])
+                    if (gx > gy * 0.85f) swSum += gx
+                }
+                lowerSidewalkVertGx[x] = swSum / swRows
+            }
+        }
+
+        fun findOppositeSignPolePairOnRow(
+            y: Int,
+            requireDarkShaft: Boolean = false
+        ): Pair<Int, Int>? {
+            val rowOff = y * width
+            var bestLx = -1
+            var bestRx = -1
+            var bestScore = 0f
+            for (lx in pairLBound..(centerX + 5).coerceAtMost(pairRBound - 3)) {
+                val idxL = rowOff + lx
+                val sgxL = luma[idxL + 1] - luma[idxL - 1]
+                if (requireDarkShaft && sgxL >= 0f) continue
+                val gxL = abs(sgxL)
+                if (gxL < 0.040f) continue
+                val gyL = abs(luma[idxL + width] - luma[idxL - width])
+                if (gxL <= gyL * 0.85f) continue
+                val rxMin = max(lx + 3, centerX - 5)
+                val rxMax = min(pairRBound, lx + maxPolePairSpan)
+                if (rxMin > rxMax) continue
+                val contL = upperVertGx[lx] + 0.85f * lowerSidewalkVertGx[lx]
+                val sL = gxL * (1.0f + 1.45f * contL)
+                val flankL = luma[idxL - 1]
+                for (rx in rxMin..rxMax) {
+                    val idxR = rowOff + rx
+                    val sgxR = luma[idxR + 1] - luma[idxR - 1]
+                    if (sgxL * sgxR >= 0f) continue
+                    val gxR = abs(sgxR)
+                    if (gxR < 0.040f) continue
+                    val gyR = abs(luma[idxR + width] - luma[idxR - width])
+                    if (gxR <= gyR * 0.85f) continue
+                    // Check 25%/50%/75% interior samples so a small white torn paper poster scrap
+                    // pasted on one side of a dark concrete pole (`13_pole_far_8m`) never tricks
+                    // the outer pole boundaries into collapsing onto the `3px` poster scrap!
+                    val q1Luma = luma[rowOff + lx + ((rx - lx) / 3).coerceAtLeast(1)]
+                    val midLuma = luma[rowOff + ((lx + rx) shr 1)]
+                    val q3Luma = luma[rowOff + rx - ((rx - lx) / 3).coerceAtLeast(1)]
+                    val flankR = luma[idxR + 1]
+                    val interiorConsistent = if (sgxL < 0f) {
+                        val darkSample = min(midLuma, min(q1Luma, q3Luma))
+                        darkSample <= min(flankL, flankR) - 0.015f
+                    } else {
+                        midLuma >= max(flankL, flankR) + 0.025f
+                    }
+                    if (!interiorConsistent) continue
+                    val contR = upperVertGx[rx] + 0.85f * lowerSidewalkVertGx[rx]
+                    val sR = gxR * (1.0f + 1.45f * contR)
+                    // Outdoor poles & tree trunks are predominantly dark silhouettes (`sgxL < 0`);
+                    // penalize narrow `3..4px` bright-on-dark internal poster/highlight streaks!
+                    val polarityWeight = if (sgxL < 0f) 1.30f else 0.68f
+                    val score = min(sL, sR) * polarityWeight
+                    if (score > bestScore) {
+                        bestScore = score
+                        bestLx = lx
+                        bestRx = rx
+                    }
+                }
+            }
+            return if (bestLx > 0 && bestRx > bestLx) bestLx to bestRx else null
+        }
+
+        var refinedLeftEdgeX = leftEdgePeakX
+        var refinedRightEdgeX = rightEdgePeakX
+        var hasBilateralPoleLock = false
+        if (isThinOrMediumPoleCandidate) {
+            // Stage A: Lock onto true outer shaft boundaries across upper bare shaft (`0.14..0.39`,
+            // above electrical boxes & arm-height pasted flyers!), sidewalk base (`0.75..0.86`),
+            // and mid shaft (`0.55..0.74`), preferring dark-shaft outer boundaries first so white
+            // poster scraps pasted at arm height (`0.55..0.75`) NEVER collapse the pole width!
+            val upperProbeY0 = (height * 0.14f).toInt().coerceIn(2, height - 10)
+            val upperProbeY1 = (height * 0.39f).toInt().coerceIn(upperProbeY0 + 2, height - 8)
+            val swProbeY0 = (height * 0.75f).toInt().coerceIn(4, height - 8)
+            val swProbeY1 = (height * 0.86f).toInt().coerceIn(swProbeY0 + 2, height - 5)
+            val lowerProbeY0 = (height * 0.55f).toInt().coerceIn(2, height - 8)
+            val lowerProbeY1 = (height * 0.74f).toInt().coerceIn(lowerProbeY0 + 2, height - 6)
+            val probeLxs = ArrayList<Int>(64)
+            val probeRxs = ArrayList<Int>(64)
+            for (y in upperProbeY0..upperProbeY1) {
+                val pair = findOppositeSignPolePairOnRow(y, requireDarkShaft = true) ?: continue
+                probeLxs += pair.first
+                probeRxs += pair.second
+            }
+            for (y in swProbeY0..swProbeY1) {
+                val pair = findOppositeSignPolePairOnRow(y, requireDarkShaft = true) ?: continue
+                probeLxs += pair.first
+                probeRxs += pair.second
+            }
+            for (y in lowerProbeY0..lowerProbeY1) {
+                val pair = findOppositeSignPolePairOnRow(y, requireDarkShaft = true) ?: continue
+                probeLxs += pair.first
+                probeRxs += pair.second
+            }
+            if (probeLxs.size < 5) {
+                probeLxs.clear()
+                probeRxs.clear()
+                for (y in lowerProbeY0..swProbeY1) {
+                    val pair = findOppositeSignPolePairOnRow(y, requireDarkShaft = false)
+                        ?: continue
+                    probeLxs += pair.first
+                    probeRxs += pair.second
+                }
+                if (probeLxs.size < 5) {
+                    for (y in upperProbeY0..upperProbeY1) {
+                        val pair = findOppositeSignPolePairOnRow(y, requireDarkShaft = false)
+                            ?: continue
+                        probeLxs += pair.first
+                        probeRxs += pair.second
+                    }
+                }
+            }
+            if (probeLxs.size >= 4) {
+                probeLxs.sort()
+                probeRxs.sort()
+                refinedLeftEdgeX = probeLxs[probeLxs.size / 2]
+                refinedRightEdgeX = probeRxs[probeRxs.size / 2]
+                hasBilateralPoleLock = (refinedRightEdgeX - refinedLeftEdgeX) >= 3
+            }
+        }
+
+        // 2. Trace trunk edges downward to find the exact sidewalk/pavement base row, stopping
+        // cleanly at any sidewalk curb above a uniform horizontal asphalt street (`13_pole_far_8m`)
+        var lastTrunkRow = midY0
+        val edgeCheckLeft = refinedLeftEdgeX.coerceIn(3, width - 4)
+        val edgeCheckRight = refinedRightEdgeX.coerceIn(3, width - 4)
         var anySustainedBelowMid = false
-        fun hasVerticalEdgeNear(cx: Int, row: Int): Boolean {
-            for (dx in -1..1) {
-                val idx = row * width + (cx + dx)
+        fun hasVerticalEdgeNear(cx: Int, row: Int, minGx: Float = 0.048f, maxDx: Int = 1): Boolean {
+            for (dx in -maxDx..maxDx) {
+                val x = (cx + dx).coerceIn(2, width - 3)
+                val idx = row * width + x
                 val gx = abs(luma[idx + 1] - luma[idx - 1])
                 val gy = abs(luma[idx + width] - luma[idx - width])
-                if (gx >= 0.048f && gx >= gy * 0.90f) return true
+                if (gx >= minGx && gx >= gy * 0.90f) return true
             }
             return false
         }
-        var gapRows = 0
+        val curbCheckStartY = (height * 0.68f).toInt()
+        val bilateralBaseStartY = (height * 0.71f).toInt()
+        val shaftMidX = ((edgeCheckLeft + edgeCheckRight) / 2).coerceIn(4, width - 5)
+        val curbHalfW = max(10, (width * 0.09f).toInt())
+        val curbX0 = (shaftMidX - curbHalfW).coerceAtLeast(2)
+        val curbX1 = (shaftMidX + curbHalfW).coerceAtMost(width - 3)
+        val flankProbeLeftX = (edgeCheckLeft - 3).coerceAtLeast(2)
+        val flankProbeRightX = (edgeCheckRight + 3).coerceAtMost(width - 3)
+
+        fun isDistinctPoleShaftOnRow(row: Int): Boolean {
+            if (row !in 2 until (height - 2)) return false
+            val rowOff = row * width
+            val coreLuma = (
+                luma[rowOff + (shaftMidX - 1)] +
+                    luma[rowOff + shaftMidX] +
+                    luma[rowOff + (shaftMidX + 1)]
+                ) / 3f
+            val centerGy = abs(
+                luma[(row + 1) * width + shaftMidX] - luma[(row - 1) * width + shaftMidX]
+            )
+            if (centerGy >= 0.095f) return false
+            val flankL = luma[rowOff + flankProbeLeftX]
+            val flankR = luma[rowOff + flankProbeRightX]
+            val darkerThanBoth = (flankL - coreLuma) >= 0.052f && (flankR - coreLuma) >= 0.052f
+            val brighterThanBoth = (coreLuma - flankL) >= 0.052f && (coreLuma - flankR) >= 0.052f
+            return darkerThanBoth || brighterThanBoth
+        }
+
+        var uniformGroundGapRows = 0
         for (y in (midY0 + 1) until botY1) {
             var activeNeighbors = 0
+            val requireBothEdges = hasBilateralPoleLock && y >= bilateralBaseStartY
+            val edgeSearchDx = if (requireBothEdges) 2 else 1
             for (dy in -1..1) {
-                if (hasVerticalEdgeNear(edgeCheckLeft, y + dy) ||
-                    hasVerticalEdgeNear(edgeCheckRight, y + dy)
-                ) {
+                val r = (y + dy).coerceIn(2, height - 3)
+                val hasL = hasVerticalEdgeNear(
+                    cx = edgeCheckLeft,
+                    row = r,
+                    minGx = if (requireBothEdges) 0.040f else 0.048f,
+                    maxDx = edgeSearchDx
+                )
+                val hasR = hasVerticalEdgeNear(
+                    cx = edgeCheckRight,
+                    row = r,
+                    minGx = if (requireBothEdges) 0.040f else 0.048f,
+                    maxDx = edgeSearchDx
+                )
+                val rowActive = if (requireBothEdges) {
+                    (hasL && hasR) && isDistinctPoleShaftOnRow(r)
+                } else {
+                    hasL || hasR
+                }
+                if (rowActive) {
                     activeNeighbors++
                 }
+            }
+            // Detect horizontal sidewalk curb line separating pole base from smooth asphalt street.
+            // CRITICAL: An occluded background shop-wall threshold BEHIND the pole (`y_preview=0.77`)
+            // does NOT have horizontal gradient across the pole center `shaftMidX - 1..shaftMidX + 1`
+            // AND still has dark concrete pole shaft rows continuing on the sidewalk below `y + 2..5`!
+            var isHorizontalCurbRow = false
+            if (anySustainedBelowMid && y >= curbCheckStartY && y + 6 < height - 2) {
+                var horizSum = 0f
+                var vertSum = 0f
+                var cnt = 0
+                for (x in curbX0..curbX1 step 2) {
+                    val idx = y * width + x
+                    horizSum += abs(luma[idx + width] - luma[idx - width])
+                    vertSum += abs(luma[idx + 1] - luma[idx - 1])
+                    cnt++
+                }
+                var centerHorizSum = 0f
+                for (cx in (shaftMidX - 1)..(shaftMidX + 1)) {
+                    val idx = y * width + cx
+                    centerHorizSum += abs(luma[idx + width] - luma[idx - width])
+                }
+                val centerHorizAvg = centerHorizSum / 3f
+                val avgHoriz = if (cnt > 0) horizSum / cnt else 0f
+                val avgVert = if (cnt > 0) vertSum / cnt else 0f
+                var shaftContinuesBelow = false
+                for (ny in (y + 2)..min(botY1 - 1, y + 5)) {
+                    if (isDistinctPoleShaftOnRow(ny) &&
+                        hasVerticalEdgeNear(edgeCheckLeft, ny, 0.040f, maxDx = 2) &&
+                        hasVerticalEdgeNear(edgeCheckRight, ny, 0.040f, maxDx = 2)
+                    ) {
+                        shaftContinuesBelow = true
+                        break
+                    }
+                }
+                if (avgHoriz >= 0.095f &&
+                    avgHoriz > avgVert * 1.85f &&
+                    centerHorizAvg >= 0.068f &&
+                    !shaftContinuesBelow &&
+                    activeNeighbors < 3
+                ) {
+                    isHorizontalCurbRow = true
+                }
+            }
+            if (isHorizontalCurbRow) {
+                lastTrunkRow = min(lastTrunkRow, (y - 3).coerceAtLeast(midY0))
+                break
             }
             if (activeNeighbors >= 2) {
                 lastTrunkRow = y
                 anySustainedBelowMid = true
-                gapRows = 0
-            } else if (y >= (height * 0.78f).toInt()) {
-                gapRows++
-                if (gapRows >= 4) break
+                uniformGroundGapRows = 0
+            } else if (anySustainedBelowMid && y >= curbCheckStartY) {
+                // Only stop for a gap once the pole shaft itself has dissolved into uniform ground
+                // (not when one edge momentarily passes in front of an equally dark background wall
+                // shadow before emerging onto the bright yellow sidewalk tiles!).
+                val rowOff = y * width
+                val coreL = luma[rowOff + shaftMidX]
+                val flankL = luma[rowOff + flankProbeLeftX]
+                val flankR = luma[rowOff + flankProbeRightX]
+                val flankMean = 0.5f * (flankL + flankR)
+                val dissolvedIntoGround = !hasBilateralPoleLock ||
+                    (abs(flankL - flankR) <= 0.14f && abs(coreL - flankMean) <= 0.055f)
+                if (dissolvedIntoGround) {
+                    uniformGroundGapRows++
+                    if (uniformGroundGapRows >= 3) break
+                }
             }
         }
-        val tracedBaseY = (lastTrunkRow.toFloat() / height.toFloat()).coerceIn(0.72f, 0.96f)
-        val resolvedBaseY = if (anySustainedBelowMid && tracedBaseY >= 0.82f) {
+
+        // 3. Measure bare concrete pole shaft width using the lower-quartile (`30th percentile`)
+        // opposite-sign boundary span across the clean lower-mid shaft (`cleanY0..cleanY1`, below
+        // strapped electrical boxes `tủ điện`), immune to `centerX` landing on either pole edge!
+        val effectiveSpanPx = if (isThinOrMediumPoleCandidate) {
+            val cleanY0 = max(
+                (height * 0.55f).toInt(),
+                lastTrunkRow - (height * 0.21f).toInt()
+            ).coerceIn(2, height - 6)
+            val cleanY1 = (lastTrunkRow - 2).coerceIn(cleanY0 + 2, height - 4)
+            val rowSpans = ArrayList<Int>(48)
+            for (y in cleanY0..cleanY1) {
+                val pair = findOppositeSignPolePairOnRow(y)
+                val alignsWithLockedOuterEdges =
+                    pair != null && (
+                        !hasBilateralPoleLock || (
+                            abs(pair.first - refinedLeftEdgeX) <= 3 &&
+                                abs(pair.second - refinedRightEdgeX) <= 3
+                            )
+                        )
+                if (pair != null && alignsWithLockedOuterEdges) {
+                    rowSpans += (pair.second - pair.first + 1)
+                } else if (hasBilateralPoleLock) {
+                    val rowOff = y * width
+                    var lxBest = -1
+                    var lxBestG = 0f
+                    for (x in max(2, refinedLeftEdgeX - 2)..min(width - 4, refinedLeftEdgeX + 2)) {
+                        val idx = rowOff + x
+                        val gx = abs(luma[idx + 1] - luma[idx - 1])
+                        val gy = abs(luma[idx + width] - luma[idx - width])
+                        if (gx >= 0.042f && gx > gy * 0.85f && gx > lxBestG) {
+                            lxBestG = gx
+                            lxBest = x
+                        }
+                    }
+                    var rxBest = -1
+                    var rxBestG = 0f
+                    for (
+                    x in max(3, refinedRightEdgeX - 2)..min(width - 3, refinedRightEdgeX + 2)
+                    ) {
+                        val idx = rowOff + x
+                        val gx = abs(luma[idx + 1] - luma[idx - 1])
+                        val gy = abs(luma[idx + width] - luma[idx - width])
+                        if (gx >= 0.042f && gx > gy * 0.85f && gx > rxBestG) {
+                            rxBestG = gx
+                            rxBest = x
+                        }
+                    }
+                    if (lxBest > 0 && rxBest >= lxBest + 3) {
+                        rowSpans += (rxBest - lxBest + 1)
+                    }
+                }
+            }
+            if (rowSpans.size >= 5) {
+                rowSpans.sort()
+                val p30 = rowSpans[(rowSpans.size * 0.30f).toInt()]
+                p30.coerceIn(3, max(rawSpanPx, (width * 0.075f).toInt()))
+            } else if (hasBilateralPoleLock) {
+                (refinedRightEdgeX - refinedLeftEdgeX + 1)
+                    .coerceIn(3, max(rawSpanPx, (width * 0.075f).toInt()))
+            } else {
+                rawSpanPx
+            }
+        } else {
+            rawSpanPx
+        }
+        val widthFrac = (effectiveSpanPx.toFloat() / width.toFloat()).coerceIn(0.020f, 0.28f)
+
+        val tracedBaseY = (lastTrunkRow.toFloat() / height.toFloat()).coerceIn(0.70f, 0.96f)
+        val resolvedBaseY = if (anySustainedBelowMid && tracedBaseY >= 0.71f) {
             tracedBaseY
         } else {
-            max(tracedBaseY, fallbackGroundY).coerceIn(0.76f, 0.95f)
+            max(tracedBaseY, fallbackGroundY).coerceIn(0.74f, 0.95f)
         }
-        return resolvedBaseY to widthFrac
+        val resolvedCx = if (hasBilateralPoleLock) {
+            ((refinedLeftEdgeX + refinedRightEdgeX) * 0.5f) / width.toFloat()
+        } else {
+            centerX.toFloat() / width.toFloat()
+        }
+        return Triple(resolvedBaseY, widthFrac, resolvedCx)
+    }
+
+    private fun isUniformRoadwayBelowBase(
+        luma: FloatArray,
+        chroma: FloatArray,
+        width: Int,
+        height: Int,
+        baseYNorm: Float
+    ): Boolean {
+        val roadY0 = ((baseYNorm + 0.045f) * height).toInt().coerceIn(4, height - 6)
+        val roadY1 = (height * 0.975f).toInt().coerceIn(roadY0 + 2, height - 2)
+        if (roadY1 - roadY0 < 5) return false
+        val x0 = (width * 0.14f).toInt().coerceIn(2, width - 6)
+        val x1 = (width * 0.86f).toInt().coerceIn(x0 + 4, width - 3)
+        var gxSum = 0f
+        var gySum = 0f
+        var chromaSum = 0f
+        var samples = 0
+        for (y in roadY0..roadY1 step 2) {
+            for (x in x0..x1 step 3) {
+                val idx = y * width + x
+                gxSum += abs(luma[idx + 1] - luma[idx - 1])
+                gySum += abs(luma[idx + width] - luma[idx - width])
+                chromaSum += chroma[idx]
+                samples++
+            }
+        }
+        if (samples == 0) return false
+        val meanGx = gxSum / samples
+        val meanGy = gySum / samples
+        val meanChroma = chromaSum / samples
+        return meanGx <= 0.055f && meanGy <= 0.055f && meanChroma <= 0.10f
     }
 
     private fun detectLowerZebraCrosswalk(
@@ -1513,10 +1898,17 @@ object VerticalPropAnalyzer {
                 }
             }
         }
-        // Require >= 4 periodic horizontal risers reaching the walkable lower ground plane (y >= 0.68)
+        // Require >= 4 periodic horizontal risers reaching the walkable lower foreground (y >= 0.78)
+        // with >= 2 foreground steps below y = 0.70 (rejects rolling metal shutters stopping at 0.71!)
         val lowerStart = (height * 0.38f).toInt()
         val lowerPeaks = peaks.filter { it >= lowerStart }
-        if (lowerPeaks.size < 4 || lowerPeaks.last() < (height * 0.68f).toInt()) return 0
+        val walkableFgStart = (height * 0.70f).toInt()
+        if (lowerPeaks.size < 4 ||
+            lowerPeaks.last() < (height * 0.78f).toInt() ||
+            lowerPeaks.count { it >= walkableFgStart } < 2
+        ) {
+            return 0
+        }
 
         val gaps = FloatArray(lowerPeaks.size - 1)
         var gapMean = 0f
@@ -1536,6 +1928,24 @@ object VerticalPropAnalyzer {
         val gapCv =
             kotlin.math.sqrt(gapVar / gaps.size.coerceAtLeast(1)) / gapMean.coerceAtLeast(1e-4f)
         if (maxGap > 0.22f || gapCv > 0.38f) return 0
+
+        // Perspective non-shrinkage: foreground (lower) step pitch must be >= 0.95x upper step pitch
+        if (gaps.size >= 3) {
+            val halfIdx = (gaps.size / 2).coerceAtLeast(1)
+            val upperSorted = gaps.copyOfRange(0, halfIdx).sorted()
+            val lowerSorted = gaps.copyOfRange(halfIdx, gaps.size).sorted()
+            val upperMedian = upperSorted[upperSorted.size / 2]
+            val lowerMedian = lowerSorted[lowerSorted.size / 2]
+            if (lowerMedian < upperMedian * 0.95f) return 0
+        }
+
+        // Reject wall rolling-shutter ribs sitting above a flat asphalt street in [0.83..0.96]
+        val hasStepInBottomBand = lowerPeaks.any { it >= (height * 0.83f).toInt() }
+        if (!hasStepInBottomBand &&
+            isUniformRoadwayBelowBase(luma, chroma, width, height, baseYNorm = 0.78f)
+        ) {
+            return 0
+        }
 
         // Stone/concrete/tile steps have low chroma (< 0.25), excluding high-chroma wooden bench slats
         var chromaSum = 0f

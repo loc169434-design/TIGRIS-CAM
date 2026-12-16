@@ -28,7 +28,10 @@ data class SceneAutoDirectorPlan(
     val cameraAngleBadgeVi: String,
     val recommendedEv: Float = 0f,
     val lightingBadgeVi: String? = null,
-    val subjectCoach: SubjectPlacementFeedback = SubjectPlacementFeedback()
+    val subjectCoach: SubjectPlacementFeedback = SubjectPlacementFeedback(),
+    val deadZoneTriageMode: DeadZoneTriageMode = DeadZoneTriageMode.NORMAL,
+    val deadZoneBadgeVi: String? = null,
+    val shouldSuppressPoseOverlay: Boolean = false
 )
 
 /**
@@ -76,7 +79,11 @@ object SceneCameraDirectorSolver {
         "her_pov_hand_reach",
         "her_high_angle_look_up",
         "him_wall_depth_lean",
-        "duo_pov_follow_me"
+        "duo_pov_follow_me",
+        "her_ground_shoe_shadow_step",
+        "duo_ground_sneakers_touch",
+        "crew_ground_shoe_circle",
+        "her_sky_lookup_canopy_reach"
     )
 
     fun solve(
@@ -90,11 +97,29 @@ object SceneCameraDirectorSolver {
         preferredCategory: PoseCategory?,
         activeManualPoseId: String? = null
     ): SceneAutoDirectorPlan {
-        val isHandheld = isSensorAvailable && abs(currentPitchDeg) < FLAT_DEVICE_PITCH_CUTOFF_DEG
         val effectiveCategory = inferEffectiveCategory(
             preferredCategory = preferredCategory,
             detectedPersonCount = output.perception.personCount
         )
+        val deadZone = DeadZoneAndExtremeAngleSolver.resolveFromOutput(
+            output = output,
+            currentPitchDeg = if (isSensorAvailable) currentPitchDeg else 0f,
+            currentRollDeg = if (isSensorAvailable) currentRollDeg else 0f,
+            effectiveCategory = effectiveCategory
+        )
+        if (deadZone.mode != DeadZoneTriageMode.NORMAL) {
+            return buildDeadZonePlan(
+                output = output,
+                deadZone = deadZone,
+                currentPitchDeg = currentPitchDeg,
+                currentZoomRatio = currentZoomRatio,
+                minZoomRatio = minZoomRatio,
+                maxZoomRatio = maxZoomRatio,
+                activeManualPoseId = activeManualPoseId
+            )
+        }
+
+        val isHandheld = isSensorAvailable && abs(currentPitchDeg) < FLAT_DEVICE_PITCH_CUTOFF_DEG
         val recommendedPoseId = chooseScenePoseId(
             output = output,
             category = effectiveCategory,
@@ -237,6 +262,102 @@ object SceneCameraDirectorSolver {
             recommendedEv = output.lightingReport.recommendedEv,
             lightingBadgeVi = output.lightingReport.coachingBadgeVi,
             subjectCoach = subjectCoach
+        )
+    }
+
+    private fun buildDeadZonePlan(
+        output: DirectorFrameOutput,
+        deadZone: DeadZoneTriageDecision,
+        currentPitchDeg: Float,
+        currentZoomRatio: Float,
+        minZoomRatio: Float,
+        maxZoomRatio: Float,
+        activeManualPoseId: String?
+    ): SceneAutoDirectorPlan {
+        val filterId = chooseSceneAndLightingFilterId(output)
+        if (deadZone.mode == DeadZoneTriageMode.UNSHOOTABLE_BLOCKED) {
+            val safeZoom = currentZoomRatio.coerceAtLeast(MIN_SAFE_ZOOM)
+            return SceneAutoDirectorPlan(
+                recommendedPoseId = activeManualPoseId ?: "",
+                recommendedFilterId = filterId,
+                targetZoomRatio = safeZoom,
+                nearestZoomPreset = mapZoomToNearestPreset(safeZoom, minZoomRatio),
+                groundedAnchor = output.anchor,
+                isPoseMirrored = false,
+                perspectiveTiltXDeg = 0f,
+                perspectiveRollZDeg = 0f,
+                targetPitchDeg = 0f,
+                effectiveDeltaPitchDeg = 0f,
+                rollErrorDeg = 0f,
+                isCameraAngleMatched = false,
+                cameraAngleBadgeVi = deadZone.deadZoneBadgeVi.orEmpty(),
+                recommendedEv = output.lightingReport.recommendedEv,
+                lightingBadgeVi = null,
+                subjectCoach = SubjectPlacementFeedback(),
+                deadZoneTriageMode = DeadZoneTriageMode.UNSHOOTABLE_BLOCKED,
+                deadZoneBadgeVi = deadZone.deadZoneBadgeVi,
+                shouldSuppressPoseOverlay = true
+            )
+        }
+
+        val effectiveMin = minZoomRatio.coerceIn(MIN_SAFE_ZOOM, 1.0f)
+        val reportedMax = if (maxZoomRatio > 1.05f) maxZoomRatio else MAX_SAFE_ZOOM
+        val effectiveMax = reportedMax.coerceIn(1.0f, MAX_SAFE_ZOOM)
+        val triagePose = deadZone.recommendedPoseId ?: "her_portrait_side_glow"
+        val resolvedPoseId = when (deadZone.mode) {
+            DeadZoneTriageMode.GROUND_OVERHEAD_CREATIVE ->
+                if (activeManualPoseId != null &&
+                    activeManualPoseId in DeadZoneAndExtremeAngleSolver.GROUND_CREATIVE_POSE_IDS
+                ) {
+                    activeManualPoseId
+                } else {
+                    triagePose
+                }
+
+            DeadZoneTriageMode.SKY_LOW_ANGLE_CREATIVE,
+            DeadZoneTriageMode.CRAMPED_CORNER_RESCUE ->
+                if (activeManualPoseId != null &&
+                    !DeadZoneAndExtremeAngleSolver.isFullBodyPose(activeManualPoseId)
+                ) {
+                    activeManualPoseId
+                } else {
+                    triagePose
+                }
+
+            else -> activeManualPoseId ?: triagePose
+        }
+        val targetZoom = (deadZone.idealZoomRatio ?: currentZoomRatio)
+            .coerceIn(effectiveMin, effectiveMax)
+        val nearestPreset = mapZoomToNearestPreset(targetZoom, minZoomRatio)
+        val lockedAnchor = deadZone.overrideAnchor ?: output.anchor
+        val badgeVi = deadZone.deadZoneBadgeVi.orEmpty()
+        val subjectCoach = SubjectPlacementCoach.evaluate(
+            perception = output.perception,
+            targetAnchor = lockedAnchor,
+            poseMatchScore = output.poseMatchScore,
+            lighting = output.lightingReport,
+            hasActivePose = resolvedPoseId.isNotBlank()
+        )
+        return SceneAutoDirectorPlan(
+            recommendedPoseId = resolvedPoseId,
+            recommendedFilterId = filterId,
+            targetZoomRatio = targetZoom,
+            nearestZoomPreset = nearestPreset,
+            groundedAnchor = lockedAnchor,
+            isPoseMirrored = false,
+            perspectiveTiltXDeg = 0f,
+            perspectiveRollZDeg = 0f,
+            targetPitchDeg = currentPitchDeg,
+            effectiveDeltaPitchDeg = 0f,
+            rollErrorDeg = 0f,
+            isCameraAngleMatched = true,
+            cameraAngleBadgeVi = badgeVi,
+            recommendedEv = output.lightingReport.recommendedEv,
+            lightingBadgeVi = output.lightingReport.coachingBadgeVi,
+            subjectCoach = subjectCoach,
+            deadZoneTriageMode = deadZone.mode,
+            deadZoneBadgeVi = deadZone.deadZoneBadgeVi,
+            shouldSuppressPoseOverlay = false
         )
     }
 
@@ -674,27 +795,40 @@ object SceneCameraDirectorSolver {
         // Harsh sun glare / backlight protective & rim-light pose override in open scenes
         val lightingCond = output.lightingReport.condition
         if (lightingCond == LightingCondition.HARSH_SUN_GLARE && !isCrew) {
+            if (output.topSceneId == "waterfront_beach") {
+                return when {
+                    isDuo -> "duo_beach_sunset_stroll"
+
+                    isMale -> "him_rooftop_railing_lean"
+
+                    currentZoomRatio >= 1.28f ||
+                        output.shotScale != DirectorShotScale.FULL_BODY ->
+                        "her_beach_hat_breeze"
+
+                    else -> "her_beach_wave_walk_back"
+                }
+            }
             return when {
                 isDuo -> "duo_walking_look_each"
-
                 isMale -> "him_jacket_over_shoulder"
-
-                output.topSceneId == "waterfront_beach" ->
-                    if (
-                        currentZoomRatio >= 1.28f ||
-                        output.shotScale != DirectorShotScale.FULL_BODY
-                    ) {
-                        "her_beach_hat_breeze"
-                    } else {
-                        "her_railing_sea_breeze"
-                    }
-
                 currentZoomRatio >= 1.35f -> "her_portrait_hand_hair"
-
                 else -> "her_look_back"
             }
         }
         if (lightingCond == LightingCondition.HARSH_BACKLIGHT && !isCrew) {
+            if (output.topSceneId == "waterfront_beach") {
+                return when {
+                    isDuo -> "duo_beach_sunset_stroll"
+
+                    isMale -> "him_rooftop_railing_lean"
+
+                    currentZoomRatio >= 1.28f ||
+                        output.shotScale != DirectorShotScale.FULL_BODY ->
+                        "her_beach_hat_breeze"
+
+                    else -> "her_beach_wave_walk_back"
+                }
+            }
             return when {
                 isDuo -> "duo_holding_hands"
 
@@ -972,6 +1106,15 @@ object SceneCameraDirectorSolver {
 
             "her_high_angle_look_up" -> return 1.25f.coerceIn(effectiveMin, effectiveMax)
 
+            "her_ground_shoe_shadow_step",
+            "duo_ground_sneakers_touch",
+            "crew_ground_shoe_circle" -> {
+                val wideGround = if (effectiveMin <= 0.75f) 0.65f else 1.0f
+                return wideGround.coerceIn(effectiveMin, effectiveMax)
+            }
+
+            "her_sky_lookup_canopy_reach" -> return 1.20f.coerceIn(effectiveMin, effectiveMax)
+
             "him_wall_depth_lean" -> return 1.05f.coerceIn(effectiveMin, effectiveMax)
 
             "her_flower_smell_closeup" -> return 1.85f.coerceIn(effectiveMin, effectiveMax)
@@ -1117,6 +1260,12 @@ object SceneCameraDirectorSolver {
 
             "her_high_angle_look_up" -> -9.5f
 
+            "her_ground_shoe_shadow_step",
+            "duo_ground_sneakers_touch",
+            "crew_ground_shoe_circle" -> -45.0f
+
+            "her_sky_lookup_canopy_reach" -> 28.0f
+
             "her_flower_crouch_touch", "him_street_crouch_cool" -> -3.5f
 
             "her_pov_hand_reach", "duo_pov_follow_me" -> 1.0f
@@ -1220,7 +1369,11 @@ object SceneCameraDirectorSolver {
         var resolvedH = baseAnchor.h
 
         // Gently shift open-scene subject away from blinding sun-flare hotspot quadrant
+        // (except on sandy shoreline strolls where cx is already anchored on the dry/wet sand side!)
+        val isShorelineStrollPose =
+            poseId in setOf("duo_beach_sunset_stroll", "her_beach_wave_walk_back")
         if (affordanceKind == AffordanceKind.FREE_STANDING &&
+            !isShorelineStrollPose &&
             lighting.condition == LightingCondition.HARSH_SUN_GLARE &&
             lighting.glareHotspotX != null
         ) {
@@ -1258,7 +1411,7 @@ object SceneCameraDirectorSolver {
             return baseAnchor.copy(
                 cx = resolvedCx.coerceIn(0.16f, 0.84f),
                 cy = baseAnchor.cy.coerceIn(0.14f, 0.88f),
-                h = resolvedH.coerceIn(0.19f, 0.94f)
+                h = resolvedH.coerceIn(0.12f, 0.94f)
             )
         }
 
@@ -1266,7 +1419,7 @@ object SceneCameraDirectorSolver {
         return NormalizedAnchor(
             cx = resolvedCx.coerceIn(0.16f, 0.84f),
             cy = (baseAnchor.cy + pitchCyShift).coerceIn(0.14f, 0.88f),
-            h = resolvedH.coerceIn(0.19f, 0.94f)
+            h = resolvedH.coerceIn(0.12f, 0.94f)
         )
     }
 
@@ -1285,6 +1438,14 @@ object SceneCameraDirectorSolver {
                 "Phối cảnh góc thấp"
 
             poseId == "her_high_angle_look_up" -> "Phối cảnh góc cao"
+
+            poseId in setOf(
+                "her_ground_shoe_shadow_step",
+                "duo_ground_sneakers_touch",
+                "crew_ground_shoe_circle"
+            ) -> "Góc chụp giày sáng tạo"
+
+            poseId == "her_sky_lookup_canopy_reach" -> "Góc hất nền trời"
 
             poseId == "her_pov_hand_reach" -> "Phối cảnh POV sâu"
 

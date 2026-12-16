@@ -117,6 +117,7 @@ import com.loctandev.tigriscam.ui.component.ChamferedButtonStyle
 import com.loctandev.tigriscam.ui.component.ChamferedDivider
 import com.loctandev.tigriscam.ui.component.ChamferedSurface
 import com.loctandev.tigriscam.ui.component.CompositionGridOverlay
+import com.loctandev.tigriscam.ui.component.DeadZoneCoachingPill
 import com.loctandev.tigriscam.ui.component.FocusExposureMarker
 import com.loctandev.tigriscam.ui.component.FriendlyToast
 import com.loctandev.tigriscam.ui.component.LevelIndicator
@@ -531,21 +532,23 @@ private fun BoxScope.ViewfinderOverlayLayer(
         modifier = Modifier.fillMaxSize()
     )
 
-    PoseOutlineOverlay(
-        outline = uiState.selectedPoseOutline,
-        heightFraction = uiState.poseAnchor.h,
-        anchorCx = uiState.poseAnchor.cx,
-        anchorCy = uiState.poseAnchor.cy,
-        isMatched = uiState.isPoseMatched ||
-            uiState.subjectCoach.action ==
-            com.loctandev.tigriscam.ai.SubjectCoachAction.POSE_MATCHED,
-        mirrorHorizontally = uiState.isPoseMirrored,
-        perspectiveTiltXDeg = uiState.posePerspectiveTiltXDeg,
-        perspectiveRollZDeg = uiState.posePerspectiveRollZDeg,
-        subjectCenterX = uiState.subjectCoach.subjectCenterX,
-        subjectCenterY = uiState.subjectCoach.subjectCenterY,
-        modifier = Modifier.fillMaxSize()
-    )
+    if (!uiState.shouldSuppressPoseOverlay) {
+        PoseOutlineOverlay(
+            outline = uiState.selectedPoseOutline,
+            heightFraction = uiState.poseAnchor.h,
+            anchorCx = uiState.poseAnchor.cx,
+            anchorCy = uiState.poseAnchor.cy,
+            isMatched = uiState.isPoseMatched ||
+                uiState.subjectCoach.action ==
+                com.loctandev.tigriscam.ai.SubjectCoachAction.POSE_MATCHED,
+            mirrorHorizontally = uiState.isPoseMirrored,
+            perspectiveTiltXDeg = uiState.posePerspectiveTiltXDeg,
+            perspectiveRollZDeg = uiState.posePerspectiveRollZDeg,
+            subjectCenterX = uiState.subjectCoach.subjectCenterX,
+            subjectCenterY = uiState.subjectCoach.subjectCenterY,
+            modifier = Modifier.fillMaxSize()
+        )
+    }
 
     if (uiState.isSensorAvailable) {
         LevelIndicator(
@@ -585,7 +588,14 @@ private fun BoxScope.ViewfinderOverlayLayer(
         modifier = Modifier.align(Alignment.TopCenter)
     )
 
-    if (uiState.isAiAutoDirectorEnabled &&
+    if (uiState.shouldSuppressPoseOverlay && uiState.toast == null) {
+        DeadZoneCoachingPill(
+            badgeVi = uiState.deadZoneBadgeVi ?: uiState.cameraAngleBadgeVi,
+            modifier = Modifier
+                .align(Alignment.Center)
+                .padding(horizontal = 24.dp)
+        )
+    } else if (uiState.isAiAutoDirectorEnabled &&
         uiState.directorOutput != null &&
         uiState.toast == null
     ) {
@@ -619,7 +629,8 @@ private fun BoxScope.ViewfinderOverlayLayer(
         }
     }
 
-    if (uiState.toast == null &&
+    if (!uiState.shouldSuppressPoseOverlay &&
+        uiState.toast == null &&
         uiState.directorOutput?.lightingReport?.coachingBadgeVi != null
     ) {
         LightingCoachPill(
@@ -641,7 +652,10 @@ private fun BoxScope.ViewfinderOverlayLayer(
             .padding(top = 64.dp, start = 24.dp, end = 24.dp)
     )
 
-    if (uiState.toast == null && uiState.isPartnerAngleLocked) {
+    if (!uiState.shouldSuppressPoseOverlay &&
+        uiState.toast == null &&
+        uiState.isPartnerAngleLocked
+    ) {
         val deltaPitchLock = uiState.pitchDegrees - uiState.partnerLockedPitchDeg
         val deltaRollLock = uiState.rollDegrees - uiState.partnerLockedRollDeg
         val isLockAligned =
@@ -653,14 +667,20 @@ private fun BoxScope.ViewfinderOverlayLayer(
                 .align(Alignment.BottomCenter)
                 .padding(bottom = 104.dp, start = 16.dp, end = 16.dp)
         )
-    } else if (uiState.toast == null && uiState.subjectCoach.hasPerson) {
+    } else if (!uiState.shouldSuppressPoseOverlay &&
+        uiState.toast == null &&
+        uiState.subjectCoach.hasPerson
+    ) {
         SubjectPlacementCoachPill(
             feedback = uiState.subjectCoach,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(bottom = 104.dp, start = 18.dp, end = 18.dp)
         )
-    } else if (uiState.toast == null && uiState.sceneSpotterHint != null) {
+    } else if (!uiState.shouldSuppressPoseOverlay &&
+        uiState.toast == null &&
+        uiState.sceneSpotterHint != null
+    ) {
         SceneSpotterPill(
             hint = uiState.sceneSpotterHint,
             onClick = { onIntent(CameraIntent.ApplySceneSpotterHint) },
@@ -669,6 +689,7 @@ private fun BoxScope.ViewfinderOverlayLayer(
                 .padding(bottom = 104.dp, start = 20.dp, end = 20.dp)
         )
     } else if (
+        !uiState.shouldSuppressPoseOverlay &&
         uiState.toast == null &&
         uiState.directorOutput?.aestheticHarmony?.coachingBadgeVi != null
     ) {

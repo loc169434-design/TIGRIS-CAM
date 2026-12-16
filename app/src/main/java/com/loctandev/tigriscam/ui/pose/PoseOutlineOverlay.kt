@@ -34,7 +34,7 @@ import kotlin.math.roundToInt
 
 private const val CROSSFADE_DURATION_MS = 110
 private const val ANCHOR_ANIMATION_DURATION_MS = 95
-internal const val POSE_MIN_HEIGHT_FRACTION = 0.18f
+internal const val POSE_MIN_HEIGHT_FRACTION = 0.12f
 internal const val POSE_MAX_HEIGHT_FRACTION = 0.94f
 internal const val POSE_MIN_ANCHOR_CY = 0.14f
 internal const val POSE_MAX_ANCHOR_CY = 0.88f

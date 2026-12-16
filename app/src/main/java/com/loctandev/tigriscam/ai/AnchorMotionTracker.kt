@@ -128,12 +128,12 @@ class AnchorMotionTracker(
         val flowCx = (trackedCx + bestDx.toFloat() / width.toFloat()).coerceIn(0.14f, 0.86f)
         val flowCy = (trackedCy + bestDy.toFloat() / height.toFloat()).coerceIn(0.14f, 0.88f)
 
-        // Blend optical flow + solver update across full far-to-near metric range [0.18..0.94]
+        // Blend optical flow + solver update across full far-to-near metric range [0.12..0.94]
         val blendFlow = if (affordanceKind != AffordanceKind.FREE_STANDING) 0.72f else 0.55f
         val oneMinus = 1f - blendFlow
         trackedCx = (blendFlow * flowCx + oneMinus * targetAnchor.cx).coerceIn(0.14f, 0.86f)
         trackedCy = (blendFlow * flowCy + oneMinus * targetAnchor.cy).coerceIn(0.14f, 0.88f)
-        trackedH = (0.55f * trackedH + 0.45f * targetAnchor.h).coerceIn(0.18f, 0.94f)
+        trackedH = (0.55f * trackedH + 0.45f * targetAnchor.h).coerceIn(0.12f, 0.94f)
 
         val newCenterX = (trackedCx * width).roundToInt().coerceIn(margin, width - 1 - margin)
         val newCenterY = (trackedCy * height).roundToInt().coerceIn(margin, height - 1 - margin)

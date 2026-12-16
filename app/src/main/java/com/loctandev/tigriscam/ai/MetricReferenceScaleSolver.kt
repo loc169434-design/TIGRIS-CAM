@@ -111,7 +111,7 @@ object MetricReferenceScaleSolver {
     private const val DEFAULT_VERTICAL_FOCAL_NORM = 1.04f
     private const val UNCLIPPED_MIN_EDGE = 0.025f
     private const val UNCLIPPED_MAX_EDGE = 0.975f
-    private const val MIN_BODY_H = 0.18f
+    private const val MIN_BODY_H = 0.12f
     private const val MAX_BODY_H = 0.93f
 
     private const val HER_HEIGHT_M = 1.63f
@@ -483,8 +483,8 @@ object MetricReferenceScaleSolver {
     ): Float {
         val humanM = humanHeightMetersForGroup(subjectGroupCode)
         val effFocal = DEFAULT_VERTICAL_FOCAL_NORM * zoomRatio.coerceAtLeast(0.55f)
-        val zMeters = (effFocal * humanM) / bodyHeightNorm.coerceAtLeast(0.14f)
-        return zMeters.coerceIn(1.0f, 14.0f)
+        val zMeters = (effFocal * humanM) / bodyHeightNorm.coerceAtLeast(0.10f)
+        return zMeters.coerceIn(1.0f, 16.0f)
     }
 
     /**
@@ -553,13 +553,14 @@ object MetricReferenceScaleSolver {
             mirrorRightX = activeMirrorRight,
             verticalPropCx = activeVerticalPropCx
         )
-        val archRulers = if (argbPixels != null &&
-            width >= 32 &&
-            height >= 32 &&
-            argbPixels.size >= width * height
-        ) {
+        val hasPixelFrame =
+            argbPixels != null &&
+                width >= 32 &&
+                height >= 32 &&
+                argbPixels.size >= width * height
+        val archRulers = if (hasPixelFrame) {
             scanArchitecturalRulers(
-                argbPixels = argbPixels,
+                argbPixels = argbPixels!!,
                 width = width,
                 height = height,
                 verticalProp = verticalProp,
@@ -570,7 +571,13 @@ object MetricReferenceScaleSolver {
         } else {
             extractFallbackPropRulers(verticalProp, humanM)
         }
-        val neuralRulers = decodeNeuralMetricRulers(metricRefOut20)
+        val vetoFalseStairRiser = hasPixelFrame && verticalProp.stairRiserCount < 4
+        val vetoFalseCrosswalk = hasPixelFrame && !verticalProp.hasCrosswalkStripes
+        val neuralRulers = decodeNeuralMetricRulers(
+            metricRefOut20 = metricRefOut20,
+            vetoFalseStairRiser = vetoFalseStairRiser,
+            vetoFalseCrosswalk = vetoFalseCrosswalk
+        )
 
         val allRulers = buildList {
             addAll(objectRulers)
@@ -600,6 +607,38 @@ object MetricReferenceScaleSolver {
         } else {
             0f
         }
+        val beachSceneIdx = DirectorTaxonomy.SCENE_CLASSES.indexOf("waterfront_beach")
+        val rawBeachProb = if (beachSceneIdx in rawSceneProbabilities.indices) {
+            rawSceneProbabilities[beachSceneIdx]
+        } else {
+            0f
+        }
+        val preliminaryTopIdx = rawSceneProbabilities.indices.maxByOrNull {
+            rawSceneProbabilities[it]
+        } ?: 0
+        val preliminaryTopScene =
+            DirectorTaxonomy.SCENE_CLASSES.getOrElse(preliminaryTopIdx) { "" }
+        val coastalScale = if (
+            !hasRealPersonInFrame &&
+            objectRulers.isEmpty() &&
+            !verticalProp.isDetected &&
+            !verticalProp.hasFullLengthMirrorFrame &&
+            !verticalProp.hasForegroundDoorwayPortal &&
+            !verticalProp.hasCrosswalkStripes &&
+            verticalProp.stairRiserCount < 4 &&
+            !hasVehicleBox
+        ) {
+            scanCoastalOrWideLandscapeScale(
+                argbPixels = argbPixels,
+                width = width,
+                height = height,
+                topSceneName = preliminaryTopScene,
+                rawBeachProb = rawBeachProb,
+                zoomRatio = zoomRatio
+            )
+        } else {
+            null
+        }
         val refinedScenes = refineSceneProbabilities(
             baseProbabilities = rawSceneProbabilities,
             rulers = allRulers,
@@ -608,7 +647,11 @@ object MetricReferenceScaleSolver {
             hasFullLengthMirrorFrame = verticalProp.hasFullLengthMirrorFrame,
             hasCrosswalkStripes = verticalProp.hasCrosswalkStripes,
             hasFloralCluster = verticalProp.hasFloralCluster,
-            mountainVistaStrength = mountainVistaStrength
+            mountainVistaStrength = mountainVistaStrength,
+            coastalStrength = coastalScale?.confidence ?: 0f,
+            hasVerticalPropDetected = verticalProp.isDetected,
+            vetoFalseStairRiser = vetoFalseStairRiser,
+            vetoFalseCrosswalk = vetoFalseCrosswalk
         )
         val topSceneIdx = refinedScenes.indices.maxByOrNull { refinedScenes[it] } ?: 0
         val topSceneName = DirectorTaxonomy.SCENE_CLASSES.getOrElse(topSceneIdx) { "" }
@@ -695,17 +738,46 @@ object MetricReferenceScaleSolver {
             .filter { it.confidence >= 0.45f }
             .sortedByDescending { it.confidence }
 
-        val effectiveTargetFootY = if (hasForegroundInteractiveObject) {
-            max(safeFootY, topObjFootY)
+        val standalonePoleRuler = if (!hasForegroundInteractiveObject) {
+            strongPhysical.firstOrNull {
+                it.kind in setOf(
+                    ReferenceAnchorKind.CONCRETE_UTILITY_POLE,
+                    ReferenceAnchorKind.STREET_LAMP_POST
+                )
+            }
         } else {
-            safeFootY
+            null
         }
+        val effectiveTargetFootY = when {
+            hasForegroundInteractiveObject -> max(safeFootY, topObjFootY)
+            standalonePoleRuler != null -> standalonePoleRuler.footY.coerceIn(0.68f, 0.96f)
+            else -> safeFootY
+        }
+        val resolvedCoastalScale = coastalScale
+            ?: if (
+                topSceneName == "waterfront_beach" &&
+                strongPhysical.isEmpty() &&
+                !verticalProp.isDetected &&
+                !hasVehicleBox
+            ) {
+                scanCoastalOrWideLandscapeScale(
+                    argbPixels = argbPixels,
+                    width = width,
+                    height = height,
+                    topSceneName = topSceneName,
+                    rawBeachProb = refinedScenes.getOrElse(beachSceneIdx) { 0f },
+                    zoomRatio = zoomRatio
+                )
+            } else {
+                null
+            }
+        val effectiveHorizonY = resolvedCoastalScale?.horizonY ?: horizonY
         val calibratedH = if (strongPhysical.isNotEmpty()) {
             val consensusPhysicalH = resolveDepthLayerConsensusH(
                 rulers = strongPhysical,
                 targetCx = 0.50f,
                 targetFootY = effectiveTargetFootY,
-                horizonY = horizonY
+                horizonY = effectiveHorizonY
             )
             val topConf = strongPhysical.first().confidence.coerceIn(0.45f, 0.94f)
             val hasFacadePoleCap = strongPhysical.any {
@@ -723,7 +795,7 @@ object MetricReferenceScaleSolver {
                 it.kind in setOf(
                     ReferenceAnchorKind.CONCRETE_UTILITY_POLE,
                     ReferenceAnchorKind.STREET_LAMP_POST
-                ) && it.observedSizeNorm <= 0.055f
+                ) && it.observedSizeNorm <= 0.058f
             }
             val hasDistantPoleRuler = distantPoleRuler != null
             val poleProjH = distantPoleRuler?.let {
@@ -731,11 +803,11 @@ object MetricReferenceScaleSolver {
                     refImpliedH = it.impliedHumanHeightAtRef,
                     refFootY = it.footY,
                     targetFootY = effectiveTargetFootY,
-                    horizonY = horizonY
+                    horizonY = effectiveHorizonY
                 )
             }
             val rulerWeight = if (hasFacadePoleCap || hasDistantPoleRuler) {
-                0.86f
+                0.88f
             } else {
                 (0.42f + 0.45f * topConf).coerceIn(0.58f, 0.86f)
             }
@@ -746,13 +818,15 @@ object MetricReferenceScaleSolver {
                 rulers = strongPhysical
             )
             if (poleProjH != null) {
-                min(depthClamped, max(0.35f, poleProjH * 1.25f)).coerceIn(MIN_BODY_H, 0.40f)
+                min(depthClamped, poleProjH * 1.06f).coerceIn(MIN_BODY_H, 0.40f)
             } else if (hasFacadePoleCap) {
-                min(depthClamped, max(0.34f, consensusPhysicalH * 1.15f))
+                min(depthClamped, consensusPhysicalH * 1.06f)
                     .coerceIn(MIN_BODY_H, MAX_BODY_H)
             } else {
                 depthClamped.coerceIn(MIN_BODY_H, MAX_BODY_H)
             }
+        } else if (resolvedCoastalScale != null) {
+            resolvedCoastalScale.bodyHeightNorm.coerceIn(0.23f, 0.30f)
         } else if (hasNeuralScooterContext && objectRulers.isEmpty()) {
             val neuralScooterRuler = neuralRulers.firstOrNull {
                 it.kind in setOf(
@@ -784,12 +858,226 @@ object MetricReferenceScaleSolver {
         return MetricScaleCalibration(
             calibratedBodyH = calibratedH,
             estimatedDistanceMeters = distM,
-            horizonY = horizonY,
+            horizonY = effectiveHorizonY,
             primaryRuler = allRulers.firstOrNull(),
             detectedRulers = allRulers,
             refinedSceneProbabilities = refinedScenes,
             refinedTopSceneIndex = topSceneIdx,
             distanceBadgeVi = formatDistanceBadgeVi(distM, calibratedH)
+        )
+    }
+
+    internal data class CoastalShorelineScale(
+        val bodyHeightNorm: Float,
+        val horizonY: Float,
+        val confidence: Float
+    )
+
+    /**
+     * Coastal Shoreline & Wide-Horizon Metric Ruler (`BUG 3b`):
+     * When `waterfront_beach` (or wide coastal pixels with high sky/sunset horizon `y <= 0.36f` +
+     * receding ocean surf wave bands + wet sand and no foreground furniture/vehicles) is viewed,
+     * estimates true wide-shoreline human scale (`calibratedBodyH in 0.23f..0.30f`, `~7m–9m`).
+     */
+    internal fun scanCoastalOrWideLandscapeScale(
+        argbPixels: IntArray?,
+        width: Int,
+        height: Int,
+        topSceneName: String,
+        rawBeachProb: Float = 0f,
+        zoomRatio: Float = 1.0f
+    ): CoastalShorelineScale? {
+        if (argbPixels == null ||
+            width < 32 ||
+            height < 32 ||
+            argbPixels.size < width * height
+        ) {
+            return if (topSceneName == "waterfront_beach" && zoomRatio <= 1.28f) {
+                CoastalShorelineScale(
+                    bodyHeightNorm = (0.26f * zoomRatio.coerceIn(0.85f, 1.25f))
+                        .coerceIn(0.23f, 0.30f),
+                    horizonY = 0.30f,
+                    confidence = 0.55f
+                )
+            } else {
+                null
+            }
+        }
+
+        val pixelCount = width * height
+        val luma = FloatArray(pixelCount)
+        val rCh = FloatArray(pixelCount)
+        val gCh = FloatArray(pixelCount)
+        val bCh = FloatArray(pixelCount)
+        val inv255 = 1f / 255f
+        for (i in 0 until pixelCount) {
+            val px = argbPixels[i]
+            val r = ((px ushr 16) and 0xFF) * inv255
+            val g = ((px ushr 8) and 0xFF) * inv255
+            val b = (px and 0xFF) * inv255
+            rCh[i] = r
+            gCh[i] = g
+            bCh[i] = b
+            luma[i] = 0.299f * r + 0.587f * g + 0.114f * b
+        }
+
+        val x0 = (width * 0.08f).toInt().coerceIn(2, width - 6)
+        val x1 = (width * 0.92f).toInt().coerceIn(x0 + 4, width - 3)
+        val colSamples = ((x1 - x0) / 2 + 1).coerceAtLeast(1)
+
+        // Reject urban/indoor walls with sharp upright vertical edges across upper-mid frame
+        val vertY0 = (height * 0.10f).toInt().coerceIn(2, height - 6)
+        val vertY1 = (height * 0.54f).toInt().coerceIn(vertY0 + 2, height - 4)
+        var sharpVert = 0
+        var vertTotal = 0
+        for (y in vertY0..vertY1 step 2) {
+            val row = y * width
+            for (x in x0..x1 step 2) {
+                val idx = row + x
+                val gx = abs(luma[idx + 1] - luma[idx - 1])
+                val gy = abs(luma[idx + width] - luma[idx - width])
+                if (gx >= 0.095f && gx > gy * 1.45f) sharpVert++
+                vertTotal++
+            }
+        }
+        if (vertTotal > 0 && sharpVert.toFloat() / vertTotal.toFloat() >= 0.055f) {
+            return null
+        }
+
+        // 1. Locate sky-to-ocean horizontal horizon row in y = [0.08 .. 0.37]
+        val hY0 = (height * 0.08f).toInt().coerceIn(2, height - 8)
+        val hY1 = (height * 0.37f).toInt().coerceIn(hY0 + 2, height - 6)
+        var bestHorizonRow = -1
+        var bestHorizonScore = 0f
+        for (y in hY0..hY1) {
+            var gySum = 0f
+            var horizDomCols = 0
+            for (x in x0..x1 step 2) {
+                val idx = y * width + x
+                val gx = abs(luma[idx + 1] - luma[idx - 1])
+                val gy = abs(luma[idx + width] - luma[idx - width])
+                gySum += gy
+                if (gy >= 0.032f && gy > gx * 1.25f) horizDomCols++
+            }
+            val horizFrac = horizDomCols.toFloat() / colSamples.toFloat()
+            val score = (gySum / colSamples.toFloat()) * (0.40f + 0.60f * horizFrac)
+            if (horizFrac >= 0.22f && score > bestHorizonScore) {
+                bestHorizonScore = score
+                bestHorizonRow = y
+            }
+        }
+        if (bestHorizonRow < 0) return null
+        val yHorizonNorm = bestHorizonRow.toFloat() / height.toFloat()
+        if (yHorizonNorm > 0.365f) return null
+
+        // Verify bright sky / golden sunset above yHorizonNorm
+        var skyLumaSum = 0f
+        var skyCnt = 0
+        for (y in 2 until bestHorizonRow step 2) {
+            val row = y * width
+            for (x in x0..x1 step 3) {
+                skyLumaSum += luma[row + x]
+                skyCnt++
+            }
+        }
+        val meanSkyLuma = if (skyCnt > 0) skyLumaSum / skyCnt else 0f
+        if (meanSkyLuma < 0.42f) return null
+
+        // 2. Scan ocean surf wave bands below horizon and warm wet/dry sand in lower shore
+        val surfY0 = (bestHorizonRow + max(3, (height * 0.025f).toInt())).coerceIn(3, height - 6)
+        val surfY1 = (height * 0.72f).toInt().coerceIn(surfY0 + 4, height - 4)
+        val surfRowScore = FloatArray(height)
+        var waterOrFoamPixels = 0
+        var surfSamples = 0
+        for (y in surfY0..surfY1) {
+            var waveGy = 0f
+            val row = y * width
+            for (x in x0..x1 step 2) {
+                val idx = row + x
+                val gx = abs(luma[idx + 1] - luma[idx - 1])
+                val gy = abs(luma[idx + width] - luma[idx - width])
+                if (gy > gx * 1.15f) waveGy += gy
+                val r = rCh[idx]
+                val g = gCh[idx]
+                val b = bCh[idx]
+                val isCoolOrTealWater = b >= r * 0.88f && g >= r * 0.88f
+                val isGoldenSpecularSurf = luma[idx] >= 0.56f && gy >= 0.035f
+                if (isCoolOrTealWater || isGoldenSpecularSurf) {
+                    waterOrFoamPixels++
+                }
+                surfSamples++
+            }
+            surfRowScore[y] = waveGy / colSamples.toFloat()
+        }
+        val minWaveGap = max(3, (height * 0.025f).toInt())
+        val wavePeaks = ArrayList<Int>(12)
+        for (y in (surfY0 + 1) until surfY1) {
+            val v = surfRowScore[y]
+            if (v >= 0.014f && v >= surfRowScore[y - 1] && v >= surfRowScore[y + 1]) {
+                if (wavePeaks.isEmpty() || (y - wavePeaks.last()) >= minWaveGap) {
+                    wavePeaks += y
+                } else if (v > surfRowScore[wavePeaks.last()]) {
+                    wavePeaks[wavePeaks.lastIndex] = y
+                }
+            }
+        }
+
+        // Check warm smooth wet/dry sand in lower shore [0.56 .. 0.94]
+        val sandY0 = (height * 0.56f).toInt().coerceIn(4, height - 6)
+        val sandY1 = (height * 0.94f).toInt().coerceIn(sandY0 + 2, height - 2)
+        var warmSandPixels = 0
+        var sandSamples = 0
+        for (y in sandY0..sandY1 step 2) {
+            val row = y * width
+            for (x in x0..x1 step 3) {
+                val idx = row + x
+                val r = rCh[idx]
+                val g = gCh[idx]
+                val b = bCh[idx]
+                val lum = luma[idx]
+                val isSand =
+                    lum in 0.24f..0.78f && r >= g * 0.98f && g >= b * 0.95f && (r - b) >= 0.05f
+                if (isSand) warmSandPixels++
+                sandSamples++
+            }
+        }
+        val waterRatio =
+            if (surfSamples > 0) waterOrFoamPixels.toFloat() / surfSamples.toFloat() else 0f
+        val sandRatio =
+            if (sandSamples > 0) warmSandPixels.toFloat() / sandSamples.toFloat() else 0f
+        val isBeachContext = topSceneName == "waterfront_beach" || rawBeachProb >= 0.14f
+        val hasStrongCoastalPixels =
+            wavePeaks.size >= 2 && waterRatio >= 0.12f && sandRatio >= 0.24f
+        if (!isBeachContext && !hasStrongCoastalPixels) {
+            return null
+        }
+        if (waterRatio < 0.06f && sandRatio < 0.16f && topSceneName != "waterfront_beach") {
+            return null
+        }
+
+        val waveGaps = ArrayList<Float>(wavePeaks.size)
+        for (i in 1 until wavePeaks.size) {
+            val g = (wavePeaks[i] - wavePeaks[i - 1]).toFloat() / height.toFloat()
+            if (g in 0.022f..0.12f) waveGaps += g
+        }
+        waveGaps.sort()
+        val wavePitchNorm = if (waveGaps.isNotEmpty()) {
+            waveGaps[waveGaps.size / 2]
+        } else {
+            0.042f
+        }
+
+        val rawCoastalH = (
+            0.215f +
+                0.18f * (yHorizonNorm - 0.12f).coerceIn(0f, 0.24f) +
+                0.30f * wavePitchNorm.coerceIn(0.02f, 0.08f)
+            ) * zoomRatio.coerceIn(0.75f, 1.28f)
+        val calibratedCoastalH = rawCoastalH.coerceIn(0.23f, 0.30f)
+        val conf = if (isBeachContext && hasStrongCoastalPixels) 0.82f else 0.68f
+        return CoastalShorelineScale(
+            bodyHeightNorm = calibratedCoastalH,
+            horizonY = yHorizonNorm,
+            confidence = conf
         )
     }
 
@@ -1267,8 +1555,9 @@ object MetricReferenceScaleSolver {
         ) {
             val cxPx = (propCx * width).toInt().coerceIn(3, width - 4)
             val halfSpan = max(2, (verticalProp.propWidthFraction * width * 0.5f).toInt())
-            val y0 = (height * 0.52f).toInt().coerceIn(2, height - 4)
-            val y1 = (height * 0.80f).toInt().coerceIn(y0 + 1, height - 2)
+            val y0 = (height * 0.52f).toInt().coerceIn(2, height - 6)
+            val maxShaftY = (min(0.80f, verticalProp.propBaseY - 0.01f) * height).toInt()
+            val y1 = maxShaftY.coerceIn(y0 + 2, height - 2)
             var chromaSum = 0f
             var cnt = 0
             val xMin = (cxPx - halfSpan).coerceAtLeast(1)
@@ -1295,17 +1584,43 @@ object MetricReferenceScaleSolver {
             } else {
                 0f
             }
+            // When a freestanding street utility pole stands in front of a half-shuttered / half-open
+            // ground-floor shop doorway (`13_pole_far_8m.jpg`), ground-floor `bilateralLumaDiff` can
+            // exceed 0.35 even though the pole's upper shaft (`y = 0.16..0.40`, above the awning)
+            // rises cleanly against the symmetric 2nd-floor facade / sky!
+            val upY0 = (height * 0.16f).toInt().coerceIn(2, height - 8)
+            val upY1 = (height * 0.40f).toInt().coerceIn(upY0 + 2, height - 6)
+            var upPoleSum = 0f
+            var upLeftSum = 0f
+            var upRightSum = 0f
+            var upRows = 0
+            for (y in upY0..upY1 step 2) {
+                upPoleSum += luma[y * width + cxPx]
+                upLeftSum += luma[y * width + leftProbeX]
+                upRightSum += luma[y * width + rightProbeX]
+                upRows++
+            }
+            val hasUpperFreestandingShaft = if (upRows > 0) {
+                val upPole = upPoleSum / upRows
+                val upL = upLeftSum / upRows
+                val upR = upRightSum / upRows
+                val bothBrighter = (upL - upPole) >= 0.045f && (upR - upPole) >= 0.045f
+                val bothDarker = (upPole - upL) >= 0.045f && (upPole - upR) >= 0.045f
+                abs(upL - upR) <= 0.26f && (bothBrighter || bothDarker)
+            } else {
+                false
+            }
             val isFreeStandingPole =
                 (
                     bilateralLumaDiff <= 0.18f ||
                         (
                             propCx in 0.22f..0.78f &&
-                                verticalProp.propWidthFraction in 0.022f..0.30f &&
+                                verticalProp.propWidthFraction in 0.018f..0.30f &&
                                 meanTrunkChroma <= 0.27f &&
-                                bilateralLumaDiff <= 0.35f
+                                (bilateralLumaDiff <= 0.35f || hasUpperFreestandingShaft)
                             )
                     ) &&
-                    verticalProp.propWidthFraction >= 0.022f
+                    verticalProp.propWidthFraction >= 0.018f
             if (meanTrunkChroma <= 0.27f && isFreeStandingPole) {
                 val isCloseWidePillar = verticalProp.propWidthFraction > 0.105f
                 val isThinLamp = verticalProp.propWidthFraction <= 0.036f
@@ -1323,9 +1638,31 @@ object MetricReferenceScaleSolver {
                 var impliedH = verticalProp.propWidthFraction *
                     PORTRAIT_VIEWPORT_ASPECT *
                     (humanHeightM / effCanonicalWidthM)
-                // Cross-check pole width against multi-story facade doorway/shutter behind it so
-                // cable boxes on a narrow street pole never stretch a person above the 1st-floor
-                // awning (skip for wide close-up columns `> 0.115f` at ~2m distance)!
+                // Cross-check pole width against multi-story facade doorway/shutter & ground-floor
+                // awning (`mái tôn tầng trệt`, `13_pole_far_8m`) behind it so cable boxes or
+                // sub-pixel 224x224 pole quantization on an 8m street pole align accurately with
+                // the ground-floor facade and NEVER stretch a person up to `Lầu 1`!
+                val awningCeilingH = if (!isCloseWidePillar) {
+                    scanGroundFloorAwningCeilingH(
+                        luma = luma,
+                        width = width,
+                        height = height,
+                        poleCxPx = cxPx,
+                        poleHalfSpanPx = halfSpan,
+                        poleFootY = poleFootY,
+                        horizonY = horizonY,
+                        humanHeightM = humanHeightM
+                    )
+                } else {
+                    null
+                }
+                if (awningCeilingH != null) {
+                    impliedH = if (verticalProp.propWidthFraction <= 0.026f) {
+                        min(awningCeilingH, 0.22f * impliedH + 0.78f * awningCeilingH)
+                    } else {
+                        min(impliedH, awningCeilingH)
+                    }
+                }
                 if (!isCloseWidePillar &&
                     frameRuler != null &&
                     frameRuler.observedSizeNorm <= 0.48f
@@ -1374,7 +1711,24 @@ object MetricReferenceScaleSolver {
 
         // 3. Doorway Entrance (~2.10m) & Ground-Floor Window (~1.25m) jamb+lintel scanner
         if (frameRuler != null && !verticalProp.hasFullLengthMirrorFrame) {
-            rulers += frameRuler
+            val poleRuler = rulers.firstOrNull {
+                it.kind in setOf(
+                    ReferenceAnchorKind.CONCRETE_UTILITY_POLE,
+                    ReferenceAnchorKind.STREET_LAMP_POST
+                ) && it.observedSizeNorm <= 0.085f
+            }
+            val clampedFrameRuler = if (
+                poleRuler != null &&
+                frameRuler.impliedHumanHeightAtRef > poleRuler.impliedHumanHeightAtRef * 1.15f
+            ) {
+                frameRuler.copy(
+                    impliedHumanHeightAtRef = (poleRuler.impliedHumanHeightAtRef * 1.05f)
+                        .coerceIn(MIN_BODY_H, MAX_BODY_H)
+                )
+            } else {
+                frameRuler
+            }
+            rulers += clampedFrameRuler
         }
 
         // 4. Crosswalk Stripe Band
@@ -1390,6 +1744,117 @@ object MetricReferenceScaleSolver {
         }
 
         return rulers
+    }
+
+    /**
+     * Enforces the Ground-Floor Awning / Multi-Story Facade Ceiling (`BUG 5(4)`):
+     * When a horizontal ground-floor awning / lintel (`mái tôn tầng trệt`, e.g. `y ~ 0.44..0.54`)
+     * sits above ground-floor shop doors (`y_door_bot ~ 0.66..0.74`, real height `~2.30m`) on a
+     * multi-story facade behind a sidewalk pole, a `1.63m` person standing at [poleFootY] MUST fit
+     * below the ground-floor awning (`calibratedBodyH <= 0.73f * effectiveDoorSpan * perspectiveRatio`).
+     */
+    private fun scanGroundFloorAwningCeilingH(
+        luma: FloatArray,
+        width: Int,
+        height: Int,
+        poleCxPx: Int,
+        poleHalfSpanPx: Int,
+        poleFootY: Float,
+        horizonY: Float,
+        humanHeightM: Float
+    ): Float? {
+        val xMin = (width * 0.12f).toInt().coerceIn(2, width - 6)
+        val xMax = (width * 0.88f).toInt().coerceIn(xMin + 8, width - 3)
+        val poleSkipL = (poleCxPx - poleHalfSpanPx - 3).coerceAtLeast(xMin)
+        val poleSkipR = (poleCxPx + poleHalfSpanPx + 3).coerceAtMost(xMax)
+
+        // 1. Confirm multi-story upper facade structure in y = [0.14 .. 0.40] above the awning
+        val upY0 = (height * 0.14f).toInt().coerceIn(2, height - 8)
+        val upY1 = (height * 0.40f).toInt().coerceIn(upY0 + 4, height - 6)
+        var upperArchEdges = 0
+        var upperSamples = 0
+        for (y in upY0..upY1 step 2) {
+            val row = y * width
+            for (x in xMin..xMax step 2) {
+                if (x in poleSkipL..poleSkipR) continue
+                val idx = row + x
+                val gx = abs(luma[idx + 1] - luma[idx - 1])
+                val gy = abs(luma[idx + width] - luma[idx - width])
+                if (gx >= 0.065f || gy >= 0.065f) upperArchEdges++
+                upperSamples++
+            }
+        }
+        if (upperSamples == 0 || upperArchEdges.toFloat() / upperSamples.toFloat() < 0.08f) {
+            return null
+        }
+
+        // 2. Locate horizontal ground-floor awning (`mái tôn`) spanning both sides of the pole
+        val awnY0 = (height * 0.36f).toInt().coerceIn(4, height - 10)
+        val awnY1 = (height * 0.56f).toInt().coerceIn(awnY0 + 4, height - 8)
+        var bestAwningY = -1
+        var bestAwningStrength = 0f
+        for (y in awnY0..awnY1) {
+            var leftGy = 0f
+            var leftCnt = 0
+            for (x in xMin until poleSkipL step 2) {
+                val idx = y * width + x
+                leftGy += abs(luma[idx + width] - luma[idx - width])
+                leftCnt++
+            }
+            var rightGy = 0f
+            var rightCnt = 0
+            for (x in (poleSkipR + 1)..xMax step 2) {
+                val idx = y * width + x
+                rightGy += abs(luma[idx + width] - luma[idx - width])
+                rightCnt++
+            }
+            val avgL = if (leftCnt >= 4) leftGy / leftCnt else 0f
+            val avgR = if (rightCnt >= 4) rightGy / rightCnt else 0f
+            val minSide = min(avgL, avgR)
+            val combined = 0.5f * (avgL + avgR)
+            if (minSide >= 0.055f && combined >= 0.080f && combined > bestAwningStrength) {
+                bestAwningStrength = combined
+                bestAwningY = y
+            }
+        }
+        if (bestAwningY < 0) return null
+        val yAwningNorm = bestAwningY.toFloat() / height.toFloat()
+
+        // 3. Locate ground-floor shop door / shutter bottom threshold meeting the sidewalk
+        val doorBotY0 = (bestAwningY + max(6, (height * 0.12f).toInt())).coerceIn(6, height - 6)
+        val doorBotY1 = ((poleFootY + 0.005f).coerceAtMost(0.825f) * height)
+            .toInt()
+            .coerceIn(doorBotY0, height - 4)
+        if (doorBotY1 <= doorBotY0 + 2) return null
+        var bestDoorBotY = -1
+        var bestDoorBotStrength = 0f
+        for (y in doorBotY0..doorBotY1) {
+            var gySum = 0f
+            var cnt = 0
+            for (x in xMin..xMax step 2) {
+                if (x in poleSkipL..poleSkipR) continue
+                val idx = y * width + x
+                gySum += abs(luma[idx + width] - luma[idx - width])
+                cnt++
+            }
+            val avgGy = if (cnt > 0) gySum / cnt else 0f
+            if (avgGy >= 0.062f && avgGy > bestDoorBotStrength) {
+                bestDoorBotStrength = avgGy
+                bestDoorBotY = y
+            }
+        }
+        val yDoorBotNorm = if (bestDoorBotY > 0) {
+            bestDoorBotY.toFloat() / height.toFloat()
+        } else {
+            (poleFootY - 0.03f).coerceAtLeast(yAwningNorm + 0.14f)
+        }
+        // `yAwningNorm` measures the `mái tôn` awning (~2.38m above ground-floor threshold)
+        val effectiveDoorSpan = (yDoorBotNorm - yAwningNorm).coerceIn(0.13f, 0.36f)
+        val denom = (yDoorBotNorm - horizonY).coerceAtLeast(0.08f)
+        val numer = (poleFootY - horizonY).coerceAtLeast(0.08f)
+        val perspectiveRatio = (numer / denom).coerceIn(1.00f, 1.15f)
+        val heightFactor = (humanHeightM / 2.38f).coerceIn(0.64f, 0.74f)
+        return (heightFactor * effectiveDoorSpan * perspectiveRatio).coerceIn(MIN_BODY_H, 0.30f)
     }
 
     private fun extractFallbackPropRulers(
@@ -1578,10 +2043,12 @@ object MetricReferenceScaleSolver {
                     val leftOut1 = max(leftOut0, jx1 - 5)
                     val rightOut0 = min(width - 3, jx2 + 5)
                     val rightOut1 = min(width - 3, max(rightOut0, jx2 + spanW))
+                    val isHighRooflineLintel = bestLintelY <= (height * 0.20f).toInt()
+                    val minRelRatio = if (isHighRooflineLintel) 0.36f else 0.68f
                     var lowerLintelY = -1
                     var lowerLintelVal = 0f
                     for (y in midSplitStart..midSplitEnd) {
-                        if (rowHoriz[y] >= bestLintelVal * 0.68f && rowHoriz[y] >= 0.064f) {
+                        if (rowHoriz[y] >= bestLintelVal * minRelRatio && rowHoriz[y] >= 0.068f) {
                             var outerSum = 0f
                             var outerCnt = 0
                             for (x in leftOut0 until leftOut1 step 2) {
@@ -1595,7 +2062,8 @@ object MetricReferenceScaleSolver {
                                 outerCnt++
                             }
                             val outerAvg = if (outerCnt >= 4) outerSum / outerCnt else 0f
-                            if (outerAvg >= 0.048f && rowHoriz[y] >= lowerLintelVal) {
+                            val minOuter = if (isHighRooflineLintel) 0.055f else 0.048f
+                            if (outerAvg >= minOuter && rowHoriz[y] >= lowerLintelVal) {
                                 lowerLintelVal = rowHoriz[y]
                                 lowerLintelY = y
                             }
@@ -1645,7 +2113,11 @@ object MetricReferenceScaleSolver {
         return best
     }
 
-    internal fun decodeNeuralMetricRulers(metricRefOut20: FloatArray?): List<MetricReferenceRuler> {
+    internal fun decodeNeuralMetricRulers(
+        metricRefOut20: FloatArray?,
+        vetoFalseStairRiser: Boolean = false,
+        vetoFalseCrosswalk: Boolean = false
+    ): List<MetricReferenceRuler> {
         if (metricRefOut20 == null || metricRefOut20.size < LEGACY_METRIC_REF_OUT_DIM) {
             return emptyList()
         }
@@ -1662,10 +2134,12 @@ object MetricReferenceScaleSolver {
 
         val candidates = ArrayList<MetricReferenceRuler>(3)
         for (i in 0 until effClassCount) {
+            val kind = ReferenceAnchorKind.fromIndex(i) ?: continue
+            if (vetoFalseStairRiser && kind == ReferenceAnchorKind.STAIR_RISER_FLIGHT) continue
+            if (vetoFalseCrosswalk && kind == ReferenceAnchorKind.CROSSWALK_STRIPE_BAND) continue
             val prob = sigmoidScalar(metricRefOut20[i])
             val thr = max(0.46f, calibratedThresholdForRuler(i))
             if (prob >= thr) {
-                val kind = ReferenceAnchorKind.fromIndex(i) ?: continue
                 candidates +=
                     MetricReferenceRuler(
                         kind = kind,
@@ -1731,7 +2205,11 @@ object MetricReferenceScaleSolver {
         hasFullLengthMirrorFrame: Boolean = false,
         hasCrosswalkStripes: Boolean = false,
         hasFloralCluster: Boolean = false,
-        mountainVistaStrength: Float = 0f
+        mountainVistaStrength: Float = 0f,
+        coastalStrength: Float = 0f,
+        hasVerticalPropDetected: Boolean = false,
+        vetoFalseStairRiser: Boolean = false,
+        vetoFalseCrosswalk: Boolean = false
     ): List<Float> {
         if (baseProbabilities.size != DirectorTaxonomy.SCENE_CLASSES.size) {
             return baseProbabilities
@@ -1741,6 +2219,10 @@ object MetricReferenceScaleSolver {
         val kindStrength = FloatArray(REF_CLASS_COUNT)
         for (ruler in rulers) {
             val idx = ruler.kind.index
+            if (vetoFalseStairRiser && idx == ReferenceAnchorKind.STAIR_RISER_FLIGHT.index) continue
+            if (vetoFalseCrosswalk && idx == ReferenceAnchorKind.CROSSWALK_STRIPE_BAND.index) {
+                continue
+            }
             if (ruler.confidence > kindStrength[idx]) {
                 kindStrength[idx] = ruler.confidence
             }
@@ -1752,6 +2234,12 @@ object MetricReferenceScaleSolver {
                 LEGACY_REF_CLASS_COUNT
             }
             for (i in 0 until effClasses) {
+                if (vetoFalseStairRiser && i == ReferenceAnchorKind.STAIR_RISER_FLIGHT.index) {
+                    continue
+                }
+                if (vetoFalseCrosswalk && i == ReferenceAnchorKind.CROSSWALK_STRIPE_BAND.index) {
+                    continue
+                }
                 val p = sigmoidScalar(neuralMetricRef20[i])
                 if (p >= calibratedThresholdForRuler(i)) {
                     kindStrength[i] = max(kindStrength[i], p * 0.85f)
@@ -1798,21 +2286,54 @@ object MetricReferenceScaleSolver {
             (baseMtnProb >= 0.08f || mountainVistaStrength >= 0.64f) &&
             !hasFullLengthMirrorFrame &&
             !hasForegroundDoorwayPortal &&
-            !hasCrosswalkStripes
+            !hasCrosswalkStripes &&
+            coastalStrength < 0.65f
         ) {
             addEvidence("mountain_scenic_view", 0.40f * mountainVistaStrength)
+        }
+        if (coastalStrength >= 0.55f &&
+            !hasFullLengthMirrorFrame &&
+            !hasForegroundDoorwayPortal &&
+            !hasCrosswalkStripes
+        ) {
+            addEvidence("waterfront_beach", 0.44f * coastalStrength)
         }
         val poleW = max(
             kindStrength[ReferenceAnchorKind.CONCRETE_UTILITY_POLE.index],
             kindStrength[ReferenceAnchorKind.STREET_LAMP_POST.index]
         )
+        if (vetoFalseStairRiser && (hasVerticalPropDetected || poleW >= 0.45f)) {
+            val stairSceneIdx = DirectorTaxonomy.SCENE_CLASSES.indexOf("stairs_steps")
+            if (stairSceneIdx >= 0) {
+                boosted[stairSceneIdx] *= 0.15f
+            }
+        }
+        if (vetoFalseCrosswalk && (hasVerticalPropDetected || poleW >= 0.45f)) {
+            val cwSceneIdx = DirectorTaxonomy.SCENE_CLASSES.indexOf("crosswalk_intersection")
+            if (cwSceneIdx >= 0) {
+                boosted[cwSceneIdx] *= 0.15f
+            }
+        }
         if (poleW >= 0.45f && !hasForegroundDoorwayPortal) {
-            addEvidence("tree_pole_pillar", 0.22f * poleW)
+            addEvidence("tree_pole_pillar", 0.32f * poleW)
+            addEvidence("wall_facade", 0.10f * poleW)
             addEvidence("street_walkway", 0.08f * poleW)
         }
         val doorW = kindStrength[ReferenceAnchorKind.DOORWAY_ENTRANCE.index]
         if (doorW >= 0.45f) {
-            addEvidence("doorway_shopfront", 0.26f * doorW)
+            val maxDoorSpan = rulers
+                .filter { it.kind == ReferenceAnchorKind.DOORWAY_ENTRANCE }
+                .maxOfOrNull { it.observedSizeNorm } ?: 0f
+            val doorBoost = if (
+                poleW >= 0.45f &&
+                !hasForegroundDoorwayPortal &&
+                maxDoorSpan < 0.48f
+            ) {
+                0.10f * doorW
+            } else {
+                0.26f * doorW
+            }
+            addEvidence("doorway_shopfront", doorBoost)
             addEvidence("wall_facade", 0.09f * doorW)
         }
         val winW = kindStrength[ReferenceAnchorKind.GROUND_WINDOW_SHUTTER.index]

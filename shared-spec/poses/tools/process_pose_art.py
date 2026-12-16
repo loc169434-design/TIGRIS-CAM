@@ -36,6 +36,9 @@ DEFAULT_RAW_V5_DIR = Path(
 DEFAULT_RAW_V6_DIR = Path(
     "/Users/loc.nguyen2/.gemini/antigravity/brain/504a2e4d-c09f-4a38-85f6-f190f3fa139d/scratch/pose_raw_v6"
 )
+DEFAULT_RAW_V7_DIR = Path(
+    "/Users/loc.nguyen2/.gemini/antigravity/brain/de42be05-5b2b-46ee-b275-ae624e50ae4e/scratch/pose_raw_v7"
+)
 ALPHA_NOISE_THRESHOLD = 40
 BBOX_PADDING_RATIO = 0.04
 TARGET_POSE_HEIGHT = 1280
@@ -161,6 +164,10 @@ POSE_SPECS: tuple[PoseSpec, ...] = (
     PoseSpec("crew_tet_family_reunion", "CREW", "FULL_BODY", "Sum vầy Tết"),
     PoseSpec("her_beach_wave_walk_back", "HER", "FULL_BODY", "Dạo sóng biển"),
     PoseSpec("duo_beach_sunset_stroll", "DUO", "FULL_BODY", "Đôi dạo bờ biển"),
+    PoseSpec("her_ground_shoe_shadow_step", "HER", "FULL_BODY", "Chụp giày & bóng nắng"),
+    PoseSpec("duo_ground_sneakers_touch", "DUO", "FULL_BODY", "Mũi giày đôi chạm nhau"),
+    PoseSpec("crew_ground_shoe_circle", "CREW", "FULL_BODY", "Vòng tròn giày nhóm"),
+    PoseSpec("her_sky_lookup_canopy_reach", "HER", "HALF_BODY", "Ngước trời chạm nắng"),
 )
 
 
@@ -279,6 +286,7 @@ def run(
     raw_v4_dir: Path = DEFAULT_RAW_V4_DIR,
     raw_v5_dir: Path = DEFAULT_RAW_V5_DIR,
     raw_v6_dir: Path = DEFAULT_RAW_V6_DIR,
+    raw_v7_dir: Path = DEFAULT_RAW_V7_DIR,
 ) -> None:
     shared_poses_dir = repo_root / "shared-spec" / "poses"
     assets_poses_dir = repo_root / "app" / "src" / "main" / "assets" / "poses"
@@ -289,7 +297,7 @@ def run(
     shared_poses_dir.mkdir(parents=True, exist_ok=True)
     assets_poses_dir.mkdir(parents=True, exist_ok=True)
 
-    raw_dirs = (raw_v6_dir, raw_v5_dir, raw_v4_dir, raw_v3_dir, raw_v2_dir, raw_dir)
+    raw_dirs = (raw_v7_dir, raw_v6_dir, raw_v5_dir, raw_v4_dir, raw_v3_dir, raw_v2_dir, raw_dir)
     manifest_entries: list[dict[str, str]] = []
     for spec in POSE_SPECS:
         shared_png = shared_poses_dir / spec.asset_filename
@@ -343,6 +351,7 @@ def main() -> None:
     parser.add_argument("--raw-v4-dir", type=Path, default=DEFAULT_RAW_V4_DIR)
     parser.add_argument("--raw-v5-dir", type=Path, default=DEFAULT_RAW_V5_DIR)
     parser.add_argument("--raw-v6-dir", type=Path, default=DEFAULT_RAW_V6_DIR)
+    parser.add_argument("--raw-v7-dir", type=Path, default=DEFAULT_RAW_V7_DIR)
     parser.add_argument("--repo-root", type=Path, default=repo_root)
     args = parser.parse_args()
     run(
@@ -353,6 +362,7 @@ def main() -> None:
         raw_v4_dir=args.raw_v4_dir,
         raw_v5_dir=args.raw_v5_dir,
         raw_v6_dir=args.raw_v6_dir,
+        raw_v7_dir=args.raw_v7_dir,
     )
 
 

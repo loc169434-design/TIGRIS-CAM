@@ -10969,6 +10969,636 @@
         "png_aspect": 0.635,
         "native_prop_side": "BOTTOM"
       }
+    },
+    {
+      "id": "her_ground_shoe_shadow_step",
+      "index": 100,
+      "category": "HER",
+      "shot_scale": "FULL_BODY",
+      "display_name_vi": "Chụp giày & bóng nắng",
+      "ideal_zoom_range": [
+        0.6,
+        1.2
+      ],
+      "ideal_pitch_range_deg": [
+        -72.0,
+        -24.0
+      ],
+      "compatible_scenes": [
+        "street_walkway",
+        "open_plaza",
+        "crosswalk_intersection",
+        "waterfront_beach",
+        "park_foliage",
+        "garden_flowers",
+        "stairs_steps"
+      ],
+      "default_anchor": {
+        "cx": 0.5,
+        "cy": 0.56,
+        "h": 0.62
+      },
+      "skeleton_points": [
+        {
+          "head": [
+            0.5,
+            0.94
+          ],
+          "neck": [
+            0.5,
+            0.92
+          ],
+          "l_shoulder": [
+            0.38,
+            0.93
+          ],
+          "r_shoulder": [
+            0.62,
+            0.93
+          ],
+          "l_elbow": [
+            0.35,
+            0.88
+          ],
+          "r_elbow": [
+            0.65,
+            0.88
+          ],
+          "l_wrist": [
+            0.36,
+            0.82
+          ],
+          "r_wrist": [
+            0.64,
+            0.82
+          ],
+          "l_hip": [
+            0.41,
+            0.88
+          ],
+          "r_hip": [
+            0.59,
+            0.91
+          ],
+          "l_knee": [
+            0.39,
+            0.62
+          ],
+          "r_knee": [
+            0.62,
+            0.76
+          ],
+          "l_ankle": [
+            0.37,
+            0.34
+          ],
+          "r_ankle": [
+            0.64,
+            0.56
+          ]
+        }
+      ],
+      "interaction_spec": {
+        "type": "FREE_GROUND",
+        "contact_uv": [
+          0.5,
+          0.56
+        ],
+        "foot_v": 0.999,
+        "head_v": 0.037,
+        "png_aspect": 0.562,
+        "native_prop_side": "BOTTOM"
+      }
+    },
+    {
+      "id": "duo_ground_sneakers_touch",
+      "index": 101,
+      "category": "DUO",
+      "shot_scale": "FULL_BODY",
+      "display_name_vi": "Mũi giày đôi chạm nhau",
+      "ideal_zoom_range": [
+        0.6,
+        1.3
+      ],
+      "ideal_pitch_range_deg": [
+        -75.0,
+        -25.0
+      ],
+      "compatible_scenes": [
+        "street_walkway",
+        "open_plaza",
+        "crosswalk_intersection",
+        "waterfront_beach",
+        "park_foliage",
+        "cafe_table"
+      ],
+      "default_anchor": {
+        "cx": 0.5,
+        "cy": 0.56,
+        "h": 0.62
+      },
+      "skeleton_points": [
+        {
+          "head": [
+            0.5,
+            0.06
+          ],
+          "neck": [
+            0.5,
+            0.08
+          ],
+          "l_shoulder": [
+            0.38,
+            0.07
+          ],
+          "r_shoulder": [
+            0.62,
+            0.07
+          ],
+          "l_elbow": [
+            0.36,
+            0.12
+          ],
+          "r_elbow": [
+            0.64,
+            0.12
+          ],
+          "l_wrist": [
+            0.37,
+            0.16
+          ],
+          "r_wrist": [
+            0.63,
+            0.16
+          ],
+          "l_hip": [
+            0.38,
+            0.1
+          ],
+          "r_hip": [
+            0.61,
+            0.1
+          ],
+          "l_knee": [
+            0.37,
+            0.22
+          ],
+          "r_knee": [
+            0.61,
+            0.22
+          ],
+          "l_ankle": [
+            0.36,
+            0.38
+          ],
+          "r_ankle": [
+            0.61,
+            0.37
+          ]
+        },
+        {
+          "head": [
+            0.5,
+            0.94
+          ],
+          "neck": [
+            0.5,
+            0.92
+          ],
+          "l_shoulder": [
+            0.39,
+            0.93
+          ],
+          "r_shoulder": [
+            0.63,
+            0.93
+          ],
+          "l_elbow": [
+            0.37,
+            0.88
+          ],
+          "r_elbow": [
+            0.65,
+            0.88
+          ],
+          "l_wrist": [
+            0.38,
+            0.84
+          ],
+          "r_wrist": [
+            0.64,
+            0.84
+          ],
+          "l_hip": [
+            0.39,
+            0.9
+          ],
+          "r_hip": [
+            0.63,
+            0.9
+          ],
+          "l_knee": [
+            0.39,
+            0.78
+          ],
+          "r_knee": [
+            0.63,
+            0.78
+          ],
+          "l_ankle": [
+            0.39,
+            0.62
+          ],
+          "r_ankle": [
+            0.63,
+            0.63
+          ]
+        }
+      ],
+      "interaction_spec": {
+        "type": "FREE_GROUND",
+        "contact_uv": [
+          0.5,
+          0.5
+        ],
+        "foot_v": 0.972,
+        "head_v": 0.023,
+        "png_aspect": 0.416,
+        "native_prop_side": "CENTER"
+      }
+    },
+    {
+      "id": "crew_ground_shoe_circle",
+      "index": 102,
+      "category": "CREW",
+      "shot_scale": "FULL_BODY",
+      "display_name_vi": "Vòng tròn giày nhóm",
+      "ideal_zoom_range": [
+        0.5,
+        1.2
+      ],
+      "ideal_pitch_range_deg": [
+        -78.0,
+        -26.0
+      ],
+      "compatible_scenes": [
+        "open_plaza",
+        "street_walkway",
+        "park_foliage",
+        "waterfront_beach",
+        "crosswalk_intersection",
+        "rooftop_skyline"
+      ],
+      "default_anchor": {
+        "cx": 0.5,
+        "cy": 0.54,
+        "h": 0.68
+      },
+      "skeleton_points": [
+        {
+          "head": [
+            0.16,
+            0.16
+          ],
+          "neck": [
+            0.18,
+            0.18
+          ],
+          "l_shoulder": [
+            0.14,
+            0.22
+          ],
+          "r_shoulder": [
+            0.22,
+            0.14
+          ],
+          "l_elbow": [
+            0.18,
+            0.26
+          ],
+          "r_elbow": [
+            0.26,
+            0.18
+          ],
+          "l_wrist": [
+            0.22,
+            0.28
+          ],
+          "r_wrist": [
+            0.28,
+            0.22
+          ],
+          "l_hip": [
+            0.2,
+            0.22
+          ],
+          "r_hip": [
+            0.24,
+            0.18
+          ],
+          "l_knee": [
+            0.28,
+            0.3
+          ],
+          "r_knee": [
+            0.32,
+            0.26
+          ],
+          "l_ankle": [
+            0.39,
+            0.39
+          ],
+          "r_ankle": [
+            0.36,
+            0.36
+          ]
+        },
+        {
+          "head": [
+            0.84,
+            0.16
+          ],
+          "neck": [
+            0.82,
+            0.18
+          ],
+          "l_shoulder": [
+            0.78,
+            0.14
+          ],
+          "r_shoulder": [
+            0.86,
+            0.22
+          ],
+          "l_elbow": [
+            0.74,
+            0.18
+          ],
+          "r_elbow": [
+            0.82,
+            0.26
+          ],
+          "l_wrist": [
+            0.72,
+            0.22
+          ],
+          "r_wrist": [
+            0.78,
+            0.28
+          ],
+          "l_hip": [
+            0.76,
+            0.18
+          ],
+          "r_hip": [
+            0.8,
+            0.22
+          ],
+          "l_knee": [
+            0.68,
+            0.26
+          ],
+          "r_knee": [
+            0.72,
+            0.3
+          ],
+          "l_ankle": [
+            0.61,
+            0.39
+          ],
+          "r_ankle": [
+            0.64,
+            0.36
+          ]
+        },
+        {
+          "head": [
+            0.84,
+            0.84
+          ],
+          "neck": [
+            0.82,
+            0.82
+          ],
+          "l_shoulder": [
+            0.86,
+            0.78
+          ],
+          "r_shoulder": [
+            0.78,
+            0.86
+          ],
+          "l_elbow": [
+            0.82,
+            0.74
+          ],
+          "r_elbow": [
+            0.74,
+            0.82
+          ],
+          "l_wrist": [
+            0.78,
+            0.72
+          ],
+          "r_wrist": [
+            0.72,
+            0.78
+          ],
+          "l_hip": [
+            0.8,
+            0.78
+          ],
+          "r_hip": [
+            0.76,
+            0.82
+          ],
+          "l_knee": [
+            0.72,
+            0.7
+          ],
+          "r_knee": [
+            0.68,
+            0.74
+          ],
+          "l_ankle": [
+            0.61,
+            0.61
+          ],
+          "r_ankle": [
+            0.64,
+            0.64
+          ]
+        },
+        {
+          "head": [
+            0.16,
+            0.84
+          ],
+          "neck": [
+            0.18,
+            0.82
+          ],
+          "l_shoulder": [
+            0.22,
+            0.86
+          ],
+          "r_shoulder": [
+            0.14,
+            0.78
+          ],
+          "l_elbow": [
+            0.26,
+            0.82
+          ],
+          "r_elbow": [
+            0.18,
+            0.74
+          ],
+          "l_wrist": [
+            0.28,
+            0.78
+          ],
+          "r_wrist": [
+            0.22,
+            0.72
+          ],
+          "l_hip": [
+            0.24,
+            0.82
+          ],
+          "r_hip": [
+            0.2,
+            0.78
+          ],
+          "l_knee": [
+            0.32,
+            0.74
+          ],
+          "r_knee": [
+            0.28,
+            0.7
+          ],
+          "l_ankle": [
+            0.39,
+            0.61
+          ],
+          "r_ankle": [
+            0.36,
+            0.64
+          ]
+        }
+      ],
+      "interaction_spec": {
+        "type": "FREE_GROUND",
+        "contact_uv": [
+          0.5,
+          0.5
+        ],
+        "foot_v": 0.964,
+        "head_v": 0.035,
+        "png_aspect": 0.91,
+        "native_prop_side": "CENTER"
+      }
+    },
+    {
+      "id": "her_sky_lookup_canopy_reach",
+      "index": 103,
+      "category": "HER",
+      "shot_scale": "HALF_BODY",
+      "display_name_vi": "Ngước trời chạm nắng",
+      "ideal_zoom_range": [
+        1.0,
+        1.6
+      ],
+      "ideal_pitch_range_deg": [
+        18.0,
+        65.0
+      ],
+      "compatible_scenes": [
+        "park_foliage",
+        "garden_flowers",
+        "festive_holiday_tet",
+        "mountain_scenic_view",
+        "rooftop_skyline",
+        "open_plaza",
+        "street_walkway"
+      ],
+      "default_anchor": {
+        "cx": 0.5,
+        "cy": 0.71,
+        "h": 0.58
+      },
+      "skeleton_points": [
+        {
+          "head": [
+            0.49,
+            0.32
+          ],
+          "neck": [
+            0.49,
+            0.46
+          ],
+          "l_shoulder": [
+            0.36,
+            0.52
+          ],
+          "r_shoulder": [
+            0.64,
+            0.53
+          ],
+          "l_elbow": [
+            0.24,
+            0.43
+          ],
+          "r_elbow": [
+            0.72,
+            0.77
+          ],
+          "l_wrist": [
+            0.4,
+            0.1
+          ],
+          "r_wrist": [
+            0.46,
+            0.69
+          ],
+          "l_hip": [
+            0.34,
+            0.94
+          ],
+          "r_hip": [
+            0.68,
+            0.94
+          ],
+          "l_knee": [
+            0.35,
+            0.98
+          ],
+          "r_knee": [
+            0.67,
+            0.98
+          ],
+          "l_ankle": [
+            0.35,
+            0.99
+          ],
+          "r_ankle": [
+            0.67,
+            0.99
+          ]
+        }
+      ],
+      "interaction_spec": {
+        "type": "NONE",
+        "contact_uv": [
+          0.5,
+          0.985
+        ],
+        "foot_v": 0.985,
+        "head_v": 0.037,
+        "png_aspect": 0.495,
+        "native_prop_side": "BOTTOM"
+      }
     }
   ]
 }

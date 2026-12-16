@@ -299,7 +299,7 @@ class OnDeviceDirectorEngine internal constructor(
                 }
             }
         } ?: MediaPipePerception()
-        val perception = rawPerception.copy(
+        val upgradedPerception = rawPerception.copy(
             detectedObjects = runCatching {
                 ObjectContactDocker.upgradeMislabeledScooterDetections(
                     argbPixels = propScratchPixels,
@@ -308,6 +308,10 @@ class OnDeviceDirectorEngine internal constructor(
                     detectedObjects = rawPerception.detectedObjects
                 )
             }.getOrDefault(rawPerception.detectedObjects)
+        )
+        val perception = sanitizeHallucinatedPolePosePerception(
+            perception = upgradedPerception,
+            propDetection = propDetection
         )
         val subjectGroupCode =
             DirectorTaxonomy.inferSubjectGroupCode(
@@ -389,14 +393,26 @@ class OnDeviceDirectorEngine internal constructor(
         val isOutdoorNotMirror =
             propDetection.hasFullLengthMirrorFrame &&
                 (hasOutdoorVehicle || !hasIndoorMirrorEvidence)
-        val effectiveProp = if (isOutdoorNotMirror) {
-            propDetection.copy(
-                hasFullLengthMirrorFrame = false,
-                mirrorTopY = null,
-                mirrorBottomY = null
-            )
-        } else {
-            propDetection
+        val stairsSceneIdx = DirectorTaxonomy.SCENE_CLASSES.indexOf("stairs_steps")
+        val rawStairsSceneProb = smoothed.sceneProbabilities.getOrElse(stairsSceneIdx) { 0f }
+        val suppressSteepDownFalseStairs =
+            pitchDeg <= DeadZoneAndExtremeAngleSolver.GROUND_OVERHEAD_MAX_PITCH_DEG &&
+                rawStairsSceneProb < 0.25f
+        val effectiveProp = propDetection.let { baseProp ->
+            val noFalseMirror = if (isOutdoorNotMirror) {
+                baseProp.copy(
+                    hasFullLengthMirrorFrame = false,
+                    mirrorTopY = null,
+                    mirrorBottomY = null
+                )
+            } else {
+                baseProp
+            }
+            if (suppressSteepDownFalseStairs && noFalseMirror.stairRiserCount > 0) {
+                noFalseMirror.copy(stairRiserCount = 0)
+            } else {
+                noFalseMirror
+            }
         }
         val metricCalibration =
             MetricReferenceScaleSolver.calibrate(
@@ -454,12 +470,30 @@ class OnDeviceDirectorEngine internal constructor(
         val hasLockedPropForHarmony =
             hasRealPersonInFrame ||
                 spatialSolution.effectivePropCx != null ||
+                spatialSolution.primaryPropLabel == "sandy_shoreline" ||
                 effectiveProp.hasFullLengthMirrorFrame ||
                 effectiveProp.hasForegroundDoorwayPortal ||
                 spatialSolution.affordanceKind !in setOf(
                     AffordanceKind.FREE_STANDING,
                     AffordanceKind.FLORAL_GARDEN
                 )
+        val initialDeadZoneTriage =
+            DeadZoneAndExtremeAngleSolver.analyzeAndSolve(
+                argbPixels = propScratchPixels,
+                width = bitmap224.width,
+                height = bitmap224.height,
+                pitchDeg = pitchDeg,
+                rollDeg = rollDeg,
+                subjectGroupCode = subjectGroupCode,
+                detectedObjects = perception.detectedObjects,
+                affordanceKind = spatialSolution.affordanceKind,
+                obstacleCoverage = spatialSolution.obstacleCoverage,
+                estimatedDistanceMeters = metricCalibration.estimatedDistanceMeters,
+                fallbackMeanLuma = lightingReport.meanLuma,
+                fallbackTopPoseIds = spatialSolution.rankedPoseIds,
+                topSceneId = topSceneId,
+                verticalProp = effectiveProp
+            )
         val aestheticHarmony =
             runCatching {
                 AestheticHarmonyAnalyzer.analyzePixels(
@@ -469,11 +503,13 @@ class OnDeviceDirectorEngine internal constructor(
                     topSceneId = topSceneId,
                     affordanceKind = spatialSolution.affordanceKind,
                     baseAnchor = spatialSolution.anchor,
-                    hasLockedPhysicalProp = hasLockedPropForHarmony
+                    hasLockedPhysicalProp = hasLockedPropForHarmony,
+                    deadZoneMode = initialDeadZoneTriage.mode
                 )
             }.getOrDefault(AestheticHarmonyReport())
         val harmonyAdjustedAnchor = if (
             !hasLockedPropForHarmony &&
+            initialDeadZoneTriage.mode == DeadZoneTriageMode.NORMAL &&
             aestheticHarmony.recommendedThirdCx != null
         ) {
             spatialSolution.anchor.copy(
@@ -491,12 +527,10 @@ class OnDeviceDirectorEngine internal constructor(
                 affordanceKind = spatialSolution.affordanceKind,
                 referenceCx = spatialSolution.effectivePropCx ?: harmonyAdjustedAnchor.cx
             )
-        val resolvedTopPoseIds = spatialSolution.rankedPoseIds
-        val resolvedAnchor = tracked.anchor
         val finalMetricCalibration = if (!hasRealPersonInFrame) {
             MetricReferenceScaleSolver.recalibrateForPlacedAnchor(
                 initialCalibration = metricCalibration,
-                placedAnchor = resolvedAnchor,
+                placedAnchor = tracked.anchor,
                 primaryPropLabel = spatialSolution.primaryPropLabel,
                 verticalProp = effectiveProp,
                 detectedObjects = perception.detectedObjects,
@@ -509,11 +543,35 @@ class OnDeviceDirectorEngine internal constructor(
         } else {
             metricCalibration
         }
+        val deadZoneTriage =
+            DeadZoneAndExtremeAngleSolver.evaluate(
+                textureStats = initialDeadZoneTriage.textureStats,
+                pitchDeg = pitchDeg,
+                rollDeg = rollDeg,
+                category = DeadZoneAndExtremeAngleSolver.categoryFromSubjectGroupCode(
+                    subjectGroupCode
+                ),
+                detectedObjects = perception.detectedObjects,
+                affordanceKind = spatialSolution.affordanceKind,
+                obstacleCoverage = spatialSolution.obstacleCoverage,
+                estimatedDistanceMeters = finalMetricCalibration.estimatedDistanceMeters,
+                fallbackTopPoseIds = spatialSolution.rankedPoseIds,
+                isCloseGroundSurfaceFrame = initialDeadZoneTriage.isCloseGroundSurfaceFrame
+            )
+        val resolvedTopPoseIds =
+            if (deadZoneTriage.rankedPoseIds.isNotEmpty()) {
+                deadZoneTriage.rankedPoseIds
+            } else {
+                spatialSolution.rankedPoseIds
+            }
+        val resolvedAnchor = deadZoneTriage.overrideAnchor ?: tracked.anchor
+        val resolvedShotScale =
+            deadZoneTriage.recommendedShotScale ?: DirectorShotScale.fromIndex(topShotScaleIdx)
 
         val activePoseId = selectedPoseId ?: resolvedTopPoseIds.firstOrNull()
         val activeTemplate = activePoseId?.let { poseTemplates[it] }
         val poseMatchScore =
-            if (activeTemplate != null) {
+            if (!deadZoneTriage.shouldSuppressPoseOverlay && activeTemplate != null) {
                 PoseMatchScorer.computeMultiPersonPoseMatchScore(
                     detectedPoses = perception.poseLandmarks,
                     template = activeTemplate
@@ -528,7 +586,8 @@ class OnDeviceDirectorEngine internal constructor(
                 poseMatchScore = poseMatchScore,
                 motionDelta = perception.motionDelta,
                 allEyesOpen = perception.allEyesOpen,
-                isOpenPalmDetected = perception.isOpenPalmDetected
+                isOpenPalmDetected = !deadZoneTriage.shouldSuppressPoseOverlay &&
+                    perception.isOpenPalmDetected
             )
 
         val aiFps = computeAiFps(lastProcessedTimestampMs, timestampMs)
@@ -542,7 +601,7 @@ class OnDeviceDirectorEngine internal constructor(
                 topSceneId = topSceneId,
                 topSceneScore = topSceneScore,
                 sceneScores = refinedSceneProbs,
-                shotScale = DirectorShotScale.fromIndex(topShotScaleIdx),
+                shotScale = resolvedShotScale,
                 shotScaleScore = smoothed.shotScaleProbabilities[topShotScaleIdx],
                 topPoseIds = resolvedTopPoseIds,
                 topPoseScores = smoothed.topPoseScores,
@@ -583,7 +642,13 @@ class OnDeviceDirectorEngine internal constructor(
                 mirrorRightX = effectiveProp.portalRightJambX,
                 mirrorBottomY = effectiveProp.mirrorBottomY,
                 seatFacesLeft = seatFacesLeft,
-                aestheticHarmony = aestheticHarmony
+                aestheticHarmony = aestheticHarmony,
+                deadZoneTriageMode = deadZoneTriage.mode,
+                deadZoneBadgeVi = deadZoneTriage.deadZoneBadgeVi,
+                shouldSuppressPoseOverlay = deadZoneTriage.shouldSuppressPoseOverlay,
+                frameLumaStd = deadZoneTriage.textureStats.lumaStd,
+                frameMeanGradientEnergy = deadZoneTriage.textureStats.meanGradientEnergy,
+                isCloseGroundSurfaceFrame = deadZoneTriage.isCloseGroundSurfaceFrame
             )
     }
 
@@ -701,6 +766,45 @@ class OnDeviceDirectorEngine internal constructor(
             "crosswalk_intersection",
             "rooftop_skyline"
         )
+
+        internal fun sanitizeHallucinatedPolePosePerception(
+            perception: MediaPipePerception,
+            propDetection: VerticalPropDetection
+        ): MediaPipePerception {
+            if (perception.poseLandmarks.isEmpty()) return perception
+            val hasDetectedPersonBox = perception.detectedObjects.any {
+                it.category == "person" && it.score >= 0.32f
+            }
+            if (hasDetectedPersonBox || perception.detectedFaceCount > 0) {
+                return perception
+            }
+            val propCx = propDetection.propCx
+            val isThinOrMediumPole =
+                propDetection.isDetected &&
+                    propDetection.propWidthFraction <= 0.10f &&
+                    propCx != null
+            val coreIndices = intArrayOf(0, 11, 12, 23, 24)
+            val keptSkeletons = perception.poseLandmarks.filter { lms ->
+                if (lms.size < 25) return@filter false
+                val meanConf = coreIndices
+                    .map { idx -> kotlin.math.min(lms[idx].visibility, lms[idx].presence) }
+                    .average()
+                    .toFloat()
+                val torsoCx = (lms[11].x + lms[12].x + lms[23].x + lms[24].x) * 0.25f
+                val alignedOnPole =
+                    isThinOrMediumPole &&
+                        kotlin.math.abs(torsoCx - propCx!!) <= 0.10f
+                !(alignedOnPole || meanConf < 0.82f)
+            }
+            return if (keptSkeletons.size == perception.poseLandmarks.size) {
+                perception
+            } else {
+                perception.copy(
+                    personCount = keptSkeletons.size,
+                    poseLandmarks = keptSkeletons
+                )
+            }
+        }
 
         private fun computeAiFps(previousTimestampMs: Long, currentTimestampMs: Long): Float {
             if (previousTimestampMs == Long.MIN_VALUE) return 0f

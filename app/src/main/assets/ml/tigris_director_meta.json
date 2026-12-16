@@ -1,13 +1,13 @@
 {
   "id": "tigris_director_fp16",
   "model_name": "TigrisDirectorNet",
-  "version": 21,
-  "sha256": "7e44d1c47547a52ce214eaa938cc6c9f440d3e171fff713a3bfdedd5e0a3c72d",
+  "version": 24,
+  "sha256": "a591e322c823e7cce62d42f720faa31a49d159c3a3acff24d36fd16008323579",
   "model_file": "tigris_director_fp16.tflite",
   "backbone": "mobilenetv4_conv_small.e2400_r224_in1k",
   "taxonomy_version": "1.0",
   "checkpoint_epoch": 3,
-  "checkpoint_val_loss": 16.252535234159325,
+  "checkpoint_val_loss": 17.177942603428356,
   "inputs": {
     "image": {
       "shape": [
@@ -58,7 +58,7 @@
     "pose_logits": {
       "shape": [
         1,
-        100
+        104
       ],
       "dtype": "float32"
     },
@@ -260,7 +260,11 @@
       "duo_tet_aodai_stroll",
       "crew_tet_family_reunion",
       "her_beach_wave_walk_back",
-      "duo_beach_sunset_stroll"
+      "duo_beach_sunset_stroll",
+      "her_ground_shoe_shadow_step",
+      "duo_ground_sneakers_touch",
+      "crew_ground_shoe_circle",
+      "her_sky_lookup_canopy_reach"
     ],
     "filter_classes": [
       "original",
@@ -302,97 +306,97 @@
   "artifacts": {
     "tflite_fp16": {
       "path": "export/out/tigris_director_fp16.tflite",
-      "bytes": 7929252,
-      "size_mb": 7.9293,
-      "sha256": "7e44d1c47547a52ce214eaa938cc6c9f440d3e171fff713a3bfdedd5e0a3c72d"
+      "bytes": 7932116,
+      "size_mb": 7.9321,
+      "sha256": "a591e322c823e7cce62d42f720faa31a49d159c3a3acff24d36fd16008323579"
     },
     "coreml_fp16": {
       "path": "export/out/TigrisDirector.mlpackage",
-      "bytes": 7968288,
-      "size_mb": 7.9683
+      "bytes": 7971104,
+      "size_mb": 7.9711
     }
   },
   "parity_vs_pytorch_fp32": {
     "threshold": 0.08,
     "smoke_input": {
       "tflite_fp16": {
-        "max_abs_diff": 0.041909217834472656,
+        "max_abs_diff": 0.05207252502441406,
         "per_output_max_abs_diff": {
-          "scene_logits": 0.02490299940109253,
-          "shot_scale_logits": 0.006759166717529297,
-          "pose_logits": 0.041909217834472656,
-          "filter_logits": 0.0103912353515625,
-          "camera_reg": 0.0054819583892822266,
-          "anchor_heatmap": 0.007808685302734375,
-          "affordance_logits": 0.015015482902526855,
-          "contact_xy": 0.0002875328063964844,
-          "metric_ref_out": 0.019080638885498047
+          "scene_logits": 0.02034139633178711,
+          "shot_scale_logits": 0.01667928695678711,
+          "pose_logits": 0.05207252502441406,
+          "filter_logits": 0.007687926292419434,
+          "camera_reg": 0.0041351318359375,
+          "anchor_heatmap": 0.010142326354980469,
+          "affordance_logits": 0.01229548454284668,
+          "contact_xy": 0.0001519322395324707,
+          "metric_ref_out": 0.011930584907531738
         },
         "passed": true
       },
       "coreml_fp16": {
-        "max_abs_diff": 0.06351131200790405,
+        "max_abs_diff": 0.06112861633300781,
         "per_output_max_abs_diff": {
-          "scene_logits": 0.04918694496154785,
-          "shot_scale_logits": 0.004520893096923828,
-          "pose_logits": 0.06351131200790405,
-          "filter_logits": 0.011572837829589844,
-          "camera_reg": 0.01668071746826172,
-          "anchor_heatmap": 0.00824594497680664,
-          "affordance_logits": 0.013188362121582031,
-          "contact_xy": 0.0019031167030334473,
-          "metric_ref_out": 0.03243458271026611
+          "scene_logits": 0.02967679500579834,
+          "shot_scale_logits": 0.00984811782836914,
+          "pose_logits": 0.06112861633300781,
+          "filter_logits": 0.012407660484313965,
+          "camera_reg": 0.012813806533813477,
+          "anchor_heatmap": 0.009855270385742188,
+          "affordance_logits": 0.014192640781402588,
+          "contact_xy": 0.0007606148719787598,
+          "metric_ref_out": 0.021711498498916626
         },
         "passed": true
       },
       "onnx_fp32_pre_cleanup": {
-        "max_abs_diff": 1.52587890625e-05,
+        "max_abs_diff": 1.1444091796875e-05,
         "per_output_max_abs_diff": {
-          "scene_logits": 5.4836273193359375e-06,
-          "shot_scale_logits": 5.245208740234375e-06,
-          "pose_logits": 1.52587890625e-05,
-          "filter_logits": 4.291534423828125e-06,
-          "camera_reg": 1.430511474609375e-06,
-          "anchor_heatmap": 7.62939453125e-06,
-          "affordance_logits": 2.294778823852539e-06,
-          "contact_xy": 1.1920928955078125e-07,
-          "metric_ref_out": 2.384185791015625e-06
+          "scene_logits": 6.198883056640625e-06,
+          "shot_scale_logits": 1.430511474609375e-06,
+          "pose_logits": 1.1444091796875e-05,
+          "filter_logits": 2.7418136596679688e-06,
+          "camera_reg": 2.384185791015625e-06,
+          "anchor_heatmap": 3.814697265625e-06,
+          "affordance_logits": 5.424022674560547e-06,
+          "contact_xy": 1.7881393432617188e-07,
+          "metric_ref_out": 2.6226043701171875e-06
         },
         "passed": true
       }
     },
     "heldout_test_10_samples": {
       "tflite_fp16": {
-        "max_abs_diff": 0.03907012939453125,
+        "max_abs_diff": 0.047121644020080566,
         "per_output_max_abs_diff": {
-          "scene_logits": 0.0388636589050293,
-          "shot_scale_logits": 0.0296478271484375,
-          "pose_logits": 0.03907012939453125,
-          "filter_logits": 0.009813189506530762,
-          "camera_reg": 0.00700986385345459,
-          "anchor_heatmap": 0.01758098602294922,
-          "affordance_logits": 0.026853084564208984,
-          "contact_xy": 0.00047363340854644775,
-          "metric_ref_out": 0.02059626579284668
+          "scene_logits": 0.04076862335205078,
+          "shot_scale_logits": 0.032840728759765625,
+          "pose_logits": 0.03331184387207031,
+          "filter_logits": 0.019202470779418945,
+          "camera_reg": 0.009722590446472168,
+          "anchor_heatmap": 0.014920234680175781,
+          "affordance_logits": 0.035257816314697266,
+          "contact_xy": 0.0010235309600830078,
+          "metric_ref_out": 0.047121644020080566
         },
-        "pose_sigmoid_max_abs_diff": 0.004405498504638672,
-        "pose_top3_agreement": 1.0,
+        "pose_sigmoid_max_abs_diff": 0.004192471504211426,
+        "pose_top3_agreement": 0.9,
         "passed": true
       },
       "coreml_fp16": {
-        "max_abs_diff": 0.08573722839355469,
+        "max_abs_diff": 0.06784248352050781,
         "per_output_max_abs_diff": {
-          "scene_logits": 0.068572998046875,
-          "shot_scale_logits": 0.052852630615234375,
-          "pose_logits": 0.08573722839355469,
-          "filter_logits": 0.019769668579101562,
-          "camera_reg": 0.0540996789932251,
-          "anchor_heatmap": 0.02621173858642578,
-          "affordance_logits": 0.04439139366149902,
-          "contact_xy": 0.003996551036834717,
-          "metric_ref_out": 0.06270909309387207
+          "scene_logits": 0.06556224822998047,
+          "shot_scale_logits": 0.04454803466796875,
+          "pose_logits": 0.06784248352050781,
+          "filter_logits": 0.02710592746734619,
+          "camera_reg": 0.055185794830322266,
+          "anchor_heatmap": 0.03826427459716797,
+          "affordance_logits": 0.040503501892089844,
+          "contact_xy": 0.002356112003326416,
+          "metric_ref_out": 0.05969107151031494
         },
-        "pose_sigmoid_max_abs_diff": 0.00919651985168457,
+        "pose_sigmoid_max_abs_diff": 0.00609801709651947,
         "pose_top3_agreement": 1.0
       }
     }
@@ -403,29 +407,29 @@
     "tflite_fp16_cpu_litert": {
       "runs": 30,
       "warmup": 5,
-      "p50_ms": 1.1417705009080237,
-      "p95_ms": 1.1959703488173545,
-      "mean_ms": 1.1481623998406576,
-      "min_ms": 1.1237079997954424,
-      "max_ms": 1.2337080006545875
+      "p50_ms": 1.3525209999443177,
+      "p95_ms": 1.8131856002355562,
+      "mean_ms": 1.4382070333491963,
+      "min_ms": 1.1972080001214636,
+      "max_ms": 3.1593330004398013
     },
     "coreml_fp16_coremltools": {
       "runs": 30,
       "warmup": 5,
-      "p50_ms": 0.39045799894665834,
-      "p95_ms": 0.419889248405525,
-      "mean_ms": 0.39359999985511723,
-      "min_ms": 0.3725829992617946,
-      "max_ms": 0.43975000153295696
+      "p50_ms": 0.44791699997404066,
+      "p95_ms": 0.4651981000961314,
+      "mean_ms": 0.44567356664326024,
+      "min_ms": 0.40533299988965155,
+      "max_ms": 0.5397499999162392
     },
     "pytorch_mps": {
       "runs": 30,
       "warmup": 5,
-      "p50_ms": 5.125458501424873,
-      "p95_ms": 5.587358849516022,
-      "mean_ms": 5.172538966993064,
-      "min_ms": 4.903667002508882,
-      "max_ms": 5.632415999571094
+      "p50_ms": 5.208062500059896,
+      "p95_ms": 5.515293899998142,
+      "mean_ms": 5.218479200008612,
+      "min_ms": 4.890333000275859,
+      "max_ms": 5.666042000029847
     }
   }
 }

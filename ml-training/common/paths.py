@@ -378,6 +378,12 @@ def adapt_state_dict_for_model(
                     out[97] = 0.5 * (out[7] + out[55])   # crew_tet_family_reunion
                     out[98] = 0.5 * (out[47] + out[2])   # her_beach_wave_walk_back
                     out[99] = 0.5 * (out[54] + out[65])  # duo_beach_sunset_stroll
+                if n_old >= 80 and out.shape[0] >= 104 and n_old < 104:
+                    # Warm-start v22 Extreme-Angle Ground & Sky-Lookup poses (100..103):
+                    out[100] = 0.5 * (out[23] + out[33])  # her_ground_shoe_shadow_step
+                    out[101] = 0.5 * (out[25] + out[54])  # duo_ground_sneakers_touch
+                    out[102] = 0.5 * (out[55] + out[23])  # crew_ground_shoe_circle
+                    out[103] = 0.5 * (out[22] + out[85])  # her_sky_lookup_canopy_reach
             elif key.startswith(("pose_fpn_ref_head.3.", "pose_scene_ruler_head.2.")) and n_old >= 80:
                 if n_old < 88 and out.shape[0] >= 88:
                     out[80] = 0.5 * (out[26] + out[9])
@@ -401,6 +407,11 @@ def adapt_state_dict_for_model(
                     out[97] = 0.5 * (out[7] + out[55])
                     out[98] = 0.5 * (out[47] + out[2])
                     out[99] = 0.5 * (out[54] + out[65])
+                if n_old < 104 and out.shape[0] >= 104:
+                    out[100] = 0.5 * (out[23] + out[33])
+                    out[101] = 0.5 * (out[25] + out[54])
+                    out[102] = 0.5 * (out[55] + out[23])
+                    out[103] = 0.5 * (out[22] + out[85])
             elif key.startswith("metric_ref_class_head.3.") and n_old >= 14 and out.shape[0] >= 16:
                 out[14] = src[2]
                 out[15] = src[6]

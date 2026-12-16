@@ -1,0 +1,938 @@
+{
+  "version": "v24_physics_calibrated_5bugs_22scenes_104poses_16rulers",
+  "num_scenes": 22,
+  "num_poses": 104,
+  "num_ref_rulers": 16,
+  "base_cc_corpus_v23": 11044,
+  "v24_new_unique_cc_photos": 526,
+  "total_unique_cc_photos_all_versions": 11570,
+  "v24_harvest_report": {
+    "accepted_by_category": {
+      "cafe_chair_table": 66,
+      "far_pole_facade": 120,
+      "ground_texture": 95,
+      "upright_plaza_statue": 85,
+      "wide_beach": 95,
+      "wooden_armchair_tea": 65
+    },
+    "accepted_by_scene": {
+      "cafe_table": 66,
+      "wall_facade": 111,
+      "tree_pole_pillar": 8,
+      "doorway_shopfront": 1,
+      "street_walkway": 55,
+      "open_plaza": 120,
+      "waterfront_beach": 100,
+      "festive_holiday_tet": 65
+    },
+    "rejected_by_reason": {},
+    "total_new_v24_cc": 526
+  },
+  "v24_photo_partition": {
+    "train": 358,
+    "val": 36,
+    "test_v24_physics_5bugs_holdout": 132,
+    "test_by_category": {
+      "far_pole_facade": 26,
+      "wide_beach": 22,
+      "cafe_chair_table": 22,
+      "wooden_armchair_tea": 18,
+      "upright_plaza_statue": 22,
+      "ground_texture": 22
+    }
+  },
+  "zero_leakage_audit": {
+    "zero_group_leakage_verified": true,
+    "source_image_id_overlaps": {
+      "train_val": 0,
+      "train_test": 0,
+      "train_test_v20": 0,
+      "train_test_v21": 0,
+      "train_test_v22": 0,
+      "train_test_v23": 0,
+      "train_test_v24": 0,
+      "val_test": 0,
+      "val_test_v20": 0,
+      "val_test_v21": 0,
+      "val_test_v22": 0,
+      "val_test_v23": 0,
+      "val_test_v24": 0,
+      "test_test_v20": 0,
+      "test_test_v21": 0,
+      "test_test_v22": 0,
+      "test_test_v23": 0,
+      "test_test_v24": 0,
+      "test_v20_test_v21": 0,
+      "test_v20_test_v22": 0,
+      "test_v20_test_v23": 0,
+      "test_v20_test_v24": 0,
+      "test_v21_test_v22": 0,
+      "test_v21_test_v23": 0,
+      "test_v21_test_v24": 0,
+      "test_v22_test_v23": 0,
+      "test_v22_test_v24": 0,
+      "test_v23_test_v24": 0,
+      "test_v24_test_v18": 0,
+      "test_v24_test_v19": 0
+    },
+    "commons_pageid_overlaps": {
+      "train_val": 0,
+      "train_test": 0,
+      "train_test_v20": 0,
+      "train_test_v21": 0,
+      "train_test_v22": 0,
+      "train_test_v23": 0,
+      "train_test_v24": 0,
+      "val_test": 0,
+      "val_test_v20": 0,
+      "val_test_v21": 0,
+      "val_test_v22": 0,
+      "val_test_v23": 0,
+      "val_test_v24": 0,
+      "test_test_v20": 0,
+      "test_test_v21": 0,
+      "test_test_v22": 0,
+      "test_test_v23": 0,
+      "test_test_v24": 0,
+      "test_v20_test_v21": 0,
+      "test_v20_test_v22": 0,
+      "test_v20_test_v23": 0,
+      "test_v20_test_v24": 0,
+      "test_v21_test_v22": 0,
+      "test_v21_test_v23": 0,
+      "test_v21_test_v24": 0,
+      "test_v22_test_v23": 0,
+      "test_v22_test_v24": 0,
+      "test_v23_test_v24": 0,
+      "test_v24_test_v18": 0,
+      "test_v24_test_v19": 0
+    },
+    "sha1_overlaps": {
+      "train_val": 0,
+      "train_test": 0,
+      "train_test_v20": 0,
+      "train_test_v21": 0,
+      "train_test_v22": 0,
+      "train_test_v23": 0,
+      "train_test_v24": 0,
+      "val_test": 0,
+      "val_test_v20": 0,
+      "val_test_v21": 0,
+      "val_test_v22": 0,
+      "val_test_v23": 0,
+      "val_test_v24": 0,
+      "test_test_v20": 0,
+      "test_test_v21": 0,
+      "test_test_v22": 0,
+      "test_test_v23": 0,
+      "test_test_v24": 0,
+      "test_v20_test_v21": 0,
+      "test_v20_test_v22": 0,
+      "test_v20_test_v23": 0,
+      "test_v20_test_v24": 0,
+      "test_v21_test_v22": 0,
+      "test_v21_test_v23": 0,
+      "test_v21_test_v24": 0,
+      "test_v22_test_v23": 0,
+      "test_v22_test_v24": 0,
+      "test_v23_test_v24": 0,
+      "test_v24_test_v18": 0,
+      "test_v24_test_v19": 0
+    },
+    "min_cross_split_dhash_hamming": {
+      "train_val": 8,
+      "train_test": 8,
+      "train_test_v20": 8,
+      "train_test_v21": 8,
+      "train_test_v22": 8,
+      "train_test_v23": 8,
+      "train_test_v24": 8,
+      "val_test": 9,
+      "val_test_v20": 9,
+      "val_test_v21": 12,
+      "val_test_v22": 8,
+      "val_test_v23": 10,
+      "val_test_v24": 11,
+      "test_test_v20": 10,
+      "test_test_v21": 12,
+      "test_test_v22": 10,
+      "test_test_v23": 9,
+      "test_test_v24": 8,
+      "test_v20_test_v21": 12,
+      "test_v20_test_v22": 12,
+      "test_v20_test_v23": 10,
+      "test_v20_test_v24": 12,
+      "test_v21_test_v22": 10,
+      "test_v21_test_v23": 14,
+      "test_v21_test_v24": 13,
+      "test_v22_test_v23": 12,
+      "test_v22_test_v24": 12,
+      "test_v23_test_v24": 12,
+      "test_v24_test_v18": 15,
+      "test_v24_test_v19": 13
+    },
+    "global_min_cross_split_dhash": 8,
+    "cross_split_pairs_dhash_lt_8": 0,
+    "total_cross_split_source_overlap": 0
+  },
+  "legacy_train_label_refinement": {
+    "cafe_him_sit_added": 19,
+    "cafe_her_sit_added": 33,
+    "legacy_steep_shoe_rows": 3859,
+    "legacy_steep_shoe_relabeled_upright_negative": 2484,
+    "legacy_unverified_shoe_rows_dropped": 1375
+  },
+  "existing_train_source_regime_views": {
+    "far_pole_facade": 1898,
+    "wide_beach": 1300,
+    "cafe_chair_table": 1300,
+    "wooden_armchair_tea": 640,
+    "upright_plaza_statue": 1800,
+    "ground_bottom": 0
+  },
+  "quality_audit": {
+    "train": {
+      "rows": 126940,
+      "null_or_nan": 0,
+      "invalid_bounds": 0
+    },
+    "val": {
+      "rows": 3967,
+      "null_or_nan": 0,
+      "invalid_bounds": 0
+    },
+    "test_v24_physics_5bugs_holdout": {
+      "rows": 260,
+      "null_or_nan": 0,
+      "invalid_bounds": 0
+    }
+  },
+  "counts": {
+    "train_v23_base": 114902,
+    "train_v24_new_cc_views": 5100,
+    "train_v24_existing_source_regime_views": 6938,
+    "train_total": 126940,
+    "val_total": 3967,
+    "val_v24_new_views": 72,
+    "test_longitudinal_total": 3033,
+    "test_v18_total": 72,
+    "test_v19_total": 60,
+    "test_v20_total": 240,
+    "test_v21_total": 240,
+    "test_v22_total": 300,
+    "test_v23_total": 320,
+    "test_v24_physics_5bugs_holdout_total": 260
+  },
+  "regime_breakdown": {
+    "test_v24_physics_5bugs_holdout": {
+      "total_rows": 260,
+      "CAFE_CHAIR_TABLE": {
+        "rows": 44,
+        "h_min": 0.4901,
+        "h_max": 0.5694,
+        "h_mean": 0.5337,
+        "foot_y_min": 0.8723,
+        "foot_y_max": 0.9389,
+        "groups": {
+          "HIM": 22,
+          "HER": 22
+        },
+        "scenes": {
+          "cafe_table": 44
+        },
+        "primary_poses": {
+          "him_cafe_chair_table_sit": 22,
+          "her_cafe_chair_table_sit": 22
+        },
+        "ground_surface_rows": 0
+      },
+      "FAR_POLE_FACADE": {
+        "rows": 52,
+        "h_min": 0.1521,
+        "h_max": 0.2399,
+        "h_mean": 0.1893,
+        "foot_y_min": 0.7159,
+        "foot_y_max": 0.7691,
+        "groups": {
+          "HER": 26,
+          "HIM": 26
+        },
+        "scenes": {
+          "wall_facade": 44,
+          "tree_pole_pillar": 6,
+          "doorway_shopfront": 2
+        },
+        "primary_poses": {
+          "him_hands_pocket": 23,
+          "her_standing_hip": 22,
+          "her_tree_pole_lean": 3,
+          "him_tree_pole_lean": 3,
+          "her_street_bag_ootd": 1
+        },
+        "ground_surface_rows": 0
+      },
+      "GROUND_TEXTURE": {
+        "rows": 40,
+        "h_min": 0.5826,
+        "h_max": 0.7098,
+        "h_mean": 0.6415,
+        "foot_y_min": 0.8385,
+        "foot_y_max": 0.9223,
+        "groups": {
+          "CREW": 20,
+          "DUO": 20
+        },
+        "scenes": {
+          "open_plaza": 22,
+          "street_walkway": 18
+        },
+        "primary_poses": {
+          "crew_ground_shoe_circle": 20,
+          "duo_ground_sneakers_touch": 20
+        },
+        "ground_surface_rows": 40
+      },
+      "UPRIGHT_STEEP_NEGATIVE": {
+        "rows": 44,
+        "h_min": 0.3049,
+        "h_max": 0.4544,
+        "h_mean": 0.3773,
+        "foot_y_min": 0.8402,
+        "foot_y_max": 0.924,
+        "groups": {
+          "CREW": 22,
+          "HER": 22
+        },
+        "scenes": {
+          "open_plaza": 44
+        },
+        "primary_poses": {
+          "crew_three_standing": 22,
+          "her_standing_hip": 22
+        },
+        "ground_surface_rows": 0
+      },
+      "WIDE_BEACH": {
+        "rows": 44,
+        "h_min": 0.2303,
+        "h_max": 0.2991,
+        "h_mean": 0.2686,
+        "foot_y_min": 0.7902,
+        "foot_y_max": 0.8398,
+        "groups": {
+          "DUO": 22,
+          "HER": 22
+        },
+        "scenes": {
+          "waterfront_beach": 44
+        },
+        "primary_poses": {
+          "duo_beach_sunset_stroll": 22,
+          "her_beach_wave_walk_back": 22
+        },
+        "ground_surface_rows": 0
+      },
+      "WOODEN_ARMCHAIR_TEA": {
+        "rows": 36,
+        "h_min": 0.4506,
+        "h_max": 0.5218,
+        "h_mean": 0.492,
+        "foot_y_min": 0.8403,
+        "foot_y_max": 0.9282,
+        "groups": {
+          "HER": 36
+        },
+        "scenes": {
+          "festive_holiday_tet": 36
+        },
+        "primary_poses": {
+          "her_aodai_wooden_chair_tea": 36
+        },
+        "ground_surface_rows": 0
+      }
+    },
+    "val_v24_new_views": {
+      "total_rows": 72,
+      "CAFE_CHAIR_TABLE": {
+        "rows": 12,
+        "h_min": 0.5006,
+        "h_max": 0.5682,
+        "h_mean": 0.5376,
+        "foot_y_min": 0.8803,
+        "foot_y_max": 0.9365,
+        "groups": {
+          "HIM": 6,
+          "HER": 6
+        },
+        "scenes": {
+          "cafe_table": 12
+        },
+        "primary_poses": {
+          "him_cafe_chair_table_sit": 6,
+          "her_cafe_chair_table_sit": 6
+        },
+        "ground_surface_rows": 0
+      },
+      "FAR_POLE_FACADE": {
+        "rows": 12,
+        "h_min": 0.1515,
+        "h_max": 0.2367,
+        "h_mean": 0.1891,
+        "foot_y_min": 0.716,
+        "foot_y_max": 0.755,
+        "groups": {
+          "HER": 6,
+          "HIM": 6
+        },
+        "scenes": {
+          "wall_facade": 10,
+          "tree_pole_pillar": 2
+        },
+        "primary_poses": {
+          "her_standing_hip": 5,
+          "him_hands_pocket": 5,
+          "her_tree_pole_lean": 1,
+          "him_tree_pole_lean": 1
+        },
+        "ground_surface_rows": 0
+      },
+      "GROUND_TEXTURE": {
+        "rows": 12,
+        "h_min": 0.5878,
+        "h_max": 0.7087,
+        "h_mean": 0.6515,
+        "foot_y_min": 0.857,
+        "foot_y_max": 0.9061,
+        "groups": {
+          "CREW": 6,
+          "DUO": 6
+        },
+        "scenes": {
+          "street_walkway": 10,
+          "waterfront_beach": 2
+        },
+        "primary_poses": {
+          "crew_ground_shoe_circle": 6,
+          "duo_ground_sneakers_touch": 6
+        },
+        "ground_surface_rows": 12
+      },
+      "UPRIGHT_STEEP_NEGATIVE": {
+        "rows": 12,
+        "h_min": 0.3024,
+        "h_max": 0.4581,
+        "h_mean": 0.3747,
+        "foot_y_min": 0.8469,
+        "foot_y_max": 0.9296,
+        "groups": {
+          "CREW": 6,
+          "HER": 6
+        },
+        "scenes": {
+          "open_plaza": 12
+        },
+        "primary_poses": {
+          "crew_three_standing": 6,
+          "her_standing_hip": 6
+        },
+        "ground_surface_rows": 0
+      },
+      "WIDE_BEACH": {
+        "rows": 12,
+        "h_min": 0.2366,
+        "h_max": 0.2965,
+        "h_mean": 0.2673,
+        "foot_y_min": 0.7903,
+        "foot_y_max": 0.8377,
+        "groups": {
+          "DUO": 6,
+          "HER": 6
+        },
+        "scenes": {
+          "waterfront_beach": 12
+        },
+        "primary_poses": {
+          "duo_beach_sunset_stroll": 6,
+          "her_beach_wave_walk_back": 6
+        },
+        "ground_surface_rows": 0
+      },
+      "WOODEN_ARMCHAIR_TEA": {
+        "rows": 12,
+        "h_min": 0.4564,
+        "h_max": 0.5273,
+        "h_mean": 0.4976,
+        "foot_y_min": 0.8486,
+        "foot_y_max": 0.9234,
+        "groups": {
+          "HER": 12
+        },
+        "scenes": {
+          "festive_holiday_tet": 12
+        },
+        "primary_poses": {
+          "her_aodai_wooden_chair_tea": 12
+        },
+        "ground_surface_rows": 0
+      }
+    },
+    "train_v24_new_cc_views": {
+      "total_rows": 5100,
+      "CAFE_CHAIR_TABLE": {
+        "rows": 260,
+        "h_min": 0.4803,
+        "h_max": 0.5799,
+        "h_mean": 0.5288,
+        "foot_y_min": 0.87,
+        "foot_y_max": 0.9391,
+        "groups": {
+          "HER": 130,
+          "HIM": 130
+        },
+        "scenes": {
+          "cafe_table": 260
+        },
+        "primary_poses": {
+          "her_cafe_chair_table_sit": 130,
+          "him_cafe_chair_table_sit": 130
+        },
+        "ground_surface_rows": 0
+      },
+      "FAR_POLE_FACADE": {
+        "rows": 1056,
+        "h_min": 0.1401,
+        "h_max": 0.2746,
+        "h_mean": 0.1998,
+        "foot_y_min": 0.7001,
+        "foot_y_max": 0.8064,
+        "groups": {
+          "HER": 352,
+          "HIM": 352,
+          "DUO": 176,
+          "CREW": 176
+        },
+        "scenes": {
+          "wall_facade": 1008,
+          "tree_pole_pillar": 48
+        },
+        "primary_poses": {
+          "her_standing_hip": 336,
+          "him_hands_pocket": 336,
+          "duo_lean_shoulder": 61,
+          "duo_tet_aodai_stroll": 61,
+          "duo_car_side_lean": 54,
+          "crew_three_standing": 42
+        },
+        "ground_surface_rows": 0
+      },
+      "GROUND_TEXTURE": {
+        "rows": 1608,
+        "h_min": 0.5601,
+        "h_max": 0.7098,
+        "h_mean": 0.6299,
+        "foot_y_min": 0.8232,
+        "foot_y_max": 0.9236,
+        "groups": {
+          "CREW": 534,
+          "DUO": 536,
+          "HER": 538
+        },
+        "scenes": {
+          "street_walkway": 960,
+          "open_plaza": 552,
+          "waterfront_beach": 96
+        },
+        "primary_poses": {
+          "her_ground_shoe_shadow_step": 538,
+          "duo_ground_sneakers_touch": 536,
+          "crew_ground_shoe_circle": 534
+        },
+        "ground_surface_rows": 1608
+      },
+      "TABLE_ELBOW_REST": {
+        "rows": 196,
+        "h_min": 0.4004,
+        "h_max": 0.5395,
+        "h_mean": 0.471,
+        "foot_y_min": 0.95,
+        "foot_y_max": 0.9849,
+        "groups": {
+          "HIM": 65,
+          "HER": 66,
+          "DUO": 65
+        },
+        "scenes": {
+          "cafe_table": 196
+        },
+        "primary_poses": {
+          "her_cafe_chin_rest": 66,
+          "him_cafe_lean_forward": 65,
+          "duo_cafe_table_chat": 65
+        },
+        "ground_surface_rows": 0
+      },
+      "UPRIGHT_LEVEL": {
+        "rows": 228,
+        "h_min": 0.3011,
+        "h_max": 0.4588,
+        "h_mean": 0.3832,
+        "foot_y_min": 0.8402,
+        "foot_y_max": 0.9288,
+        "groups": {
+          "CREW": 114,
+          "HER": 114
+        },
+        "scenes": {
+          "open_plaza": 228
+        },
+        "primary_poses": {
+          "crew_three_standing": 114,
+          "her_standing_hip": 114
+        },
+        "ground_surface_rows": 0
+      },
+      "UPRIGHT_STEEP_NEGATIVE": {
+        "rows": 456,
+        "h_min": 0.3002,
+        "h_max": 0.4595,
+        "h_mean": 0.3809,
+        "foot_y_min": 0.8401,
+        "foot_y_max": 0.9296,
+        "groups": {
+          "CREW": 114,
+          "HER": 114,
+          "DUO": 114,
+          "HIM": 114
+        },
+        "scenes": {
+          "open_plaza": 456
+        },
+        "primary_poses": {
+          "crew_three_standing": 114,
+          "her_standing_hip": 114,
+          "duo_holding_hands": 114,
+          "him_hands_pocket": 114
+        },
+        "ground_surface_rows": 0
+      },
+      "WIDE_BEACH": {
+        "rows": 804,
+        "h_min": 0.2203,
+        "h_max": 0.3098,
+        "h_mean": 0.2647,
+        "foot_y_min": 0.7802,
+        "foot_y_max": 0.8499,
+        "groups": {
+          "HIM": 134,
+          "CREW": 134,
+          "DUO": 268,
+          "HER": 268
+        },
+        "scenes": {
+          "waterfront_beach": 804
+        },
+        "primary_poses": {
+          "duo_beach_sunset_stroll": 268,
+          "her_beach_wave_walk_back": 268,
+          "him_rooftop_railing_lean": 134,
+          "crew_four_v_formation": 134
+        },
+        "ground_surface_rows": 0
+      },
+      "WOODEN_ARMCHAIR_TEA": {
+        "rows": 492,
+        "h_min": 0.4402,
+        "h_max": 0.5397,
+        "h_mean": 0.4883,
+        "foot_y_min": 0.8401,
+        "foot_y_max": 0.93,
+        "groups": {
+          "HER": 328,
+          "HIM": 164
+        },
+        "scenes": {
+          "festive_holiday_tet": 492
+        },
+        "primary_poses": {
+          "her_aodai_wooden_chair_tea": 328,
+          "him_tet_courtyard_stand": 164
+        },
+        "ground_surface_rows": 0
+      }
+    },
+    "train_v24_existing_source_views": {
+      "total_rows": 6938,
+      "CAFE_CHAIR_TABLE": {
+        "rows": 743,
+        "h_min": 0.4801,
+        "h_max": 0.5799,
+        "h_mean": 0.5316,
+        "foot_y_min": 0.8701,
+        "foot_y_max": 0.9399,
+        "groups": {
+          "HIM": 372,
+          "HER": 371
+        },
+        "scenes": {
+          "cafe_table": 516,
+          "bookstore_workspace": 227
+        },
+        "primary_poses": {
+          "him_cafe_chair_table_sit": 372,
+          "her_cafe_chair_table_sit": 262,
+          "her_railing_sea_breeze": 7,
+          "her_bench_side_stretch": 7,
+          "her_aodai_wooden_chair_tea": 6,
+          "her_motorbike_hip_lean": 6
+        },
+        "ground_surface_rows": 0
+      },
+      "FAR_POLE_FACADE": {
+        "rows": 1898,
+        "h_min": 0.1401,
+        "h_max": 0.2766,
+        "h_mean": 0.1977,
+        "foot_y_min": 0.7,
+        "foot_y_max": 0.8122,
+        "groups": {
+          "HER": 634,
+          "HIM": 632,
+          "DUO": 317,
+          "CREW": 315
+        },
+        "scenes": {
+          "wall_facade": 522,
+          "tree_pole_pillar": 410,
+          "street_walkway": 588,
+          "doorway_shopfront": 378
+        },
+        "primary_poses": {
+          "him_hands_pocket": 498,
+          "her_standing_hip": 370,
+          "crew_three_standing": 183,
+          "him_tree_pole_lean": 134,
+          "her_tree_pole_lean": 133,
+          "her_street_bag_ootd": 131
+        },
+        "ground_surface_rows": 0
+      },
+      "TABLE_ELBOW_REST": {
+        "rows": 557,
+        "h_min": 0.4001,
+        "h_max": 0.5399,
+        "h_mean": 0.47,
+        "foot_y_min": 0.95,
+        "foot_y_max": 0.985,
+        "groups": {
+          "HIM": 186,
+          "HER": 186,
+          "DUO": 185
+        },
+        "scenes": {
+          "cafe_table": 384,
+          "bookstore_workspace": 173
+        },
+        "primary_poses": {
+          "him_cafe_lean_forward": 186,
+          "her_cafe_chin_rest": 186,
+          "duo_cafe_table_chat": 185
+        },
+        "ground_surface_rows": 0
+      },
+      "UPRIGHT_LEVEL": {
+        "rows": 600,
+        "h_min": 0.3,
+        "h_max": 0.4599,
+        "h_mean": 0.3797,
+        "foot_y_min": 0.84,
+        "foot_y_max": 0.9299,
+        "groups": {
+          "CREW": 300,
+          "HER": 300
+        },
+        "scenes": {
+          "corridor_arch": 153,
+          "open_plaza": 221,
+          "tree_pole_pillar": 99,
+          "wall_facade": 127
+        },
+        "primary_poses": {
+          "her_standing_hip": 300,
+          "crew_three_standing": 128,
+          "crew_stairs_sit_tier": 107,
+          "crew_four_v_formation": 27,
+          "crew_cafe_patio_gather": 20,
+          "crew_tet_family_reunion": 18
+        },
+        "ground_surface_rows": 0
+      },
+      "UPRIGHT_STEEP_NEGATIVE": {
+        "rows": 1200,
+        "h_min": 0.3001,
+        "h_max": 0.4599,
+        "h_mean": 0.3769,
+        "foot_y_min": 0.8402,
+        "foot_y_max": 0.9299,
+        "groups": {
+          "CREW": 300,
+          "HER": 300,
+          "DUO": 300,
+          "HIM": 300
+        },
+        "scenes": {
+          "wall_facade": 243,
+          "corridor_arch": 277,
+          "open_plaza": 471,
+          "tree_pole_pillar": 209
+        },
+        "primary_poses": {
+          "her_standing_hip": 300,
+          "him_hands_pocket": 300,
+          "crew_three_standing": 149,
+          "duo_holding_hands": 109,
+          "duo_lean_shoulder": 95,
+          "crew_stairs_sit_tier": 86
+        },
+        "ground_surface_rows": 0
+      },
+      "WIDE_BEACH": {
+        "rows": 1300,
+        "h_min": 0.22,
+        "h_max": 0.3099,
+        "h_mean": 0.2651,
+        "foot_y_min": 0.78,
+        "foot_y_max": 0.8499,
+        "groups": {
+          "DUO": 434,
+          "HER": 434,
+          "HIM": 216,
+          "CREW": 216
+        },
+        "scenes": {
+          "waterfront_beach": 1300
+        },
+        "primary_poses": {
+          "duo_beach_sunset_stroll": 434,
+          "her_beach_wave_walk_back": 434,
+          "him_rooftop_railing_lean": 216,
+          "crew_four_v_formation": 216
+        },
+        "ground_surface_rows": 0
+      },
+      "WOODEN_ARMCHAIR_TEA": {
+        "rows": 640,
+        "h_min": 0.4402,
+        "h_max": 0.5396,
+        "h_mean": 0.4909,
+        "foot_y_min": 0.8401,
+        "foot_y_max": 0.93,
+        "groups": {
+          "HER": 427,
+          "HIM": 213
+        },
+        "scenes": {
+          "indoor_window": 330,
+          "cafe_table": 186,
+          "festive_holiday_tet": 124
+        },
+        "primary_poses": {
+          "her_aodai_wooden_chair_tea": 427,
+          "him_cafe_chair_table_sit": 174,
+          "him_tet_courtyard_stand": 39
+        },
+        "ground_surface_rows": 0
+      }
+    }
+  },
+  "physics_calibration_targets": {
+    "FAR_POLE_FACADE": {
+      "h_gt": [
+        0.14,
+        0.25
+      ],
+      "foot_y": [
+        0.7,
+        0.78
+      ],
+      "scenes": [
+        "tree_pole_pillar",
+        "wall_facade",
+        "doorway_shopfront",
+        "street_walkway"
+      ],
+      "never_scene": "stairs_steps"
+    },
+    "WIDE_BEACH": {
+      "h_gt": [
+        0.22,
+        0.31
+      ],
+      "cx": [
+        0.62,
+        0.74
+      ],
+      "foot_y": [
+        0.78,
+        0.85
+      ],
+      "y_horizon_max": 0.36,
+      "top_pose": {
+        "DUO": "duo_beach_sunset_stroll",
+        "HER": "her_beach_wave_walk_back"
+      }
+    },
+    "CAFE_CHAIR_TABLE": {
+      "h_gt": [
+        0.48,
+        0.58
+      ],
+      "top_pose": {
+        "HIM": "him_cafe_chair_table_sit",
+        "HER": "her_cafe_chair_table_sit"
+      }
+    },
+    "TABLE_ELBOW_REST": {
+      "h_gt": [
+        0.4,
+        0.54
+      ]
+    },
+    "WOODEN_ARMCHAIR_TEA": {
+      "h_gt": [
+        0.44,
+        0.54
+      ],
+      "top_pose": {
+        "HER": "her_aodai_wooden_chair_tea"
+      }
+    },
+    "UPRIGHT_STEEP_NEGATIVE": {
+      "pitch_deg": [
+        -48.0,
+        -25.0
+      ],
+      "shoe_poses_100_102": 0
+    },
+    "GROUND_TEXTURE": {
+      "pitch_deg": [
+        -62.0,
+        -30.0
+      ],
+      "shoe_poses_100_102": 1
+    }
+  },
+  "pose_positive_counts_train_min": [
+    "crew_ground_shoe_circle",
+    534
+  ],
+  "pose_positive_counts_train_selected": {
+    "him_cafe_chair_table_sit": 3987,
+    "her_cafe_chair_table_sit": 3112,
+    "her_aodai_wooden_chair_tea": 2132,
+    "duo_beach_sunset_stroll": 3032,
+    "her_beach_wave_walk_back": 2877,
+    "her_ground_shoe_shadow_step": 538,
+    "duo_ground_sneakers_touch": 536,
+    "crew_ground_shoe_circle": 534
+  }
+}

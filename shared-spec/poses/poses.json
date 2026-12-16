@@ -698,5 +698,33 @@
     "shot_scale": "FULL_BODY",
     "display_name_vi": "Đôi dạo bờ biển",
     "asset": "duo_beach_sunset_stroll.png"
+  },
+  {
+    "id": "her_ground_shoe_shadow_step",
+    "category": "HER",
+    "shot_scale": "FULL_BODY",
+    "display_name_vi": "Chụp giày & bóng nắng",
+    "asset": "her_ground_shoe_shadow_step.png"
+  },
+  {
+    "id": "duo_ground_sneakers_touch",
+    "category": "DUO",
+    "shot_scale": "FULL_BODY",
+    "display_name_vi": "Mũi giày đôi chạm nhau",
+    "asset": "duo_ground_sneakers_touch.png"
+  },
+  {
+    "id": "crew_ground_shoe_circle",
+    "category": "CREW",
+    "shot_scale": "FULL_BODY",
+    "display_name_vi": "Vòng tròn giày nhóm",
+    "asset": "crew_ground_shoe_circle.png"
+  },
+  {
+    "id": "her_sky_lookup_canopy_reach",
+    "category": "HER",
+    "shot_scale": "HALF_BODY",
+    "display_name_vi": "Ngước trời chạm nắng",
+    "asset": "her_sky_lookup_canopy_reach.png"
   }
 ]

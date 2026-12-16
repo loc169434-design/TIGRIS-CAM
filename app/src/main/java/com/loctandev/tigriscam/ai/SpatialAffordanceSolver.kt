@@ -33,7 +33,7 @@ object SpatialAffordanceSolver {
     private const val SAFE_MAX_CX = 0.84f
     private const val SAFE_MIN_CY = 0.14f
     private const val SAFE_MAX_CY = 0.88f
-    private const val SAFE_MIN_H = 0.19f
+    private const val SAFE_MIN_H = 0.12f
     private const val SAFE_MAX_H = 0.94f
     private const val HEATMAP_GRID = 7
     private const val PROP_LEAN_OFFSET_CX = 0.13f
@@ -127,10 +127,40 @@ object SpatialAffordanceSolver {
         frameWidth: Int = 0,
         frameHeight: Int = 0
     ): SpatialAffordanceSolution {
-        val observedPerson = measureObservedPersonScale(detectedObjects, poseLandmarks)
-        val neuralBodyH = neuralAnchor.h.coerceIn(0.19f, 0.93f)
+        val effectiveObjects = if (
+            argbPixels != null &&
+            frameWidth >= 32 &&
+            frameHeight >= 32 &&
+            argbPixels.size >= frameWidth * frameHeight
+        ) {
+            ObjectContactDocker.upgradeMislabeledScooterDetections(
+                argbPixels = argbPixels,
+                width = frameWidth,
+                height = frameHeight,
+                detectedObjects = detectedObjects
+            )
+        } else {
+            detectedObjects
+        }
+        val resolvedSeatFacesLeft = seatFacesLeft ?: if (
+            argbPixels != null &&
+            frameWidth >= 32 &&
+            frameHeight >= 32 &&
+            argbPixels.size >= frameWidth * frameHeight
+        ) {
+            ObjectContactDocker.inferSeatFacesLeft(
+                argbPixels = argbPixels,
+                width = frameWidth,
+                height = frameHeight,
+                detectedObjects = effectiveObjects
+            )
+        } else {
+            null
+        }
+        val observedPerson = measureObservedPersonScale(effectiveObjects, poseLandmarks)
+        val neuralBodyH = neuralAnchor.h.coerceIn(SAFE_MIN_H, 0.93f)
         val neuralFootY = (neuralAnchor.cy + 0.5f * neuralBodyH).coerceIn(0.60f, 0.985f)
-        val obstacles = detectedObjects.filter {
+        val obstacles = effectiveObjects.filter {
             it.category in OBSTACLE_CATEGORIES &&
                 !(topSceneId == "mountain_scenic_view" && it.score < 0.75f) &&
                 it.score >= 0.26f &&
@@ -138,7 +168,7 @@ object SpatialAffordanceSolver {
         }
         val obstacleCoverage = computeHorizontalCoverage(obstacles)
 
-        val tables = detectedObjects
+        val tables = effectiveObjects
             .filter {
                 it.category in TABLE_CATEGORIES &&
                     it.score >= 0.26f &&
@@ -146,18 +176,18 @@ object SpatialAffordanceSolver {
                     (!verticalProp.hasForegroundDoorwayPortal || it.area >= 0.10f)
             }
             .sortedByDescending { it.area * it.score }
-        val drinkware = detectedObjects
+        val drinkware = effectiveObjects
             .filter {
                 it.category in DRINKWARE_CATEGORIES &&
                     it.score >= 0.25f &&
                     (!verticalProp.hasForegroundDoorwayPortal || it.area >= 0.03f)
             }
             .sortedByDescending { it.score }
-        val workspaceProps = detectedObjects
+        val workspaceProps = effectiveObjects
             .filter { it.category in BOOK_WORKSPACE_CATEGORIES && it.score >= 0.38f }
             .sortedByDescending { it.area * it.score }
         val minVehScore = if (zoomRatio >= 1.18f) 0.18f else 0.30f
-        val heroVehicles = detectedObjects
+        val heroVehicles = effectiveObjects
             .filter {
                 it.category in VEHICLE_CATEGORIES &&
                     !(topSceneId == "mountain_scenic_view" && it.score < 0.75f) &&
@@ -198,7 +228,7 @@ object SpatialAffordanceSolver {
                         )
                 ) ||
                 (isReferenceCar && distinctLargeVehicleCount <= 1)
-        val seats = detectedObjects
+        val seats = effectiveObjects
             .filter {
                 it.category in SEAT_CATEGORIES &&
                     it.score >= 0.32f &&
@@ -218,7 +248,7 @@ object SpatialAffordanceSolver {
                     !isOccludedByObstacles(seat.centerX, obstacles)
             }
             .sortedByDescending { it.area * it.score }
-        val verticalObjects = detectedObjects
+        val verticalObjects = effectiveObjects
             .filter {
                 it.category in VERTICAL_OBJECT_CATEGORIES &&
                     it.score >= 0.26f &&
@@ -231,7 +261,7 @@ object SpatialAffordanceSolver {
                         )
             }
             .sortedByDescending { it.height * it.score }
-        val floralObjects = detectedObjects
+        val floralObjects = effectiveObjects
             .filter {
                 it.category in FLORAL_CATEGORIES &&
                     it.score >= 0.25f &&
@@ -581,22 +611,38 @@ object SpatialAffordanceSolver {
         val topBookProp = workspaceProps.firstOrNull()
         val hasLaptop = workspaceProps.any { it.category == "laptop" && it.score >= 0.38f }
         val hasOpenBook = workspaceProps.any { it.category == "book" && it.score >= 0.36f }
-        val isForegroundOccludingDesk =
-            topTable != null && topTable.bottom >= 0.91f && topTable.area >= 0.32f
+        val refTableOrPropX =
+            topTable?.centerX ?: topBookProp?.centerX ?: topDrink?.centerX ?: 0.5f
         val adjacentWorkspaceChair = seats.firstOrNull {
-            it.area >= 0.040f &&
-                it.bottom >= 0.66f &&
+            it.area >= 0.036f &&
+                it.bottom >= 0.64f &&
                 it.top >= 0.14f &&
-                abs(it.centerX - (topTable?.centerX ?: topBookProp?.centerX ?: 0.5f)) >= 0.05f
+                !isLowSidewalkStoolBox(it) &&
+                abs(it.centerX - refTableOrPropX) >= 0.05f
         }
+        val isOpenLegTableWithSideChair =
+            adjacentWorkspaceChair != null &&
+                (
+                    topTable == null ||
+                        (
+                            topTable.top <= 0.54f &&
+                                !(
+                                    topTable.top >= 0.535f &&
+                                        topTable.width >= 0.90f &&
+                                        adjacentWorkspaceChair.bottom < topTable.bottom - 0.14f
+                                    )
+                            )
+                    )
+        val isForegroundOccludingDesk =
+            topTable != null &&
+                topTable.bottom >= 0.91f &&
+                topTable.area >= 0.32f &&
+                !isOpenLegTableWithSideChair
         val preferBistroChairOverLaptopDesk =
-            hasLaptop &&
-                !hasOpenBook &&
-                !isForegroundOccludingDesk &&
+            !isForegroundOccludingDesk &&
                 adjacentWorkspaceChair != null &&
-                !isLowSidewalkStoolBox(adjacentWorkspaceChair) &&
-                topTable != null &&
-                zoomRatio < 1.55f
+                (topTable != null || topBookProp != null || topDrink != null) &&
+                zoomRatio <= 1.65f
         val hasStrongBookOrLaptop =
             !preferBistroChairOverLaptopDesk &&
                 (
@@ -658,14 +704,15 @@ object SpatialAffordanceSolver {
             )
         }
 
-        // 3. Cafe table or coffee cup / wine glass -> if a full-body outdoor bistro chair co-occurs
-        // alongside the table (e.g. b6 sidewalk cafe), dock seated bistro pose facing the table!
-        val hasPatioPlanters = detectedObjects.any {
+        // 3. Cafe table or coffee cup / wine glass -> if a full-body bistro/bentwood side chair
+        // co-occurs alongside the table (e.g. c01 cafe laptop table or b6 sidewalk cafe), dock
+        // seated chair-at-table pose facing the table!
+        val hasPatioPlanters = effectiveObjects.any {
             it.category in FLORAL_CATEGORIES && it.score >= 0.28f
         }
         val impliedCafeChair = seats.firstOrNull { seat ->
             seat.area >= 0.040f &&
-                seat.bottom >= 0.68f &&
+                seat.bottom >= 0.64f &&
                 seat.top >= 0.14f &&
                 (
                     topSceneId == "cafe_table" ||
@@ -679,17 +726,21 @@ object SpatialAffordanceSolver {
                             )
                     )
         }
-        if (topTable != null || topDrink != null || impliedCafeChair != null) {
-            val bistroChair = impliedCafeChair ?: seats.firstOrNull {
-                it.area >= 0.040f &&
-                    it.bottom >= 0.68f &&
+        if (topTable != null ||
+            topDrink != null ||
+            impliedCafeChair != null ||
+            preferBistroChairOverLaptopDesk
+        ) {
+            val bistroChair = adjacentWorkspaceChair ?: impliedCafeChair ?: seats.firstOrNull {
+                it.area >= 0.036f &&
+                    it.bottom >= 0.64f &&
                     it.top >= 0.14f &&
-                    abs(it.centerX - (topTable?.centerX ?: topDrink?.centerX ?: 0.5f)) >= 0.05f
+                    abs(it.centerX - refTableOrPropX) >= 0.05f
             }
             if (bistroChair != null &&
                 !isForegroundOccludingDesk &&
                 observedPerson == null &&
-                zoomRatio < 1.55f
+                zoomRatio <= 1.65f
             ) {
                 val isIndoorHighDeskChairBackrest =
                     hasLaptop ||
@@ -721,7 +772,7 @@ object SpatialAffordanceSolver {
                     }
                     val rankedStool = mergePoses(stoolPoses, neuralTopPoseIds)
                     val tableRefX = topTable?.centerX ?: topDrink?.centerX ?: 0.42f
-                    val stoolFacesLeft = seatFacesLeft ?: (tableRefX < bistroChair.centerX)
+                    val stoolFacesLeft = resolvedSeatFacesLeft ?: (tableRefX < bistroChair.centerX)
                     val dockedStool = ObjectContactDocker.dockPoseToScene(
                         poseId = rankedStool.firstOrNull().orEmpty(),
                         baseAnchor = NormalizedAnchor.fromGroundFoot(
@@ -730,7 +781,7 @@ object SpatialAffordanceSolver {
                             bodyHeight = neuralBodyH.coerceIn(0.42f, 0.78f)
                         ),
                         affordanceKind = AffordanceKind.SIT_PROP,
-                        detectedObjects = detectedObjects,
+                        detectedObjects = effectiveObjects,
                         verticalPropCx = null,
                         neuralBodyH = neuralBodyH,
                         neuralContactXy = neuralContactXy,
@@ -746,6 +797,16 @@ object SpatialAffordanceSolver {
                     )
                 }
 
+                val isOutdoorFloralGardenCafe =
+                    !hasLaptop &&
+                        !hasOpenBook &&
+                        (
+                            hasPixelFloralCanopy ||
+                                verticalProp.hasFloralCluster ||
+                                topSceneId in
+                                setOf("garden_flowers", "park_foliage", "mountain_scenic_view") ||
+                                (hasFloralBush && topSceneId != "bookstore_workspace")
+                            )
                 val bistroPriority = when (subjectGroupCode) {
                     1 -> listOf(
                         "him_cafe_chair_table_sit",
@@ -771,11 +832,7 @@ object SpatialAffordanceSolver {
                             "her_cafe_garden_chair_chill",
                             "her_cafe_chair_table_sit"
                         )
-                    } else if (
-                        hasFloralBush ||
-                        topSceneId in
-                        setOf("garden_flowers", "park_foliage", "mountain_scenic_view")
-                    ) {
+                    } else if (isOutdoorFloralGardenCafe) {
                         listOf(
                             "her_cafe_garden_chair_chill",
                             "her_cafe_chair_table_sit",
@@ -795,17 +852,21 @@ object SpatialAffordanceSolver {
                 } else {
                     (bistroChair.right + 0.12f).coerceAtMost(0.76f)
                 }
-                val tableRefX = topTable?.centerX ?: topDrink?.centerX ?: inferredSideTableX
-                val chairFacesLeft = seatFacesLeft ?: (tableRefX < bistroChair.centerX)
+                val tableRefX =
+                    topTable?.centerX
+                        ?: topBookProp?.centerX
+                        ?: topDrink?.centerX
+                        ?: inferredSideTableX
+                val chairFacesLeft = resolvedSeatFacesLeft ?: (tableRefX < bistroChair.centerX)
                 val docked = ObjectContactDocker.dockPoseToScene(
                     poseId = ranked.firstOrNull().orEmpty(),
                     baseAnchor = NormalizedAnchor.fromGroundFoot(
                         cx = bistroChair.centerX.coerceIn(SAFE_MIN_CX, SAFE_MAX_CX),
                         footY = bistroChair.bottom.coerceIn(0.72f, 0.96f),
-                        bodyHeight = neuralBodyH.coerceIn(0.42f, 0.62f)
+                        bodyHeight = neuralBodyH.coerceIn(0.42f, 0.60f)
                     ),
                     affordanceKind = AffordanceKind.TABLE_INTERACT,
-                    detectedObjects = detectedObjects,
+                    detectedObjects = effectiveObjects,
                     verticalPropCx = null,
                     neuralBodyH = neuralBodyH,
                     neuralContactXy = neuralContactXy,
@@ -816,11 +877,16 @@ object SpatialAffordanceSolver {
                 } else {
                     "bistro_chair_table"
                 }
+                val propRefCx = if (bistroPropLabel == "tet_wooden_chair_tea") {
+                    bistroChair.centerX
+                } else {
+                    tableRefX
+                }
                 return SpatialAffordanceSolution(
                     affordanceKind = AffordanceKind.TABLE_INTERACT,
                     anchor = docked.anchor,
                     rankedPoseIds = ranked,
-                    effectivePropCx = tableRefX,
+                    effectivePropCx = propRefCx,
                     obstacleCoverage = obstacleCoverage,
                     primaryPropLabel = bistroPropLabel
                 )
@@ -964,14 +1030,14 @@ object SpatialAffordanceSolver {
                     cx = topSeat.centerX.coerceIn(SAFE_MIN_CX, SAFE_MAX_CX),
                     footY = topSeat.bottom.coerceIn(0.72f, 0.96f),
                     bodyHeight = (0.55f * (topSeat.height * 1.60f) + 0.45f * neuralBodyH)
-                        .coerceIn(0.24f, 0.72f)
+                        .coerceIn(0.20f, 0.72f)
                 ),
                 affordanceKind = AffordanceKind.SIT_PROP,
-                detectedObjects = detectedObjects,
+                detectedObjects = effectiveObjects,
                 verticalPropCx = null,
                 neuralBodyH = neuralBodyH,
                 neuralContactXy = neuralContactXy,
-                seatFacesLeft = seatFacesLeft
+                seatFacesLeft = resolvedSeatFacesLeft
             )
             val seatLabel = when {
                 isLowSidewalkStool -> "low_sidewalk_stool"
@@ -1105,9 +1171,9 @@ object SpatialAffordanceSolver {
                 val depthRatio =
                     (propFootY / observedPerson.footBottomY.coerceAtLeast(0.58f))
                         .coerceIn(0.75f, 1.22f)
-                (observedPerson.bodyHeight * depthRatio).coerceIn(0.20f, 0.88f)
+                (observedPerson.bodyHeight * depthRatio).coerceIn(SAFE_MIN_H, 0.88f)
             } else {
-                neuralBodyH.coerceIn(0.20f, 0.84f)
+                neuralBodyH.coerceIn(SAFE_MIN_H, 0.84f)
             }
             val basePoleAnchor = NormalizedAnchor.fromGroundFoot(
                 cx = resolvedPropCx,
@@ -1120,7 +1186,7 @@ object SpatialAffordanceSolver {
                 poseId = primaryVerticalPose,
                 baseAnchor = basePoleAnchor,
                 affordanceKind = AffordanceKind.VERTICAL_LEAN,
-                detectedObjects = detectedObjects,
+                detectedObjects = effectiveObjects,
                 verticalPropCx = resolvedPropCx,
                 verticalPropWidthFrac = verticalProp.propWidthFraction,
                 neuralBodyH = trueHumanBodyH,
@@ -1351,10 +1417,24 @@ object SpatialAffordanceSolver {
             )
         }
 
-        // 8. Open / free-standing scene: match real person scale 1:1 if present (0.18..0.94),
-        // else use TigrisDirectorNet v10's learned depth scale `neuralBodyH` & `neuralFootY`!
+        // 8. Open / free-standing scene: match real person scale 1:1 if present (0.12..0.94),
+        // else use TigrisDirectorNet's calibrated metric depth scale `neuralBodyH` & `neuralFootY`!
+        val sandyShorePlacement = if (
+            topSceneId == "waterfront_beach" &&
+            observedPerson == null &&
+            obstacles.isEmpty()
+        ) {
+            locateSandyShorelinePlacement(
+                argbPixels = argbPixels,
+                width = frameWidth,
+                height = frameHeight
+            )
+        } else {
+            null
+        }
         val heatmapAnchor = decodeCleanHeatmapAnchor(anchorHeatmap49, obstacles, neuralAnchor)
-        val safeCx = findCleanestHorizontalSpot(heatmapAnchor.cx, obstacles)
+        val safeCx = sandyShorePlacement?.first
+            ?: findCleanestHorizontalSpot(heatmapAnchor.cx, obstacles)
         val freeAnchor = when {
             observedPerson?.isCloseupOrHalfBody == true ->
                 NormalizedAnchor.fromGroundFoot(
@@ -1379,9 +1459,11 @@ object SpatialAffordanceSolver {
                 } else {
                     neuralBodyH
                 }
+                val effectiveFreeFootY = sandyShorePlacement?.second
+                    ?: neuralFootY.coerceIn(0.66f, 0.96f)
                 NormalizedAnchor.fromGroundFoot(
                     cx = safeCx,
-                    footY = neuralFootY.coerceIn(0.66f, 0.96f),
+                    footY = effectiveFreeFootY,
                     bodyHeight = stairAwareBodyH
                 )
             }
@@ -1499,7 +1581,7 @@ object SpatialAffordanceSolver {
             }
             mergePoses(festivePriority, cleanFreeFallback)
         } else if (topSceneId == "waterfront_beach" && zoomRatio < 1.32f) {
-            val hasSandyShoreNeuralCue = neuralTopPoseIds.any {
+            val hasSandyShoreNeuralCue = sandyShorePlacement != null || neuralTopPoseIds.any {
                 it in setOf(
                     "her_beach_wave_walk_back",
                     "her_beach_hat_breeze",
@@ -1566,9 +1648,79 @@ object SpatialAffordanceSolver {
             primaryPropLabel = when {
                 isCrosswalkScene -> "crosswalk"
                 isNightFairyLightWalkway || topSceneId == "night_city" -> "night_fairy_lights"
+                sandyShorePlacement != null -> "sandy_shoreline"
                 else -> null
             }
         )
+    }
+
+    /**
+     * On open coastal beaches (`waterfront_beach`, e.g. `v6_06`), identifies which side of the
+     * frame holds the warm wet/dry sand beach vs breaking ocean surf so bare feet walk cleanly on
+     * the sand (`cx ~ 0.65..0.73` or `0.27..0.35`, `footY ~ 0.80..0.85`).
+     */
+    internal fun locateSandyShorelinePlacement(
+        argbPixels: IntArray?,
+        width: Int,
+        height: Int
+    ): Pair<Float, Float>? {
+        if (argbPixels == null ||
+            width < 32 ||
+            height < 32 ||
+            argbPixels.size < width * height
+        ) {
+            return null
+        }
+        val inv255 = 1f / 255f
+        fun lumaAt(x: Int, y: Int): Float {
+            val px = argbPixels[y * width + x]
+            val r = ((px ushr 16) and 0xFF) * inv255
+            val g = ((px ushr 8) and 0xFF) * inv255
+            val b = (px and 0xFF) * inv255
+            return 0.299f * r + 0.587f * g + 0.114f * b
+        }
+
+        fun scoreSandSide(x0Frac: Float, x1Frac: Float): Pair<Float, Int> {
+            val x0 = (x0Frac * width).toInt().coerceIn(2, width - 4)
+            val x1 = (x1Frac * width).toInt().coerceIn(x0 + 2, width - 3)
+            val y0 = (height * 0.46f).toInt().coerceIn(2, height - 6)
+            val y1 = (height * 0.88f).toInt().coerceIn(y0 + 4, height - 3)
+            var warmthSum = 0f
+            var coolWaterHits = 0
+            var foamWaveSum = 0f
+            var samples = 0
+            for (y in y0..y1 step 2) {
+                for (x in x0..x1 step 2) {
+                    val px = argbPixels[y * width + x]
+                    val r = ((px ushr 16) and 0xFF) * inv255
+                    val g = ((px ushr 8) and 0xFF) * inv255
+                    val b = (px and 0xFF) * inv255
+                    warmthSum += (r - b)
+                    if (b >= r - 0.01f && g >= r * 0.94f) {
+                        coolWaterHits++
+                    }
+                    foamWaveSum += abs(lumaAt(x, y + 1) - lumaAt(x, y - 1))
+                    samples++
+                }
+            }
+            if (samples == 0) return -1f to 0
+            val meanWarmth = warmthSum / samples.toFloat()
+            val waterRatio = coolWaterHits.toFloat() / samples.toFloat()
+            val meanWaveGy = foamWaveSum / samples.toFloat()
+            return (meanWarmth - 0.75f * waterRatio - 1.40f * meanWaveGy) to samples
+        }
+
+        val (leftScore, leftCnt) = scoreSandSide(0.10f, 0.46f)
+        val (rightScore, rightCnt) = scoreSandSide(0.54f, 0.90f)
+        if (leftCnt == 0 || rightCnt == 0) return null
+        if (max(leftScore, rightScore) < -0.15f) return null
+
+        val sandCx = if (rightScore >= leftScore - 0.005f) {
+            0.68f
+        } else {
+            0.32f
+        }
+        return sandCx to 0.82f
     }
 
     private fun countDistinctHorizontalClusters(boxes: List<DetectedSceneObject>): Int {
@@ -1796,14 +1948,14 @@ object SpatialAffordanceSolver {
 
         val cx = (0.5f * (minX + maxX)).coerceIn(0.10f, 0.90f)
         val topY = minY.coerceIn(0.03f, 0.85f)
-        val bottomY = (if (anyAnkleVisible) maxY + 0.015f else maxY).coerceIn(topY + 0.15f, 0.99f)
-        val spanH = (bottomY - topY).coerceIn(0.18f, 0.95f)
+        val bottomY = (if (anyAnkleVisible) maxY + 0.015f else maxY).coerceIn(topY + 0.12f, 0.99f)
+        val spanH = (bottomY - topY).coerceIn(SAFE_MIN_H, 0.95f)
         val spanW = (maxX - minX).coerceAtLeast(0.08f)
 
         val isCloseup =
             (!anyAnkleVisible && allKneesLowOrHidden && bottomY >= 0.93f && spanH >= 0.46f) ||
                 (spanW >= 0.48f && bottomY >= 0.94f && !anyAnkleVisible)
-        val isFullBody = !isCloseup && spanH in 0.18f..0.96f && bottomY in 0.56f..0.99f
+        val isFullBody = !isCloseup && spanH in SAFE_MIN_H..0.96f && bottomY in 0.56f..0.99f
 
         return ObservedPersonScale(
             cx = cx,

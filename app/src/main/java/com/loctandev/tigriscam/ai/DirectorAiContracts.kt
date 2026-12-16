@@ -16,7 +16,7 @@ data class NormalizedAnchor(val cx: Float = 0.5f, val cy: Float = 0.5f, val h: F
         /**
          * Constructs a [NormalizedAnchor] whose drawn white shoe/bottom edge lands directly on
          * [footY] (the detected sidewalk/ground plane or bottom frame edge) with true opaque human
-         * height [bodyHeight] across the full far-to-near metric range (`0.18f..0.93f`).
+         * height [bodyHeight] across the full far-to-near metric range (`0.12f..0.93f`).
          */
         fun fromGroundFoot(
             cx: Float,
@@ -25,10 +25,10 @@ data class NormalizedAnchor(val cx: Float = 0.5f, val cy: Float = 0.5f, val h: F
             headV: Float = DEFAULT_HEAD_V,
             footV: Float = DEFAULT_FOOT_V
         ): NormalizedAnchor {
-            val safeBodyH = bodyHeight.coerceIn(0.18f, 0.93f)
+            val safeBodyH = bodyHeight.coerceIn(0.12f, 0.93f)
             val opaqueSpan = (footV - headV).coerceIn(0.68f, 0.96f)
-            val pngH = (safeBodyH / opaqueSpan).coerceIn(0.19f, 0.94f)
-            val safeFootY = footY.coerceIn(0.56f, 0.985f)
+            val pngH = (safeBodyH / opaqueSpan).coerceIn(0.12f, 0.94f)
+            val safeFootY = footY.coerceIn(0.56f, 0.998f)
             val centerToShoeRatio = (footV - 0.50f).coerceIn(0.30f, 0.49f)
             val resolvedCy = (safeFootY - pngH * centerToShoeRatio).coerceIn(0.14f, 0.88f)
             return NormalizedAnchor(
@@ -181,6 +181,18 @@ enum class DirectorModelSource {
 }
 
 /**
+ * 4-Tier Dead-Zone and Extreme-Angle triage classification resolved by
+ * [DeadZoneAndExtremeAngleSolver].
+ */
+enum class DeadZoneTriageMode {
+    NORMAL,
+    UNSHOOTABLE_BLOCKED,
+    GROUND_OVERHEAD_CREATIVE,
+    SKY_LOW_ANGLE_CREATIVE,
+    CRAMPED_CORNER_RESCUE
+}
+
+/**
  * Complete smoothed on-device AI director output emitted per analyzed frame.
  */
 data class DirectorFrameOutput(
@@ -229,7 +241,13 @@ data class DirectorFrameOutput(
     val mirrorRightX: Float? = null,
     val mirrorBottomY: Float? = null,
     val seatFacesLeft: Boolean? = null,
-    val aestheticHarmony: AestheticHarmonyReport = AestheticHarmonyReport()
+    val aestheticHarmony: AestheticHarmonyReport = AestheticHarmonyReport(),
+    val deadZoneTriageMode: DeadZoneTriageMode = DeadZoneTriageMode.NORMAL,
+    val deadZoneBadgeVi: String? = null,
+    val shouldSuppressPoseOverlay: Boolean = false,
+    val frameLumaStd: Float = 0.18f,
+    val frameMeanGradientEnergy: Float = 0.06f,
+    val isCloseGroundSurfaceFrame: Boolean = false
 )
 
 /**
@@ -389,7 +407,11 @@ object DirectorTaxonomy {
             "duo_tet_aodai_stroll",
             "crew_tet_family_reunion",
             "her_beach_wave_walk_back",
-            "duo_beach_sunset_stroll"
+            "duo_beach_sunset_stroll",
+            "her_ground_shoe_shadow_step",
+            "duo_ground_sneakers_touch",
+            "crew_ground_shoe_circle",
+            "her_sky_lookup_canopy_reach"
         )
 
     val FILTER_CLASSES: List<String> =

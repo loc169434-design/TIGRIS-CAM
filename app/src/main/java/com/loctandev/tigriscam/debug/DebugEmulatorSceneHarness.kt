@@ -16,7 +16,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
@@ -24,6 +27,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.core.content.ContextCompat
 import com.loctandev.tigriscam.BuildConfig
 import com.loctandev.tigriscam.ai.TigrisDirectorInterpreter
@@ -166,10 +170,8 @@ object DebugEmulatorSceneHarness {
                             lockZoom = hasExplicitZoom
                         )
                     )
-                    if (intent.hasExtra(EXTRA_AUTO_DIRECTOR)) {
-                        val wantAuto = intent.getBooleanExtra(EXTRA_AUTO_DIRECTOR, true)
-                        onDispatchIntent(CameraIntent.SetAiAutoDirector(wantAuto))
-                    }
+                    val wantAuto = intent.getBooleanExtra(EXTRA_AUTO_DIRECTOR, true)
+                    onDispatchIntent(CameraIntent.SetAiAutoDirector(wantAuto))
                     if (hasExplicitZoom) {
                         onDispatchIntent(
                             CameraIntent.DebugResetZoomAndFilter(
@@ -189,6 +191,30 @@ object DebugEmulatorSceneHarness {
                         CameraIntent.UpdateSensorAngles(
                             pitchDegrees = pitch,
                             rollDegrees = roll,
+                            isAvailable = true
+                        )
+                    )
+                } else if (intent.hasExtra(EXTRA_SIM_PITCH) || intent.hasExtra(EXTRA_SIM_ROLL)) {
+                    val existing = _activeScene.value
+                    val nextPitch = intent.getFloatExtra(
+                        EXTRA_SIM_PITCH,
+                        existing?.simPitchDeg ?: 2.5f
+                    )
+                    val nextRoll = intent.getFloatExtra(
+                        EXTRA_SIM_ROLL,
+                        existing?.simRollDeg ?: 0.0f
+                    )
+                    if (existing != null) {
+                        _activeScene.value = existing.copy(
+                            simPitchDeg = nextPitch,
+                            simRollDeg = nextRoll,
+                            sequenceId = SystemClock.elapsedRealtime()
+                        )
+                    }
+                    onDispatchIntent(
+                        CameraIntent.UpdateSensorAngles(
+                            pitchDegrees = nextPitch,
+                            rollDegrees = nextRoll,
                             isAvailable = true
                         )
                     )
@@ -222,17 +248,45 @@ object DebugEmulatorSceneHarness {
     }
 
     /**
-     * Crops a zoomed `224x224` upright frame from [source] matching [zoomRatio] (`1.0x..2.4x`)
-     * so `OnDeviceDirectorEngine` sees the exact zoomed field-of-view shown in the viewfinder.
+     * Crops a zoomed `224x224` upright frame from [source] matching [ ContentScale.Crop ] inside
+     * [viewportAspect] (`width / height`, e.g. `1080 / 1543 = 0.70f`) AND [zoomRatio] (`1.0x..2.4x`)
+     * so `OnDeviceDirectorEngine` `[0..1]` coordinates align `1:1` with `PoseOutlineOverlay`.
      */
-    internal fun cropZoomedBitmap224(source: Bitmap, zoomRatio: Float): Bitmap {
+    internal fun cropZoomedBitmap224(
+        source: Bitmap,
+        zoomRatio: Float,
+        viewportAspect: Float? = null
+    ): Bitmap {
         val targetW = TigrisDirectorInterpreter.INPUT_WIDTH
         val targetH = TigrisDirectorInterpreter.INPUT_HEIGHT
-        val effZoom = zoomRatio.coerceIn(1.0f, 2.5f)
-        val cropW = (source.width / effZoom).roundToInt().coerceIn(16, source.width)
-        val cropH = (source.height / effZoom).roundToInt().coerceIn(16, source.height)
-        val left = ((source.width - cropW) / 2).coerceAtLeast(0)
-        val top = ((source.height - cropH) / 2).coerceAtLeast(0)
+        val sw = source.width.coerceAtLeast(1)
+        val sh = source.height.coerceAtLeast(1)
+        val srcAspect = sw.toFloat() / sh.toFloat()
+        val vpAspect = viewportAspect?.takeIf { it in 0.30f..2.50f }
+        val baseW: Float
+        val baseH: Float
+        if (vpAspect != null) {
+            if (srcAspect < vpAspect) {
+                // Source is taller than viewfinder (e.g. 9:16 inside 0.70f): ContentScale.Crop
+                // fills width and center-crops top & bottom!
+                baseW = sw.toFloat()
+                baseH = sw.toFloat() / vpAspect
+            } else {
+                // Source is wider than viewfinder (e.g. 3:4 or 4:3 inside 0.70f): ContentScale.Crop
+                // fills height and center-crops left & right!
+                baseW = sh.toFloat() * vpAspect
+                baseH = sh.toFloat()
+            }
+        } else {
+            baseW = sw.toFloat()
+            baseH = sh.toFloat()
+        }
+
+        val effZoom = zoomRatio.coerceIn(1.0f, 2.4f)
+        val cropW = (baseW / effZoom).roundToInt().coerceIn(16, sw)
+        val cropH = (baseH / effZoom).roundToInt().coerceIn(16, sh)
+        val left = ((sw - cropW) / 2).coerceAtLeast(0)
+        val top = ((sh - cropH) / 2).coerceAtLeast(0)
 
         val out = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
@@ -291,7 +345,9 @@ fun DebugInjectedScenePreview(
     onIntent: (CameraIntent) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var previewAspect by remember { mutableFloatStateOf(0.70f) }
     val latestZoom by rememberUpdatedState(zoomRatio)
+    val latestPreviewAspect by rememberUpdatedState(previewAspect)
     val latestOnIntent by rememberUpdatedState(onIntent)
 
     LaunchedEffect(scene.sequenceId) {
@@ -306,7 +362,8 @@ fun DebugInjectedScenePreview(
             val cropped224 = withContext(Dispatchers.Default) {
                 DebugEmulatorSceneHarness.cropZoomedBitmap224(
                     source = scene.fullBitmap,
-                    zoomRatio = latestZoom
+                    zoomRatio = latestZoom,
+                    viewportAspect = latestPreviewAspect
                 )
             }
             latestOnIntent(
@@ -332,6 +389,11 @@ fun DebugInjectedScenePreview(
         colorFilter = ColorFilter.colorMatrix(colorMatrix),
         modifier = modifier
             .fillMaxSize()
+            .onSizeChanged { size ->
+                if (size.width > 0 && size.height > 0) {
+                    previewAspect = size.width.toFloat() / size.height.toFloat()
+                }
+            }
             .graphicsLayer {
                 scaleX = visualZoom
                 scaleY = visualZoom

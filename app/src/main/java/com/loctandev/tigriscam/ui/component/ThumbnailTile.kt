@@ -135,7 +135,11 @@ private val EXACT_VIETNAMESE_OVERRIDES = mapOf(
     "Nam áo dài Tết" to "Nam áo dài",
     "Đôi áo dài xuân" to "Đôi áo dài",
     "Dạo sóng biển" to "Dạo sóng",
-    "Đôi dạo bờ biển" to "Đôi bờ biển"
+    "Đôi dạo bờ biển" to "Đôi bờ biển",
+    "Chụp giày & bóng nắng" to "Giày & bóng",
+    "Mũi giày đôi chạm nhau" to "Mũi giày đôi",
+    "Vòng tròn giày nhóm" to "Vòng giày",
+    "Ngước trời chạm nắng" to "Ngước nắng"
 )
 
 /**

@@ -5,6 +5,7 @@ import androidx.annotation.DrawableRes
 import androidx.compose.ui.graphics.ImageBitmap
 import com.loctandev.tigriscam.ai.AutoShutterMode
 import com.loctandev.tigriscam.ai.AutoShutterStatus
+import com.loctandev.tigriscam.ai.DeadZoneTriageMode
 import com.loctandev.tigriscam.ai.DirectorFrameOutput
 import com.loctandev.tigriscam.ai.NormalizedAnchor
 import com.loctandev.tigriscam.ai.SubjectPlacementFeedback
@@ -71,6 +72,9 @@ data class CameraUiState(
     val isPoseManuallyLocked: Boolean = false,
     val isCameraAngleMatched: Boolean = false,
     val cameraAngleBadgeVi: String? = null,
+    val deadZoneTriageMode: DeadZoneTriageMode = DeadZoneTriageMode.NORMAL,
+    val deadZoneBadgeVi: String? = null,
+    val shouldSuppressPoseOverlay: Boolean = false,
     val aiTargetZoomRatio: Float? = null,
     val subjectCoach: SubjectPlacementFeedback = SubjectPlacementFeedback(),
     val packs: List<FilterPack> = emptyList(),

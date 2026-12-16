@@ -99,7 +99,8 @@ object AestheticHarmonyAnalyzer {
         "her_aodai_graceful_walk" to true,
         "her_aodai_wooden_chair_tea" to false,
         "her_beach_wave_walk_back" to true,
-        "duo_beach_sunset_stroll" to true
+        "duo_beach_sunset_stroll" to true,
+        "her_sky_lookup_canopy_reach" to false
     )
 
     /**
@@ -123,8 +124,17 @@ object AestheticHarmonyAnalyzer {
         topSceneId: String,
         affordanceKind: AffordanceKind,
         baseAnchor: NormalizedAnchor,
-        hasLockedPhysicalProp: Boolean = false
+        hasLockedPhysicalProp: Boolean = false,
+        deadZoneMode: DeadZoneTriageMode = DeadZoneTriageMode.NORMAL
     ): AestheticHarmonyReport {
+        if (deadZoneMode == DeadZoneTriageMode.UNSHOOTABLE_BLOCKED) {
+            return AestheticHarmonyReport(
+                harmonyScorePercent = 0,
+                isPleasing = false,
+                activeRule = AestheticHarmonyRule.BALANCED_COMPOSITION,
+                coachingBadgeVi = null
+            )
+        }
         if (argbPixels == null ||
             width < 48 ||
             height < 48 ||
@@ -201,7 +211,7 @@ object AestheticHarmonyAnalyzer {
             luma = luma
         )
 
-        val bodyH = baseAnchor.h.coerceIn(0.20f, 0.90f)
+        val bodyH = baseAnchor.h.coerceIn(0.12f, 0.90f)
         val footY = (baseAnchor.cy + 0.5f * bodyH).coerceIn(0.58f, 0.98f)
         val headTopY = (footY - bodyH).coerceIn(0.04f, 0.70f)
         val neckBotY = (headTopY + max(0.11f, 0.24f * bodyH)).coerceIn(headTopY + 0.08f, 0.84f)
@@ -322,9 +332,35 @@ object AestheticHarmonyAnalyzer {
             }
 
             val continuityBonus = -0.12f * abs(candCx - baseCx)
+            var beachSandBonus = 0f
+            if (topSceneId == "waterfront_beach") {
+                val fx0 = ((candCx - 0.10f).coerceAtLeast(0.02f) * width).toInt()
+                    .coerceIn(1, width - 3)
+                val fx1 = ((candCx + 0.10f).coerceAtMost(0.98f) * width).toInt()
+                    .coerceIn(fx0 + 2, width - 2)
+                val fy0 = (max(0.46f, footY - 0.24f) * height).toInt().coerceIn(1, height - 3)
+                val fy1 = (min(0.94f, footY + 0.04f) * height).toInt().coerceIn(fy0 + 2, height - 2)
+                var sandWarmth = 0f
+                var surfGrad = 0f
+                var cnt = 0
+                for (y in fy0..fy1 step 2) {
+                    val row = y * width
+                    for (x in fx0..fx1 step 2) {
+                        val px = argbPixels[row + x]
+                        val r = ((px ushr 16) and 0xFF) * inv255
+                        val b = (px and 0xFF) * inv255
+                        sandWarmth += (r - b)
+                        surfGrad += grad[row + x]
+                        cnt++
+                    }
+                }
+                if (cnt > 0) {
+                    beachSandBonus = 0.55f * (sandWarmth / cnt) - 0.70f * (surfGrad / cnt)
+                }
+            }
             val rawScore =
                 0.74f - 0.52f * clutter + footSupportBonus + scenicBonus + floralBonus +
-                    continuityBonus
+                    beachSandBonus + continuityBonus
             return CandidateEval(
                 tag = tag,
                 cx = candCx,
@@ -348,6 +384,7 @@ object AestheticHarmonyAnalyzer {
         }
 
         val canShiftAnchor = !hasLockedPhysicalProp &&
+            deadZoneMode == DeadZoneTriageMode.NORMAL &&
             affordanceKind in setOf(AffordanceKind.FREE_STANDING, AffordanceKind.FLORAL_GARDEN)
 
         val rescuedFromClutter = canShiftAnchor &&
@@ -436,7 +473,7 @@ object AestheticHarmonyAnalyzer {
             floralFramingRatio = totalFloral,
             mountainVistaStrength = mountainStrength,
             recommendedHarmonyFilterId = harmonyFilter,
-            coachingBadgeVi = badgeVi
+            coachingBadgeVi = if (deadZoneMode == DeadZoneTriageMode.NORMAL) badgeVi else null
         )
     }
 

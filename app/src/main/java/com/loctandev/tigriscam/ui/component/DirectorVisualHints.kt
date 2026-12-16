@@ -46,6 +46,7 @@ import com.loctandev.tigriscam.ai.AestheticHarmonyReport
 import com.loctandev.tigriscam.ai.AestheticHarmonyRule
 import com.loctandev.tigriscam.ai.AffordanceKind
 import com.loctandev.tigriscam.ai.AutoShutterStatus
+import com.loctandev.tigriscam.ai.DeadZoneTriageMode
 import com.loctandev.tigriscam.ai.DirectorFrameOutput
 import com.loctandev.tigriscam.ai.LightingCondition
 import com.loctandev.tigriscam.ai.PerspectiveGeometry
@@ -144,6 +145,56 @@ fun PitchGuidancePill(deltaPitchDeg: Float, modifier: Modifier = Modifier) {
                         ),
                         color = palette.ivoryInk,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Prominent viewfinder coaching pill shown when [DeadZoneTriageMode.UNSHOOTABLE_BLOCKED] detects
+ * a covered lens, pitch-black scene, pure-white glare, `< 40cm` blank blur, or extreme roll tilt,
+ * explaining why the pose silhouette is suppressed and how to recover framing.
+ */
+@Composable
+fun DeadZoneCoachingPill(badgeVi: String?, modifier: Modifier = Modifier) {
+    val palette = AtelierTheme.palette
+    val textStyles = AtelierTheme.textStyles
+
+    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+        AnimatedVisibility(
+            visible = !badgeVi.isNullOrBlank(),
+            enter = fadeIn(),
+            exit = fadeOut()
+        ) {
+            val alertAccent = Color(0xFFFFB74D)
+            ChamferedSurface(
+                shape = PILL_SHAPE,
+                color = Color(0xE0090A0F),
+                borderColor = alertAccent.copy(alpha = 0.80f),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(palette.cinnabarAlert)
+                    )
+                    Text(
+                        text = badgeVi.orEmpty(),
+                        style = textStyles.vietnameseDirection.copy(
+                            fontSize = 12.5.sp,
+                            lineHeight = 17.sp,
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        color = alertAccent,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
@@ -358,7 +409,7 @@ internal fun resolveSceneSpotterHint(
     preferredCategory: PoseCategory?,
     currentZoomRatio: Float
 ): SceneSpotterHint? {
-    if (output == null) return null
+    if (output == null || output.shouldSuppressPoseOverlay) return null
     val isMale = preferredCategory == PoseCategory.HIM
     val isDuo = preferredCategory == PoseCategory.DUO
     val isCrew = preferredCategory == PoseCategory.CREW
@@ -913,6 +964,7 @@ internal fun buildTelemetryRows(
     val modelValue = output?.let {
         "v${it.modelVersion} (${it.modelSource.name})"
     } ?: "--"
+    val triageValue = output?.deadZoneTriageMode?.name ?: "--"
     val sceneValue = output?.let {
         "${it.topSceneId} (${formatScorePercent(it.topSceneScore)})"
     } ?: "--"
@@ -990,6 +1042,19 @@ internal fun buildTelemetryRows(
 
     return listOf(
         TelemetryRowSpec("MODEL", modelValue, TelemetryTone.HIGHLIGHT),
+        TelemetryRowSpec(
+            "TRIAGE",
+            triageValue,
+            when (output?.deadZoneTriageMode) {
+                DeadZoneTriageMode.UNSHOOTABLE_BLOCKED -> TelemetryTone.ALERT
+
+                DeadZoneTriageMode.GROUND_OVERHEAD_CREATIVE,
+                DeadZoneTriageMode.SKY_LOW_ANGLE_CREATIVE,
+                DeadZoneTriageMode.CRAMPED_CORNER_RESCUE -> TelemetryTone.HIGHLIGHT
+
+                else -> TelemetryTone.DEFAULT
+            }
+        ),
         TelemetryRowSpec("SCENE", sceneValue),
         TelemetryRowSpec("SCALE", scaleValue),
         TelemetryRowSpec("TOP-3 POSES", topPosesValue),
